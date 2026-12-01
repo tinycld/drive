@@ -17,26 +17,27 @@ Only the **owner** of a file can create, modify, or revoke its public links. Edi
 
 ## Creating a link
 
-Open the share dialog (right-click → **Share**) and scroll to **Anyone with the link**. Click to enable. Pick a role:
+Open the share dialog (right-click → **Share**) and go to **General access**. Select **Restricted** to make the link. The row changes to **Anyone with the link**. Select **Copy public link** to copy the URL.
 
-- **Viewer** — recipients can open and download.
-- **Editor** — recipients can edit. (Available for file types whose package supports anonymous editing — e.g. a Calc workbook lets anyone with an editor link edit cells.)
+A link made in the share dialog is view-only: recipients can open and download the file, but they cannot change it.
 
-The link is generated and copied to your clipboard. Click **Copy link** at any time to copy it again.
+## Link settings
 
-## Optional settings
+When a link exists, the share dialog shows its settings below the buttons:
 
-Each public link can have:
+- **Link expires** — select **In 7 days**, **In 30 days** or **In 90 days** to set the date after which the link stops working. Select **Never** to remove the date. A new link never expires until you set a date. After the date, the link shows a "Link expired" page.
+- **Downloads** — the number of times the file was downloaded through the link.
+- **Last opened** — the time of the most recent open of the link.
 
-- **Expiry** — pick a date after which the link stops working. Leave unset for "never expires." After expiry, opening the link returns a 404.
-- **Download count** — Drive tracks how many times the link's been used. The number's visible in the share dialog. There's no per-link download cap currently.
-- **Last accessed** — a timestamp showing the most recent successful open.
+You cannot set a download limit for a link. The operator of the server can set a limit that applies to each link. When a link reaches that limit, it stops serving downloads.
+
+You can also make a link with an exact expiry time from the [command line](help://drive:command-line).
 
 ## Disabling a link
 
-Toggle **Anyone with the link** off in the share dialog. The link immediately stops working, and it never works again.
+Select **Revoke** in the share dialog. The link immediately stops working, and it never works again.
 
-If you toggle the link on again later, Drive makes a new link with a new URL. Links that people copied before still do not work, so send them the new one.
+If you make a link again later, Drive makes a new link with a new URL. Links that people copied before still do not work, so send them the new one.
 
 ## What recipients see
 
@@ -53,7 +54,7 @@ Recipients can't see who else has access or any of your other files.
 
 - For sensitive files, prefer [direct shares](help://drive:sharing) over public links — direct shares require a sign-in, leave an audit trail, and can't be forwarded.
 - Set an expiry for time-bound sharing (interview portfolios, draft documents).
-- If you're unsure who's used a link, check **Last accessed** and **Download count** before relying on it being inactive.
+- If you are not sure that a link is still in use, look at **Downloads** and **Last opened** in the share dialog.
 
 ## See also
 
