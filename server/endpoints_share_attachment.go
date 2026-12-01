@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"tinycld.org/core/ratelimit"
 	"tinycld.org/core/sharelink"
 	"tinycld.org/packages/drive/api"

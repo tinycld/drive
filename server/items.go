@@ -1,7 +1,7 @@
 package drive
 
 import (
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // maxFolderDepth bounds every parent-chain walk (the acyclicity check and the

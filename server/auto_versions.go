@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"tinycld.org/core/editcheckpoint"
 	"tinycld.org/core/realtime"
 	"tinycld.org/core/versionhooks"

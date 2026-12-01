@@ -5,8 +5,8 @@ import (
 
 	"github.com/pocketbase/dbx"
 
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/router"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 	"tinycld.org/core/driveshare"
 	"tinycld.org/core/logging"
 	"tinycld.org/core/versionhooks"

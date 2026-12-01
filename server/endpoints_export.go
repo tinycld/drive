@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
 	"github.com/nathanstitt/omnidoc/pkg/omnidoc"
 	"tinycld.org/packages/drive/api"
