@@ -1,11 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import type {
-    CreateShareLinkRequest,
-    ShareLinkEntry,
-    ShareLinkListResponse,
-    ShareLinkResponse,
-    ShareRequest,
-} from '@tinycld/app-generated/drive-api'
+import type { ShareRequest } from '@tinycld/app-generated/drive-api'
 import { Avatar } from '@tinycld/core/components/Avatar'
 import { GroupShareSection } from '@tinycld/core/components/groups/GroupShareSection'
 import { HelpIcon } from '@tinycld/core/components/help/HelpIcon'
@@ -26,7 +19,9 @@ import { ChevronDown, Globe, Link, Lock, Trash2 } from 'lucide-react-native'
 import { useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { useItemGroupGrants } from '../hooks/use-item-group-grants'
+import { type ShareLinkExpiryDays, useShareLink } from '../hooks/useShareLink'
 import { GROUP_ROLE_OPTIONS } from '../lib/share-roles'
+import { ShareLinkSettings } from './ShareLinkSettings'
 
 // One merged, de-duplicated suggestion the picker can render, tagged by where
 // it came from (an org member vs. a contact from the optional contacts pkg).
@@ -118,49 +113,46 @@ export function ShareDialog({
     const [linkCopied, setLinkCopied] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
-    const [isCreatingPublicLink, setIsCreatingPublicLink] = useState(false)
-    const queryClient = useQueryClient()
-
-    const { data: shareLinksData } = useQuery<ShareLinkListResponse>({
-        queryKey: ['share-links', itemId],
-        queryFn: async () => {
-            const resp = await pb.send(`/api/drive/share-links?item_id=${itemId}`, {
-                method: 'GET',
-            })
-            return resp
-        },
-        enabled: open && !!itemId,
-    })
-
-    const activeShareLink = shareLinksData?.links?.find(l => l.is_active)
+    const shareLink = useShareLink(open ? itemId : '')
+    const activeShareLink = shareLink.activeLink
 
     const publicShareUrl = activeShareLink
         ? `${window.location.origin}/p/drive/share/${activeShareLink.token}`
         : ''
 
-    const copyLink = useCallback(async () => {
-        if (Platform.OS !== 'web') return
-        let url = publicShareUrl
-        if (!url) {
-            try {
-                setIsCreatingPublicLink(true)
-                const resp: ShareLinkResponse = await pb.send('/api/drive/share-link', {
-                    method: 'POST',
-                    body: { item_id: itemId, role: 'viewer' } satisfies CreateShareLinkRequest,
-                })
-                url = `${window.location.origin}/p/drive/share/${resp.token}`
-                queryClient.invalidateQueries({ queryKey: ['share-links', itemId] })
-            } catch (err) {
-                captureException('share-link', err)
-                return
-            } finally {
-                setIsCreatingPublicLink(false)
-            }
-        }
+    const flashLinkCopied = useCallback((url: string) => {
         navigator.clipboard.writeText(url)
         setLinkCopied(true)
         setTimeout(() => setLinkCopied(false), 2000)
-    }, [publicShareUrl, itemId, queryClient])
+    }, [])
+
+    const { createLink } = shareLink
+    const copyLink = useCallback(async () => {
+        if (Platform.OS !== 'web') return
+        if (publicShareUrl) {
+            flashLinkCopied(publicShareUrl)
+            return
+        }
+        // A failed create is reported by the hook; there is no link to copy.
+        const created = await createLink().catch(() => null)
+        if (created) flashLinkCopied(`${window.location.origin}/p/drive/share/${created.token}`)
+    }, [publicShareUrl, createLink, flashLinkCopied])
+
+    const togglePublicLink = () => {
+        if (activeShareLink) {
+            shareLink.revokeLink(activeShareLink.id)
+            return
+        }
+        createLink().catch(() => null)
+    }
+
+    const copyPublicLink = () => {
+        if (Platform.OS === 'web' && publicShareUrl) flashLinkCopied(publicShareUrl)
+    }
+
+    const changeLinkExpiry = (days: ShareLinkExpiryDays) => {
+        if (activeShareLink) shareLink.setExpiry(activeShareLink.id, days)
+    }
 
     const alreadySharedIds = useMemo(() => new Set(shares.map(s => s.userId)), [shares])
     const pendingEmails = useMemo(() => new Set(pending.map(p => p.email.toLowerCase())), [pending])
@@ -409,57 +401,24 @@ export function ShareDialog({
                 </View>
 
                 <View className="pb-4">
-                    <Text
-                        className="mb-3 text-foreground"
-                        style={{
-                            fontSize: 16,
-                            fontWeight: '600',
-                        }}
-                    >
-                        General access
-                    </Text>
+                    <View className="mb-3 flex-row items-center gap-2">
+                        <Text
+                            className="text-foreground"
+                            style={{
+                                fontSize: 16,
+                                fontWeight: '600',
+                            }}
+                        >
+                            General access
+                        </Text>
+                        <HelpIcon topic="drive:public-links" size={16} />
+                    </View>
                     <GeneralAccessSection
                         activeShareLink={activeShareLink}
-                        isCreatingPublicLink={isCreatingPublicLink}
-                        onTogglePublicLink={async () => {
-                            if (activeShareLink) {
-                                try {
-                                    await pb.send(`/api/drive/share-link/${activeShareLink.id}`, {
-                                        method: 'DELETE',
-                                    })
-                                    queryClient.invalidateQueries({
-                                        queryKey: ['share-links', itemId],
-                                    })
-                                } catch (err) {
-                                    captureException('share-link', err)
-                                }
-                            } else {
-                                setIsCreatingPublicLink(true)
-                                try {
-                                    await pb.send('/api/drive/share-link', {
-                                        method: 'POST',
-                                        body: {
-                                            item_id: itemId,
-                                            role: 'viewer',
-                                        } satisfies CreateShareLinkRequest,
-                                    })
-                                    queryClient.invalidateQueries({
-                                        queryKey: ['share-links', itemId],
-                                    })
-                                } catch (err) {
-                                    captureException('share-link', err)
-                                } finally {
-                                    setIsCreatingPublicLink(false)
-                                }
-                            }
-                        }}
-                        onCopyPublicLink={() => {
-                            if (Platform.OS === 'web' && publicShareUrl) {
-                                navigator.clipboard.writeText(publicShareUrl)
-                                setLinkCopied(true)
-                                setTimeout(() => setLinkCopied(false), 2000)
-                            }
-                        }}
+                        isCreatingPublicLink={shareLink.isCreating}
+                        onTogglePublicLink={togglePublicLink}
+                        onCopyPublicLink={copyPublicLink}
+                        onChangeExpiry={changeLinkExpiry}
                         linkCopied={linkCopied}
                     />
                 </View>
@@ -768,17 +727,21 @@ function SuggestionsList({
     )
 }
 
+type ActiveShareLink = NonNullable<ReturnType<typeof useShareLink>['activeLink']>
+
 function GeneralAccessSection({
     activeShareLink,
     isCreatingPublicLink,
     onTogglePublicLink,
     onCopyPublicLink,
+    onChangeExpiry,
     linkCopied,
 }: {
-    activeShareLink: ShareLinkEntry | undefined
+    activeShareLink: ActiveShareLink | undefined
     isCreatingPublicLink: boolean
     onTogglePublicLink: () => void
     onCopyPublicLink: () => void
+    onChangeExpiry: (days: ShareLinkExpiryDays) => void
     linkCopied: boolean
 }) {
     const mutedColor = useThemeColor('muted-foreground')
@@ -862,6 +825,12 @@ function GeneralAccessSection({
                         </Text>
                     </Pressable>
                 </View>
+                <ShareLinkSettings
+                    expiresAt={activeShareLink.expires_at}
+                    downloadCount={activeShareLink.download_count}
+                    lastAccessedAt={activeShareLink.last_accessed_at}
+                    onChangeExpiry={onChangeExpiry}
+                />
             </View>
         )
     }
