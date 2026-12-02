@@ -1,6 +1,6 @@
 package drive
 
-import "github.com/pocketbase/pocketbase/core"
+import "ganigeorgiev.com/pocketbase/pocketbase/core"
 
 // guardDriveSettings lets only owners and admins write drive's own rows in
 // core's settings table. The table's rules let any member write; settings

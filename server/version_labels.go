@@ -3,7 +3,7 @@ package drive
 import (
 	"fmt"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // maxVersionLabel matches drive_item_versions.label's max.

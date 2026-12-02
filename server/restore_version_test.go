@@ -12,9 +12,9 @@ import (
 
 	"github.com/pocketbase/dbx"
 
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/filesystem"
-	"github.com/pocketbase/pocketbase/tools/router"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/filesystem"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 )
 
 // postJSON drives a JSON POST handler and renders a returned ApiError's

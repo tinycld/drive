@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"tinycld.org/core/driveshare"
 	"tinycld.org/core/ratelimit"
 	"tinycld.org/core/readonly"

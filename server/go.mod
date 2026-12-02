@@ -6,7 +6,7 @@ require (
 	github.com/grafana/sobek v0.0.0-20260915160442-8a431c44cd7b
 	github.com/nathanstitt/omnidoc v1.1.2
 	github.com/pocketbase/dbx v1.12.0
-	github.com/pocketbase/pocketbase v0.40.4
+	ganigeorgiev.com/pocketbase/pocketbase v0.40.4
 	modernc.org/sqlite v1.57.0
 	tinycld.org/core v0.0.0
 )

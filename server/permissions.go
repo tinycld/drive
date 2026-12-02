@@ -1,7 +1,7 @@
 package drive
 
 import (
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // The read/write/delete predicates that used to live here now come from
