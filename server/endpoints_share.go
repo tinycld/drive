@@ -101,36 +101,12 @@ func handleShare(app core.App, re *core.RequestEvent) error {
 
 func sendShareInvite(ctx context.Context, app core.App, senderName string, r api.ShareRecipient, itemName, itemID, message, senderUserID string) {
 	link := fmt.Sprintf("%s/drive?file=%s", app.Settings().Meta.AppURL, itemID)
-
-	greeting := "Hi"
-	if r.Name != "" {
-		greeting = fmt.Sprintf("Hi %s", r.Name)
-	}
-
-	html := fmt.Sprintf(`<div style="font-family: sans-serif; max-width: 500px;">
-<p>%s,</p>
-<p><strong>%s</strong> shared &ldquo;%s&rdquo; with you.</p>`,
-		greeting, senderName, itemName)
-
-	if message != "" {
-		html += fmt.Sprintf(`<p style="color: #555; border-left: 3px solid #ddd; padding-left: 12px;">%s</p>`, message)
-	}
-
-	html += fmt.Sprintf(`<p><a href="%s" style="display: inline-block; padding: 10px 24px; background: #1a73e8; color: #fff; text-decoration: none; border-radius: 6px;">Open</a></p>
-<p style="color: #888; font-size: 13px;">Or copy this link: %s</p>
-</div>`, link, link)
-
-	text := fmt.Sprintf("%s,\n\n%s shared \"%s\" with you.\n\nOpen: %s\n", greeting, senderName, itemName, link)
-	if message != "" {
-		text = fmt.Sprintf("%s,\n\n%s shared \"%s\" with you.\n\n\"%s\"\n\nOpen: %s\n", greeting, senderName, itemName, message, link)
-	}
-
-	msg := &mailer.Message{
-		To:      []mailer.Recipient{{Name: r.Name, Email: r.Email}},
-		Subject: fmt.Sprintf("%s shared \"%s\" with you", senderName, itemName),
-		HTML:    html,
-		Text:    text,
-	}
+	msg := shareInviteMessage(r, shareInviteFields{
+		SenderName: senderName,
+		ItemName:   itemName,
+		Message:    message,
+		Link:       link,
+	})
 
 	// Demo accounts: skip the outbound mail. The drive_shares row is already
 	// created by the caller, so the recipient still appears in the share UI.
@@ -143,7 +119,6 @@ func sendShareInvite(ctx context.Context, app core.App, senderName string, r api
 	}
 }
 
-// sendExternalShareInvite creates a public share link and sends an email with the /p/drive/share/<token> URL.
 const externalInviteDroppedMsg = "drive external share invite dropped: the server stayed read-only past the wait"
 
 // sendExternalShareInviteWhenWritable creates the share link and sends the
@@ -156,6 +131,7 @@ func sendExternalShareInviteWhenWritable(ctx context.Context, app core.App, send
 	}, "itemID", item.Id)
 }
 
+// sendExternalShareInvite creates a public share link and sends an email with the /p/drive/share/<token> URL.
 func sendExternalShareInvite(ctx context.Context, app core.App, senderName string, r api.ShareRecipient, item *core.Record, message string, createdByUserID string, senderUserID string) {
 	tokenBytes := make([]byte, 32)
 	if _, err := rand.Read(tokenBytes); err != nil {
@@ -188,38 +164,12 @@ func sendExternalShareInvite(ctx context.Context, app core.App, senderName strin
 		return
 	}
 
-	link := publicShareURL(app, token)
-	itemName := item.GetString("name")
-
-	greeting := "Hi"
-	if r.Name != "" {
-		greeting = fmt.Sprintf("Hi %s", r.Name)
-	}
-
-	html := fmt.Sprintf(`<div style="font-family: sans-serif; max-width: 500px;">
-<p>%s,</p>
-<p><strong>%s</strong> shared &ldquo;%s&rdquo; with you.</p>`,
-		greeting, senderName, itemName)
-
-	if message != "" {
-		html += fmt.Sprintf(`<p style="color: #555; border-left: 3px solid #ddd; padding-left: 12px;">%s</p>`, message)
-	}
-
-	html += fmt.Sprintf(`<p><a href="%s" style="display: inline-block; padding: 10px 24px; background: #1a73e8; color: #fff; text-decoration: none; border-radius: 6px;">Open</a></p>
-<p style="color: #888; font-size: 13px;">Or copy this link: %s</p>
-</div>`, link, link)
-
-	text := fmt.Sprintf("%s,\n\n%s shared \"%s\" with you.\n\nOpen: %s\n", greeting, senderName, itemName, link)
-	if message != "" {
-		text = fmt.Sprintf("%s,\n\n%s shared \"%s\" with you.\n\n\"%s\"\n\nOpen: %s\n", greeting, senderName, itemName, message, link)
-	}
-
-	msg := &mailer.Message{
-		To:      []mailer.Recipient{{Name: r.Name, Email: r.Email}},
-		Subject: fmt.Sprintf("%s shared \"%s\" with you", senderName, itemName),
-		HTML:    html,
-		Text:    text,
-	}
+	msg := shareInviteMessage(r, shareInviteFields{
+		SenderName: senderName,
+		ItemName:   item.GetString("name"),
+		Message:    message,
+		Link:       publicShareURL(app, token),
+	})
 
 	// Demo accounts: the share-link record was created above so the URL is
 	// visible in the UI; skip the outbound email so nothing leaves the box.
