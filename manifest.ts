@@ -26,9 +26,10 @@ const manifest = {
     // uploader) and the move-to-folder destination authorizer.
     automation: { definitions: 'automation' },
     seed: { script: 'seed' },
-    // Go server extension: the drive_items hooks (quota, dedup, owner share,
-    // move-cycle guard), FTS + /api/drive/search, share links, versions, and the
-    // webdav.Source that core's WebDAV server is driven by.
+    // Go server extension: the drive_items hooks (size reconciliation, dedup,
+    // owner share, move-cycle guard), the storage sources core/quota enforces,
+    // FTS + /api/drive/search, share links, versions, and the webdav.Source
+    // that core's WebDAV server is driven by.
     server: { package: 'server', module: 'tinycld.org/packages/drive' },
     // The API payload contract (server/api) generated into
     // @tinycld/app-generated/drive-api — the client imports those types, so

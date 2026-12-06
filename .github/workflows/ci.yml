@@ -93,7 +93,8 @@ jobs:
       # drive/server carries the security-critical Go: the storage-quota gate,
       # the share-link OTP flow and its throttle, the RLS/permission rules, and
       # the upload size reconciliation that stops a forged `size` from bypassing
-      # quota. `tinycld-pkg check` is biome + tsc + vitest and has no Go runner,
+      # quota. `tinycld-pkg check` is biome + tsc + vitest + `playwright test --list`
+      # and has no Go runner,
       # so without this step none of it is exercised on CI.
       #
       # go mod download is not optional: in workspace mode the transitive
@@ -187,21 +188,13 @@ jobs:
       - name: Install (workspace root)
         working-directory: ws
         run: corepack enable && pnpm install --no-frozen-lockfile --store-dir=.pnpm-store
-      # Drive's share-link E2E mounts an editor for a doc, but the editor
-      # itself is contributed by a package OTHER than drive (text, calc,
-      # etc.). To avoid coupling drive's CI to those packages' internals,
-      # we scaffold @tinycld/share-stub — a minimal package that registers
-      # a share editor for `application/x-tinycld-stub` and renders the
-      # mount object's fields as data-test-ids. Drive's stub specs upload
-      # `.stub` files and assert on the stub's output, so this CI verifies
-      # drive's OWN contract: route → registry → mount-with-right-fields.
-      # ~20s normally; it has hung indefinitely after its inner pnpm
-      # install (the process failed to exit). Cap it so the failure is
-      # attributed here and the job fails in minutes, not hours.
+      # No step here scaffolds @tinycld/share-stub (tests/scripts/
+      # scaffold-share-stub.ts), so the share-stub-*.spec.ts specs and the
+      # stub-opener test in open-in-app.spec.ts skip on this job
+      # (shareStubInstalled() in tests/helpers.ts is false).
       # Shared e2e prep: installs the Playwright browser and pre-builds the
       # static web bundle. e2e serves it statically (no Metro), so watchman is
-      # gone; the E2E step reuses the build via TINYCLD_E2E_SKIP_EXPORT. The
-      # scaffold above runs first so the stub's routes are in the bundle.
+      # gone; the E2E step reuses the build via TINYCLD_E2E_SKIP_EXPORT.
       - name: Configure test env
         uses: ./ws/tinycld/.github/actions/configure-test-env
       - name: E2E

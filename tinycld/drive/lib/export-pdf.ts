@@ -9,8 +9,9 @@ export type ExportFormat = 'pdf' | 'svg'
 
 /**
  * MIME types the server can convert (omnidoc's document frontends, minus
- * images). Kept in sync with the server's mimeFormats map in drive/server
- * format detection: a type absent here shows no export affordance, and the
+ * images). Kept in sync by hand with the server, which maps the MIME type
+ * through omnidoc.FormatFromMIME and checks omnidoc.CanConvert
+ * (exportInputFormat in server/endpoints_export.go): a type absent here shows no export affordance, and the
  * server independently re-checks convertibility, so a stale entry fails safe
  * with a clear error rather than a broken download.
  */

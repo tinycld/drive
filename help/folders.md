@@ -38,7 +38,7 @@ Moving preserves all permissions, versions, and share links.
 
 ## Copying
 
-Right-click → **Copy to...** opens a folder picker like Move, but creates a duplicate at the destination instead of relocating. The copy is independent — changes to it don't affect the original.
+Drive's file list has no copy action. To copy a document or spreadsheet, open it in Text or Calc and choose **File → Make a copy**. The copy is independent — changes to it don't affect the original. From a terminal, `tinycld drive cp` copies any file (see [Command line](help://drive:command-line)).
 
 ## Empty folders
 

@@ -33,10 +33,8 @@ import (
 )
 
 // Register composes the drive server — the package's single entry point,
-// called by the generator's package_extensions.go in BOTH the single-org app
-// and a hosting tenant. The WebDAV mount runs in both: a per-org tenant
-// build links exactly the org's features, so the artifact is the gate, and
-// the self-mounted Source carries driveWebDAVHooks directly — the old
+// called by the generator's package_extensions.go. The self-mounted Source
+// carries driveWebDAVHooks directly — the old
 // materialized-mount hook bridge (webdav.RegisterSourceHooks) is gone with
 // the mechanism that needed it.
 func Register(app *pocketbase.PocketBase) {
@@ -46,7 +44,8 @@ func Register(app *pocketbase.PocketBase) {
 	}
 }
 
-// registerShared is the single source of truth for what BOTH compositions run.
+// registerShared binds everything except the WebDAV mount. Register is its
+// only production caller; the OTP test fixture also calls it.
 func registerShared(app *pocketbase.PocketBase) {
 	// What an OAuth token may reach in this package. Core knows nothing about
 	// it until this runs; see oauth.Package for the shape.
@@ -296,16 +295,17 @@ var webDAVSource = webdav.Source{
 		TrashedAtField: "trashed_at",
 	},
 	// No permission or quota callbacks: core evaluates drive_items' own
-	// List/View/Update/Delete rules (shipped in the migrations; the current
-	// restatement is 1782100000_restore_guest_clause_and_settle_commentor.js) and
+	// List/View/Update/Delete rules (shipped in the migrations, restated by
+	// 1782100000_restore_guest_clause_and_settle_commentor.js and changed again by
+	// 2040000002_group_grants_on_shares.js and 2040000030_drive_attached_files.js) and
 	// core/quota enforces the ceilings as record hooks, so WebDAV gets both
 	// from the same definitions the REST API and the web UI use.
 	Hooks: driveWebDAVHooks,
 }
 
 // driveWebDAVHooks are drive's Go side effects on the WebDAV tree. They ride
-// on webDAVSource directly — Register self-mounts the source in both
-// compositions, so the closures need no side channel (R7).
+// on webDAVSource directly — Register mounts the source itself, so the
+// closures need no side channel.
 var driveWebDAVHooks = webdav.Hooks{
 	// Archive the outgoing blob before an overwrite replaces it, so a
 	// WebDAV PUT gets the same version history as a UI upload.

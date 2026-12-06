@@ -19,8 +19,8 @@ import (
 // from a real validation error. Two teammates clicking "New sheet" at the
 // same moment is a normal event, not a narrow race — the calc e2e suite hits
 // it on most parallel runs. Sharded by parent hash (bounded memory, no
-// cleanup); in-process locking suffices because a deployment is one process
-// per org, standalone and tenant alike.
+// cleanup); in-process locking suffices because a deployment runs as one
+// process.
 var createLocks [64]sync.Mutex
 
 func createLockFor(parentID string) *sync.Mutex {

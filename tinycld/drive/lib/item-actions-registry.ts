@@ -3,7 +3,7 @@ import type { DriveItemView } from '../types'
 
 /**
  * A consumer-supplied action rendered in drive's per-row context menu
- * (right-click). Sheets uses this to inject "Open in Sheets" for xlsx
+ * (right-click). Calc uses this to inject "Open in Calc" for xlsx
  * files; future packages can add their own openers without drive
  * needing to know they exist.
  *
@@ -28,8 +28,8 @@ export interface DriveItemAction {
     label: string
     /**
      * Optional per-item predicate. When supplied, the action is only
-     * rendered for items where this returns true. Sheets uses this to
-     * limit "Open in Sheets" to xlsx mime types. Default: always
+     * rendered for items where this returns true. Calc uses this to
+     * limit "Open in Calc" to xlsx mime types. Default: always
      * applicable to non-folder items.
      */
     isApplicable?: (item: DriveItemView) => boolean

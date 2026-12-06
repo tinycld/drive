@@ -187,8 +187,9 @@ async function countSharesForUser(userId: string): Promise<number> {
 
 test.describe('Drive — OTP guest onboarding (stub)', () => {
     test.describe.configure({ mode: 'serial' })
-    // Needs the @tinycld/share-stub package assembled (CI scaffolds it); skip on
-    // a plain dev workspace where it isn't present.
+    // Needs the @tinycld/share-stub package assembled (only a manual run of
+    // tests/scripts/scaffold-share-stub.ts adds it; CI does not). Skip where it
+    // isn't present.
     test.skip(!shareStubInstalled(), '@tinycld/share-stub not assembled in this workspace')
 
     test('commentor: OTP sign-in flips mount to guest commentor (canComment, !canEdit)', async ({

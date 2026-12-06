@@ -122,8 +122,10 @@ func (e *errStorageLimitExceeded) Error() string {
 	return e.message
 }
 
-// checkUserStorageQuotaWebDAV wraps checkUserStorageQuota for use inside
-// golang.org/x/net/webdav FileSystem methods.
+// checkUserStorageQuotaWebDAV wraps checkUserStorageQuota in the error shape
+// a golang.org/x/net/webdav FileSystem method returns. Only tests call it:
+// the WebDAV server lives in core (tinycld.org/core/webdav) and core/quota's
+// record hooks enforce the ceiling there, so no drive code path uses it.
 //
 // Why the wrapping shape:
 //   - The stdlib handler maps PUT close errors to 405 unconditionally

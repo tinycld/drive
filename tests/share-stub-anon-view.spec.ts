@@ -87,9 +87,9 @@ async function readStubDisplayName(page: Page): Promise<string> {
 }
 
 test.describe('Drive — anon viewer share link (stub)', () => {
-    // Needs the @tinycld/share-stub package assembled (CI scaffolds it); skip on
-    // a plain dev workspace where it isn't present rather than fail with no stub
-    // editor to mount.
+    // Needs the @tinycld/share-stub package assembled (only a manual run of
+    // tests/scripts/scaffold-share-stub.ts adds it; CI does not). Skip where it
+    // isn't present rather than fail with no stub editor to mount.
     test.skip(!shareStubInstalled(), '@tinycld/share-stub not assembled in this workspace')
 
     let fixture: { itemId: string; name: string; token: string; linkId: string }

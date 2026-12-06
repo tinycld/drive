@@ -40,11 +40,11 @@ type exportToken struct {
 
 // exportInputFormat resolves a drive item's MIME type to a omnidoc input
 // format, or reports why the item can't be exported. Already-PDF items are
-// refused because a PDF->PDF conversion is a no-op (ErrSameFormat). Images are
-// refused too: omnidoc can wrap a PNG/JPEG in a PDF page, but "export image
-// to PDF" is not a document workflow — drive already previews and downloads
-// images directly, and the client hides the action for them, so we keep the
-// server contract aligned (documents only).
+// refused because a PDF->PDF conversion is a no-op (ErrSameFormat). PNG and
+// JPEG are refused by name: omnidoc can wrap them in a PDF page, but "export
+// image to PDF" is not a document workflow, and the client hides the action
+// for every image. Any other type, other images included, is left to
+// omnidoc.CanConvert.
 func exportInputFormat(mimeType string, to omnidoc.Format) (omnidoc.Format, error) {
 	from := omnidoc.FormatFromMIME(mimeType)
 	if from == omnidoc.FormatPNG || from == omnidoc.FormatJPEG {
@@ -128,8 +128,9 @@ func handleExport(app core.App, re *core.RequestEvent) error {
 		return re.UnauthorizedError("invalid or expired token", nil)
 	}
 
-	// Re-fetch the record and re-check the org so a token can't outlive a move
-	// between orgs (the access check already ran at mint time).
+	// Re-fetch the record so a token for an item deleted since mint fails, and
+	// re-check the format below against the stored MIME type. Read access is
+	// not checked again: it ran at mint time, and the token lives 60 s.
 	item, err := app.FindRecordById("drive_items", et.itemID)
 	if err != nil {
 		return re.NotFoundError("item not found", nil)

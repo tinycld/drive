@@ -217,9 +217,9 @@ export function escapeRegex(value: string): string {
 }
 
 // The share-stub specs need the @tinycld/share-stub package assembled into the
-// workspace (it registers a share editor for a fake mime type). CI scaffolds it
-// (ci.yml "Scaffold share-stub package"); a plain dev workspace usually hasn't,
-// so those specs would fail with no stub editor to mount. Detect its presence so
+// workspace (it registers a share editor for a fake mime type). Only a manual
+// run of tests/scripts/scaffold-share-stub.ts adds it — neither CI nor
+// `tinycld-pkg test:e2e` does — so without it those specs would fail with no stub editor to mount. Detect its presence so
 // the specs can `test.skip` when it's absent rather than fail. The scaffold
 // writes the package at <workspaceRoot>/share-stub (sibling of drive/).
 export function shareStubInstalled(): boolean {

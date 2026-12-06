@@ -24,7 +24,7 @@ import {
 // So these specs drive ONLY drive's own contract: a file whose mime type
 // has a registered opener resolves to that opener on double-click, and
 // drive invokes its onPress. The opener is supplied by @tinycld/share-stub
-// (CI scaffolds it), which registers a stub DriveItemAction for
+// (tests/scripts/scaffold-share-stub.ts, run by hand), which registers a stub DriveItemAction for
 // `application/x-tinycld-stub` whose onPress beacons the drive route with
 // `?openInApp=<id>`. A file with no registered opener falls back to the
 // preview modal — that path needs no sibling and is asserted directly.
@@ -56,8 +56,9 @@ test.describe('Drive — Open in App', () => {
     })
 
     test.describe('with a registered opener (stub)', () => {
-        // Needs @tinycld/share-stub assembled (CI scaffolds it); skip on a
-        // plain dev workspace where no opener is registered for the stub mime
+        // Needs @tinycld/share-stub assembled (only a manual run of
+        // tests/scripts/scaffold-share-stub.ts adds it; CI does not). Skip
+        // where no opener is registered for the stub mime
         // rather than fail with a preview-fallback that looks like a bug.
         test.skip(!shareStubInstalled(), '@tinycld/share-stub not assembled in this workspace')
 

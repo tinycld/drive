@@ -58,10 +58,9 @@ export function filterTemplateItems(
         }))
 }
 
-// useTemplateItems lists the org's template files for one extension,
-// newest-updated first. Mirrors useTextDocuments' query shape (org +
-// mime + non-folder, ordered by updated) and adds the client-side
-// `.tmpl.*` suffix narrowing.
+// useTemplateItems lists the template files the user can read for one
+// extension, newest-updated first: a mime + non-folder query ordered by
+// updated, plus the client-side `.tmpl.*` suffix narrowing.
 export function useTemplateItems(extension: TemplateExtension) {
     const [driveItemsCollection] = useStore('drive_items')
     const mime = MIME_BY_EXTENSION[extension]

@@ -35,7 +35,7 @@ If you upload a file with the same name as an existing file in the same folder, 
 
 - `Report.pdf` already exists → the new upload becomes `Report (1).pdf`.
 
-To replace the contents of an existing file instead, right-click that file and choose **Upload new version**. The new bytes become the current version and the previous version is preserved in [version history](help://drive:versions).
+To replace the contents of an existing file instead, select that file and choose **Upload new version** in the toolbar (under **More** on a narrow window). The new bytes become the current version and the previous version is preserved in [version history](help://drive:versions).
 
 ## Storage quota
 

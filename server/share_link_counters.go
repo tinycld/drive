@@ -80,7 +80,8 @@ func touchShareLink(app core.App, token string) error {
 // EDITOR link (the OTP flow rejects viewer links) and the guest to have
 // proven an email address, so it is a named individual holding a collaboration
 // grant, not a crowd behind a URL. Metering it would also need a link
-// reference on drive_shares, which carries only {item, user, role} today.
+// reference on drive_shares, which carries only {item, user, group, role,
+// created_by} today.
 //
 // A CALC OR TEXT document opened from a share link never loads its bytes
 // through any endpoint: the editor receives the document over the realtime

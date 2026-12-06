@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 /**
  * scaffold-share-stub.ts — provisions the @tinycld/share-stub package into
- * the workspace that's hosting drive.
+ * the workspace that contains drive.
  *
  * Why a stub: drive's share-link E2E specs assert on what a share-editor
  * actually renders. Pointing them at real text/calc surfaces (ProseMirror
@@ -18,10 +18,10 @@
  * and just re-emit the share-editor source files so iterating on them
  * doesn't require a clean checkout.
  *
- * Invocation:
- *   - CI: workflow runs `tsx drive/tests/scripts/scaffold-share-stub.ts`
- *     from the workspace root after `pnpm install`.
- *   - Local: `tinycld-pkg test:e2e` invokes it before booting Playwright.
+ * Invocation: run `tsx drive/tests/scripts/scaffold-share-stub.ts` by hand
+ * from the workspace root after `pnpm install`, then run the e2e specs.
+ * Neither CI nor `tinycld-pkg test:e2e` runs it, so the share-stub specs
+ * skip unless it was run.
  *
  * Layout invariant: the workspace root is the parent of drive/, and the
  * script always operates on that root, NOT on cwd. Running from inside
