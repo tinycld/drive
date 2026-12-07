@@ -13,6 +13,10 @@ const manifest = {
     // Org settings: automatic versions (owners and admins).
     settings: [{ slug: 'versions', label: 'Versions', component: 'settings/versions' }],
     notifications: { events: 'notify-events' },
+    // The server notifications this package sends (the Type each notify call
+    // in server/ passes). Settings → Notifications shows a switch for each, and
+    // the server skips a type the user turned off.
+    notificationTypes: [{ type: 'drive_file_shared', label: 'Files shared with you' }],
     // Drive is searchable through core's federated /api/search, which reads the
     // Go source registered in server/. The in-app search box keeps its own
     // /api/drive/search route: it filters the grid in place and needs
@@ -48,7 +52,7 @@ const manifest = {
     // alongside the Go — including the WebDAV interception points
     // (webdavHook) and the $drive.* bindings the server exposes.
     hooks: { directory: 'pb-hooks' },
-    // WebDAV (the webdav.Source core mounts at /drive) and the storage-quota
+    // WebDAV (the webdav.Source core mounts at /dav/drive) and the storage-quota
     // sources are not declared here: both live in server/register.go.
     repository: { url: 'https://github.com/tinycld/drive' },
     peerVersions: { '@tinycld/core': '>=0.13.0 <0.14.0' },

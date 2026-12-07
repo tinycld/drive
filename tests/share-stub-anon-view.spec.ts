@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { type BrowserContext, expect, type Page, test } from '@playwright/test'
 import {
     createShareLink,
+    requireShareStub,
     revokeShareLink,
-    shareStubInstalled,
     uploadFileAsDriveItem,
 } from './helpers'
 
@@ -87,10 +87,9 @@ async function readStubDisplayName(page: Page): Promise<string> {
 }
 
 test.describe('Drive — anon viewer share link (stub)', () => {
-    // Needs the @tinycld/share-stub package assembled (only a manual run of
-    // tests/scripts/scaffold-share-stub.ts adds it; CI does not). Skip where it
-    // isn't present rather than fail with no stub editor to mount.
-    test.skip(!shareStubInstalled(), '@tinycld/share-stub not assembled in this workspace')
+    // Needs the @tinycld/share-stub package assembled (no stub editor to mount
+    // otherwise). Skips locally without it; fails on CI.
+    requireShareStub()
 
     let fixture: { itemId: string; name: string; token: string; linkId: string }
 

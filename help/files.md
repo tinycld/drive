@@ -39,6 +39,8 @@ Click the star icon, or use the **Add star** / **Remove star** action. Starred f
 
 On a wide desktop window, the details panel sits beside the file list. A single click on a file or folder opens it, and it stays open as you click other items, showing whichever one is selected. Close it with its **×** button. On a narrower window, the panel slides in over the list instead: open it with the **Info** action (or the (i) button in the toolbar with a file selected), and tap outside it or press **Esc** to close it.
 
+From a document or spreadsheet you have open, choose **File → Details** to open Drive with that file selected and its details panel open. Drive shows the folder the file is in. If you cannot open that folder (someone shared only the file with you), Drive shows **Shared with me** instead.
+
 The panel has three tabs:
 
 - **Details** — name, owner, size, type, created and modified timestamps, location, description.

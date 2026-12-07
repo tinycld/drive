@@ -1,5 +1,7 @@
 import { FrozenSlideStack } from '@tinycld/core/components/workspace/FrozenStack'
 import { useUrl } from '@tinycld/core/lib/use-url'
+import { useFocusEffect } from 'expo-router'
+import { useCallback } from 'react'
 import { View } from 'react-native'
 import { DetailPanel } from '../components/DetailPanel'
 import { DriveDialogs, DriveToolbar } from '../components/DriveToolbar'
@@ -9,6 +11,7 @@ import { UploadStatusBar } from '../components/UploadStatusBar'
 import { DriveStateProvider, useDrive } from '../hooks/useDrive'
 import { DriveItemActionsHost } from '../hooks/useDriveItemActions'
 import DriveProvider from '../provider'
+import { useDriveUIStore } from '../stores/drive-ui-store'
 
 export default function DriveLayout() {
     return (
@@ -27,7 +30,19 @@ function useIsHistoryRoute() {
     return pathname.includes('/drive/history/')
 }
 
+// Opens the details panel another screen asked for (an editor's File →
+// Details) once drive has focus, so the panel's close-on-navigate takes the
+// drive route as its baseline rather than the editor's.
+function useApplyRequestedDetails() {
+    useFocusEffect(
+        useCallback(() => {
+            useDriveUIStore.getState().applyRequestedDetails()
+        }, [])
+    )
+}
+
 function DriveLayoutInner() {
+    useApplyRequestedDetails()
     const isHistoryRoute = useIsHistoryRoute()
     const {
         selectedItem,

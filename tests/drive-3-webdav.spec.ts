@@ -7,15 +7,16 @@ import {
     propfind,
     putFile,
     rawWebdavRequest,
+    WEBDAV_ALIAS_PREFIX,
+    WEBDAV_PREFIX,
+    webdavFetch,
 } from './webdav-helpers'
 
-// Single-org: the WebDAV tree hangs directly off the mount — there is no
-// /<orgSlug>/ segment any more (the router gives each org its own process
-// instead). The mount is /drive, the path someone types when connecting; it
-// shadows the SPA catch-all there, which is safe because the app's own route
-// is /a/drive.
+// Single-org: the WebDAV tree hangs directly off the mount, with no
+// /<orgSlug>/ segment. The mount is /dav/drive, under the namespace reserved
+// for DAV mounts; /drive, where it mounted before, is an alias.
 const DAV_ROOT = '/'
-const DAV_ROOT_HREF = '/drive/'
+const DAV_ROOT_HREF = `${WEBDAV_PREFIX}/`
 
 test.describe('Drive — WebDAV', () => {
     test('root PROPFIND matches the names visible in the web UI', async ({ page }) => {
@@ -170,6 +171,48 @@ test.describe('Drive — WebDAV', () => {
         // route is still alive.
         const status = await rawWebdavRequest('PROPFIND', '/webdav/')
         expect(status).not.toBe(207)
+    })
+
+    test('the older /drive path still serves the tree, with hrefs under /drive', async () => {
+        // A client set up before the mount moved to /dav/drive keeps working:
+        // the alias serves the full protocol, not a redirect, and never sends
+        // the client a path it did not ask for. The test works in a folder of
+        // its own: other workers write to the drive root while it runs, so two
+        // listings of the root taken one after the other can differ.
+        const folder = `/webdav-alias-${Date.now()}`
+        await mkcol(`${folder}/`)
+        try {
+            const put = await webdavFetch('PUT', `${folder}/via-alias.txt`, {
+                body: 'written through the alias',
+                contentType: 'text/plain',
+                prefix: WEBDAV_ALIAS_PREFIX,
+            })
+            expect([201, 204]).toContain(put.status)
+
+            const viaMount = await propfind(`${folder}/`, '1')
+            const viaAlias = await propfind(`${folder}/`, '1', WEBDAV_ALIAS_PREFIX)
+            const names = (responses: typeof viaMount) =>
+                responses
+                    .filter(r => r.isCollection === false)
+                    .map(r => nameFromHref(r.href))
+                    .sort()
+            expect(names(viaMount)).toEqual(['via-alias.txt'])
+            expect(names(viaAlias)).toEqual(['via-alias.txt'])
+            for (const r of viaAlias) {
+                expect(
+                    r.href.startsWith(`${WEBDAV_ALIAS_PREFIX}${folder}/`),
+                    `alias href ${r.href}`
+                ).toBe(true)
+            }
+            for (const r of viaMount) {
+                expect(
+                    r.href.startsWith(`${WEBDAV_PREFIX}${folder}/`),
+                    `mount href ${r.href}`
+                ).toBe(true)
+            }
+        } finally {
+            await deleteResource(`${folder}/`)
+        }
     })
 })
 

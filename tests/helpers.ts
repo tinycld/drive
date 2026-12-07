@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { expect } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { TEST_USER_PASSWORD, TEST_USER_USERNAME } from '@tinycld/core/e2e-helpers'
 
 // Mirrors bucketFor() in core/components/workspace/useBreakpoint.ts: below this
@@ -216,16 +216,31 @@ export function escapeRegex(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-// The share-stub specs need the @tinycld/share-stub package assembled into the
-// workspace (it registers a share editor for a fake mime type). Only a manual
-// run of tests/scripts/scaffold-share-stub.ts adds it — neither CI nor
-// `tinycld-pkg test:e2e` does — so without it those specs would fail with no stub editor to mount. Detect its presence so
-// the specs can `test.skip` when it's absent rather than fail. The scaffold
-// writes the package at <workspaceRoot>/share-stub (sibling of drive/).
-export function shareStubInstalled(): boolean {
+// The stub specs need the @tinycld/share-stub package assembled into the
+// workspace (it registers a share editor and an open-in-app opener for a fake
+// mime type). tests/scripts/scaffold-share-stub.ts writes it at
+// <workspaceRoot>/share-stub (sibling of drive/). The CI E2E job runs that
+// script; `tinycld-pkg test:e2e` does not, so a local run needs it by hand.
+function shareStubInstalled(): boolean {
     // drive/tests/helpers.ts → drive/ → workspace root → share-stub/
     const stubDir = join(import.meta.dirname, '..', '..', 'share-stub')
     return existsSync(stubDir)
+}
+
+const SHARE_STUB_MISSING =
+    '@tinycld/share-stub not assembled in this workspace (run tests/scripts/scaffold-share-stub.ts)'
+
+// Call inside a test.describe. Locally a missing stub skips the group. On CI
+// it fails the group, so a CI that stops scaffolding the stub cannot silently
+// drop the coverage. The check is in beforeAll, not at collection time, so
+// `playwright test --list` (run by `tinycld-pkg check` without the stub) still
+// passes.
+export function requireShareStub(): void {
+    test.beforeAll(() => {
+        if (shareStubInstalled()) return
+        if (process.env.CI) throw new Error(SHARE_STUB_MISSING)
+        test.skip(true, SHARE_STUB_MISSING)
+    })
 }
 
 // The clickable column heading rendered by core's DataTableHeader. The

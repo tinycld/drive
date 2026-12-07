@@ -75,7 +75,7 @@ export function decideShareRoute(args: {
  * workspaceHref builds the drive URL that opens a file's preview.
  *
  * `/a` is a constant app-route segment, NOT an org slug: routes lost their org
- * segment in the single-org migration, and the router gives each org its own
+ * segment in the single-org migration, and a deployment is one org on its own
  * host. Built from appHref so the prefix has one definition.
  */
 export function workspaceHref(itemId: string): string {

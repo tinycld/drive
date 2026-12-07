@@ -14,8 +14,8 @@ env:
   ADMIN_USER_PW: AdminPass1234!
 
 # Supersede in-flight runs for the same ref. A new push cancels the prior
-# run immediately instead of letting it occupy a runner (the scaffold step
-# can intermittently hang — see the explicit timeout-minutes below).
+# run immediately instead of letting it occupy a runner (a hung step
+# otherwise holds it until the explicit timeout-minutes below).
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -185,13 +185,21 @@ jobs:
           path: ws/.pnpm-store
           key: pnpm-store-${{ runner.os }}-${{ hashFiles('ws/package.json', 'ws/pnpm-workspace.yaml') }}
           restore-keys: pnpm-store-${{ runner.os }}-
+      # Scaffold @tinycld/share-stub into the workspace. The share-stub-*.spec.ts
+      # specs and the stub-opener test in open-in-app.spec.ts need it (it
+      # registers a share editor and an open-in-app opener for a fake mime
+      # type), and they FAIL on CI without it (requireShareStub() in
+      # tests/helpers.ts). It must run BEFORE the install: with --no-install
+      # the script only writes ws/share-stub/ and adds it to the root
+      # package.json and pnpm-workspace.yaml, so the one install below (with
+      # the cached store) links it and its postinstall generator puts it in
+      # tinycld.config.ts, which the web bundle build then includes.
+      - name: Scaffold share-stub
+        working-directory: ws
+        run: npx --yes tsx ${{ env.PACKAGE }}/tests/scripts/scaffold-share-stub.ts --no-install
       - name: Install (workspace root)
         working-directory: ws
         run: corepack enable && pnpm install --no-frozen-lockfile --store-dir=.pnpm-store
-      # No step here scaffolds @tinycld/share-stub (tests/scripts/
-      # scaffold-share-stub.ts), so the share-stub-*.spec.ts specs and the
-      # stub-opener test in open-in-app.spec.ts skip on this job
-      # (shareStubInstalled() in tests/helpers.ts is false).
       # Shared e2e prep: installs the Playwright browser and pre-builds the
       # static web bundle. e2e serves it statically (no Metro), so watchman is
       # gone; the E2E step reuses the build via TINYCLD_E2E_SKIP_EXPORT.

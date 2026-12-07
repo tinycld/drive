@@ -6,8 +6,8 @@ import { login, navigateToPackage } from '@tinycld/core/e2e-helpers'
 import {
     dismissErrorOverlay,
     ensureListView,
+    requireShareStub,
     revealDriveRow,
-    shareStubInstalled,
     uploadFileAsDriveItem,
 } from './helpers'
 
@@ -24,7 +24,8 @@ import {
 // So these specs drive ONLY drive's own contract: a file whose mime type
 // has a registered opener resolves to that opener on double-click, and
 // drive invokes its onPress. The opener is supplied by @tinycld/share-stub
-// (tests/scripts/scaffold-share-stub.ts, run by hand), which registers a stub DriveItemAction for
+// (tests/scripts/scaffold-share-stub.ts; the CI E2E job runs it, a local run
+// needs it by hand), which registers a stub DriveItemAction for
 // `application/x-tinycld-stub` whose onPress beacons the drive route with
 // `?openInApp=<id>`. A file with no registered opener falls back to the
 // preview modal — that path needs no sibling and is asserted directly.
@@ -56,11 +57,10 @@ test.describe('Drive — Open in App', () => {
     })
 
     test.describe('with a registered opener (stub)', () => {
-        // Needs @tinycld/share-stub assembled (only a manual run of
-        // tests/scripts/scaffold-share-stub.ts adds it; CI does not). Skip
-        // where no opener is registered for the stub mime
-        // rather than fail with a preview-fallback that looks like a bug.
-        test.skip(!shareStubInstalled(), '@tinycld/share-stub not assembled in this workspace')
+        // Needs @tinycld/share-stub assembled, or no opener is registered for
+        // the stub mime and the test fails with a preview fallback that
+        // looks like a drive bug. Skips locally without it; fails on CI.
+        requireShareStub()
 
         test('double-clicking a file with a registered opener invokes that opener', async ({
             page,
@@ -88,8 +88,16 @@ test.describe('Drive — Open in App', () => {
         await expect(page.getByTestId('file-preview-modal')).toBeVisible()
     })
 
+    // A file of its own, with a name nothing else carries: drive's search also
+    // matches file contents, and the text specs leave many documents whose
+    // body is the same fixture text as a seeded document's, so a seeded name
+    // can sort below the visible rows of the search results.
     test('right-clicking a file still offers Preview', async ({ page }) => {
-        const row = await revealDriveRow(page, 'Sample Document.docx')
+        const name = `preview-menu-${Date.now()}.txt`
+        const path = join(tmpdir(), name)
+        writeFileSync(path, 'right-click preview fixture')
+        await uploadFileAsDriveItem({ fixturePath: path, name, mimeType: 'text/plain' })
+        const row = await revealDriveRow(page, name)
         await row.click({ button: 'right' })
         await page.getByText('Preview', { exact: true }).click()
         await expect(page.getByTestId('file-preview-modal')).toBeVisible()

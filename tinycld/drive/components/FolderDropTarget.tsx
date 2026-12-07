@@ -1,3 +1,4 @@
+import { selectedA11y } from '@tinycld/core/lib/a11y-state'
 import { useThemeColor } from '@tinycld/core/lib/use-app-theme'
 import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
@@ -45,8 +46,7 @@ export function FolderDropTarget({
             receptive
             acceptsDrag={payload => canDrop(payload, targetFolderId, itemsById)}
             // selected = "this drop target is currently receiving the drag".
-            // Surfaces as aria-selected on web.
-            accessibilityState={{ selected: isReceiving }}
+            {...selectedA11y(isReceiving)}
             // Reserve the highlight border in the base style (transparent) and
             // only change its colour when receiving — otherwise adding the
             // border on drag-over grows the box by 2px per side and shifts every

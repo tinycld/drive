@@ -1,8 +1,14 @@
 import { TEST_USER_PASSWORD, TEST_USER_USERNAME } from '@tinycld/core/e2e-helpers'
 
-// PB owns /dav (protocol mounts); dev.ts's proxy fans /dav to PB,
-// so we can hit the public proxy port instead of PB directly.
-const WEBDAV_BASE = `http://127.0.0.1:${process.env.E2E_PORT ?? 7200}/drive`
+// PB owns /dav (protocol mounts); dev.ts's proxy fans /dav (and the older
+// /drive alias) to PB, so we can hit the public proxy port instead of PB
+// directly.
+const ORIGIN = `http://127.0.0.1:${process.env.E2E_PORT ?? 7200}`
+
+// Where drive's WebDAV tree mounts. /drive is the older path the server still
+// answers at, so a client set up before the move keeps working.
+export const WEBDAV_PREFIX = '/dav/drive'
+export const WEBDAV_ALIAS_PREFIX = '/drive'
 
 export interface WebDAVResponse {
     href: string
@@ -21,6 +27,7 @@ interface FetchOpts {
     depth?: string
     destination?: string
     auth?: string
+    prefix?: string
 }
 
 export async function webdavFetch(
@@ -35,7 +42,7 @@ export async function webdavFetch(
     if (init.contentType) headers['Content-Type'] = init.contentType
     if (init.destination) headers.Destination = init.destination
 
-    return fetch(`${WEBDAV_BASE}${path}`, {
+    return fetch(`${ORIGIN}${init.prefix ?? WEBDAV_PREFIX}${path}`, {
         method,
         headers,
         body: init.body,
@@ -80,11 +87,16 @@ function parseMultistatusResponses(xml: string): WebDAVResponse[] {
 // propfind issues a Depth: 1 PROPFIND against a collection and returns the
 // parsed children. The collection itself is included in the response set per
 // WebDAV convention; callers filter as needed.
-export async function propfind(path: string, depth = '1'): Promise<WebDAVResponse[]> {
+export async function propfind(
+    path: string,
+    depth = '1',
+    prefix = WEBDAV_PREFIX
+): Promise<WebDAVResponse[]> {
     const res = await webdavFetch('PROPFIND', path, {
         depth,
         contentType: 'application/xml; charset=utf-8',
         body: PROPFIND_BODY,
+        prefix,
     })
     if (res.status !== 207) {
         throw new Error(`PROPFIND ${path} expected 207, got ${res.status}: ${await res.text()}`)
@@ -128,7 +140,7 @@ export async function rawWebdavRequest(
     path: string,
     auth?: string
 ): Promise<number> {
-    const res = await fetch(`${WEBDAV_BASE.replace(/\/dav\/drive$/, '')}${path}`, {
+    const res = await fetch(`${ORIGIN}${path}`, {
         method,
         headers: auth ? { Authorization: auth } : { Authorization: authHeader() },
     })

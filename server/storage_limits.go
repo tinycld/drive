@@ -2,7 +2,6 @@ package drive
 
 import (
 	"fmt"
-	"os"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"tinycld.org/packages/drive/api"
@@ -120,28 +119,6 @@ type errStorageLimitExceeded struct {
 
 func (e *errStorageLimitExceeded) Error() string {
 	return e.message
-}
-
-// checkUserStorageQuotaWebDAV wraps checkUserStorageQuota in the error shape
-// a golang.org/x/net/webdav FileSystem method returns. Only tests call it:
-// the WebDAV server lives in core (tinycld.org/core/webdav) and core/quota's
-// record hooks enforce the ceiling there, so no drive code path uses it.
-//
-// Why the wrapping shape:
-//   - The stdlib handler maps PUT close errors to 405 unconditionally
-//     (golang.org/x/net/webdav/webdav.go:285) — there's no clean way to
-//     surface 507 Insufficient Storage. So Finder will see 405 either
-//     way; the wrap exists to make errors.Is(err, os.ErrPermission) hold
-//     for any other call site that wants to discriminate quota from
-//     transport/IO errors.
-//   - We preserve the inner error with %w so the human-readable "X used
-//     of Y limit" message lands in the WebDAV Logger callback for ops
-//     debugging, instead of being discarded.
-func checkUserStorageQuotaWebDAV(app core.App, userID string, additionalBytes int64) error {
-	if err := checkUserStorageQuota(app, userID, additionalBytes); err != nil {
-		return &os.PathError{Op: "write", Err: fmt.Errorf("%w: %s", os.ErrPermission, err.Error())}
-	}
-	return nil
 }
 
 // getUsersStorageBreakdown returns per-user storage usage across the deployment.

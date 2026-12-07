@@ -1,3 +1,4 @@
+import { pressedA11y } from '@tinycld/core/lib/a11y-state'
 import { useThemeColor } from '@tinycld/core/lib/use-app-theme'
 import { Controller } from '@tinycld/core/ui/form'
 import { useState } from 'react'
@@ -72,7 +73,7 @@ export function VersionListRow({
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={title}
-                accessibilityState={{ selected: isSelected }}
+                {...pressedA11y(isSelected)}
                 accessibilityHint="⌘-click or long-press to compare with this version"
                 onPress={press}
                 onLongPress={() => onPickBase(version.id)}

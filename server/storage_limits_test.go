@@ -2,8 +2,6 @@ package drive
 
 import (
 	"errors"
-	"os"
-	"strings"
 	"testing"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -259,41 +257,6 @@ func TestCheckUserStorageQuota_VersionBytesCountTowardTheLimit(t *testing.T) {
 
 	if err := checkUserStorageQuota(app, "user_a", 100); err == nil {
 		t.Fatal("expected rejection: 500 items + 450 versions + 100 > 1000")
-	}
-}
-
-// TestCheckUserStorageQuotaWebDAV_WrapsAsPermissionError pins the errors.Is
-// contract the WebDAV wrapper exists to provide, so callers can tell a quota
-// refusal apart from an IO failure.
-func TestCheckUserStorageQuotaWebDAV_WrapsAsPermissionError(t *testing.T) {
-	app := setupQuotaApp(t)
-	setStorageLimit(t, app, "100")
-	addItem(t, app, "user_a", 100)
-
-	err := checkUserStorageQuotaWebDAV(app, "user_a", 50)
-	if err == nil {
-		t.Fatal("expected a quota error")
-	}
-	if !errors.Is(err, os.ErrPermission) {
-		t.Fatalf("errors.Is(err, os.ErrPermission) = false for %v", err)
-	}
-
-	// The human-readable detail must survive the wrap — it is what lands in
-	// the WebDAV logger for ops debugging.
-	if !strings.Contains(err.Error(), "storage limit exceeded") {
-		t.Fatalf("wrapped error lost its message: %q", err.Error())
-	}
-}
-
-// TestCheckUserStorageQuotaWebDAV_AllowsWriteWithinQuota proves the wrapper is
-// transparent on the success path.
-func TestCheckUserStorageQuotaWebDAV_AllowsWriteWithinQuota(t *testing.T) {
-	app := setupQuotaApp(t)
-	setStorageLimit(t, app, "1000")
-	addItem(t, app, "user_a", 100)
-
-	if err := checkUserStorageQuotaWebDAV(app, "user_a", 100); err != nil {
-		t.Fatalf("write within quota was rejected: %v", err)
 	}
 }
 

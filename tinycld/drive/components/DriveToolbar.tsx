@@ -4,6 +4,7 @@ import { ScreenHeader } from '@tinycld/core/components/ScreenHeader'
 import { ConfirmTrash, SuretyGuard } from '@tinycld/core/components/SuretyGuard'
 import { ToolbarIconButton } from '@tinycld/core/components/ToolbarIconButton'
 import { useBreakpoint } from '@tinycld/core/components/workspace/useBreakpoint'
+import { selectedA11y } from '@tinycld/core/lib/a11y-state'
 import type { HelpTopicId } from '@tinycld/core/lib/help/types'
 import { useThemeColor } from '@tinycld/core/lib/use-app-theme'
 import { Dialog } from '@tinycld/core/ui/dialog'
@@ -948,7 +949,7 @@ function ViewToggleSegment({
             testID={testID}
             onPress={onPress}
             accessibilityRole="tab"
-            accessibilityState={{ selected: isActive }}
+            {...selectedA11y(isActive)}
             accessibilityLabel={`${label} view`}
             className={`flex-row items-center gap-1.5 rounded-md px-3 py-1.5 ${
                 isActive ? 'bg-background shadow-sm' : ''

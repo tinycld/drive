@@ -5,8 +5,8 @@ import { type BrowserContext, expect, type Page, test } from '@playwright/test'
 import {
     authTokenForTestUser,
     createShareLink,
+    requireShareStub,
     revokeShareLink,
-    shareStubInstalled,
     uploadFileAsDriveItem,
 } from './helpers'
 
@@ -92,10 +92,9 @@ async function readStubDisplayName(page: Page): Promise<string> {
 
 test.describe('Drive — share link role change (stub)', () => {
     test.describe.configure({ mode: 'serial' })
-    // Needs the @tinycld/share-stub package assembled (only a manual run of
-    // tests/scripts/scaffold-share-stub.ts adds it; CI does not). Skip where it
-    // isn't present.
-    test.skip(!shareStubInstalled(), '@tinycld/share-stub not assembled in this workspace')
+    // Needs the @tinycld/share-stub package assembled. Skips locally without
+    // it; fails on CI.
+    requireShareStub()
 
     test('viewer link upgraded to editor: anon mount flips role + subtitle hint appears after reload', async ({
         browser,

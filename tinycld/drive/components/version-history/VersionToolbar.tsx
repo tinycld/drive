@@ -1,3 +1,4 @@
+import { choiceA11y } from '@tinycld/core/lib/a11y-state'
 import { useThemeColor } from '@tinycld/core/lib/use-app-theme'
 import { Button, ButtonText } from '@tinycld/core/ui/button'
 import { ArrowLeft } from 'lucide-react-native'
@@ -154,9 +155,8 @@ function CompareOption({
     const textClass = isSelected ? 'text-primary-foreground' : 'text-foreground'
     return (
         <Pressable
-            accessibilityRole="radio"
+            {...choiceA11y('radio', isSelected)}
             accessibilityLabel={accessibilityLabel}
-            accessibilityState={{ checked: isSelected }}
             onPress={onPress}
             className={`rounded-md border px-3 py-1 ${boxClass}`}
         >

@@ -30,6 +30,13 @@ interface DriveUIState {
     uploadSheetOpen: boolean
     detailPanelOpen: boolean
     /**
+     * An item another screen asked drive to show in its details panel (the
+     * editors' File → Details). Drive's layout applies it when it gains focus,
+     * after the navigation to drive: a panel opened before that, while the
+     * layout sits frozen behind the editor, closes on the navigation itself.
+     */
+    requestedDetailsId: string | null
+    /**
      * Keyboard-driven focus index into the current file listing. Only
      * meaningful when `hasFocus` is true. Persisted across mount/unmount so
      * opening a file and returning lands back on the row the user was on
@@ -67,6 +74,9 @@ interface DriveUIActions {
     closeUploadSheet: () => void
     toggleDetailPanel: () => void
     openDetailPanel: () => void
+    requestDetails: (id: string) => void
+    /** Selects the requested item and opens the panel on it; a no-op with no request. */
+    applyRequestedDetails: () => void
     closeDetailPanel: () => void
     /** Sets the focused index AND marks focus as user-engaged. */
     setFocusedIndex: (i: number | ((prev: number) => number)) => void
@@ -88,6 +98,7 @@ export const useDriveUIStore = create<DriveUIState & DriveUIActions>(set => ({
     shareTarget: null,
     uploadSheetOpen: false,
     detailPanelOpen: false,
+    requestedDetailsId: null,
     focusedIndex: 0,
     hasFocus: false,
 
@@ -161,6 +172,22 @@ export const useDriveUIStore = create<DriveUIState & DriveUIActions>(set => ({
 
     toggleDetailPanel: () => set(prev => ({ detailPanelOpen: !prev.detailPanelOpen })),
     openDetailPanel: () => set({ detailPanelOpen: true }),
+    requestDetails: (id: string) => set({ requestedDetailsId: id }),
+    // A search left in the store would list its results in place of the
+    // listing, as drive's own navigation clears it too.
+    applyRequestedDetails: () =>
+        set(prev =>
+            prev.requestedDetailsId
+                ? {
+                      requestedDetailsId: null,
+                      searchQuery: '',
+                      selectedIds: new Set([prev.requestedDetailsId]),
+                      lastSelectedId: prev.requestedDetailsId,
+                      selectedItemId: prev.requestedDetailsId,
+                      detailPanelOpen: true,
+                  }
+                : prev
+        ),
     closeDetailPanel: () => set({ detailPanelOpen: false }),
     setFocusedIndex: next =>
         set(state => ({

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/filesystem"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
+	"tinycld.org/core/approutes"
 	"tinycld.org/core/audit"
 	"tinycld.org/core/background"
 	"tinycld.org/core/coreserver"
@@ -269,12 +271,12 @@ var quotaSources = []quota.Source{
 // contributes the field map plus the few decisions a field map can't express.
 var webDAVSource = webdav.Source{
 	Slug: "drive",
-	// /drive, not /dav/drive: this is the path someone types when mounting
-	// from Finder or Explorer, and a namespaced one is a support question
-	// every time. It does shadow bare /drive — a literal route beats the SPA
-	// catch-all — but the app's own route is /a/drive and nothing links the
-	// bare path, so nothing is lost.
-	Prefix:     "/drive",
+	// Under the reserved /dav namespace, like every DAV mount: a mount is a
+	// literal route, so at a bare slug it shadows the SPA at that path.
+	Prefix: "/dav/drive",
+	// The tree mounted at /drive before it moved. A client set up then keeps
+	// working there: the alias serves the full protocol, not a redirect.
+	Aliases:    []string{"/drive"},
 	Collection: "drive_items",
 	Fields: webdav.FieldMap{
 		Name:     "name",
@@ -756,6 +758,18 @@ func notifyDriveShare(ctx context.Context, app core.App, shareRecord *core.Recor
 		Type:    "drive_file_shared",
 		Package: "drive",
 		Title:   fmt.Sprintf("File shared with you: %s", item.GetString("name")),
-		URL:     "/drive",
+		URL:     sharedItemURL(item),
 	})
+}
+
+// sharedItemURL is the app link a share notification opens: a folder as the
+// folder, a file in the preview. The client twins are buildDriveHref
+// (hooks/useDriveNavigation.ts) and the ?file=&preview=1 contract of
+// usePreviewUrlSync; keep them in step.
+func sharedItemURL(item *core.Record) string {
+	if item.GetBool("is_folder") {
+		return approutes.Href("drive/folder/" + item.Id)
+	}
+	query := url.Values{"file": {item.Id}, "preview": {"1"}}
+	return approutes.Href("drive") + "?" + query.Encode()
 }

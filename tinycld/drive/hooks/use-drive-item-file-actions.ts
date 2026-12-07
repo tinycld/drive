@@ -2,13 +2,15 @@ import { and, eq } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
 import { useAuth } from '@tinycld/core/lib/auth'
 import { mutation, useMutation } from '@tinycld/core/lib/mutations'
-import { useOrgHref } from '@tinycld/core/lib/org-routes'
 import { useStore } from '@tinycld/core/lib/pocketbase'
 import { useMyLiveQuery } from '@tinycld/core/lib/use-my-live-query'
 import { router } from 'expo-router'
+import { materialize } from 'pbtsdb'
 import { newRecordId } from 'pbtsdb/core'
 import { useCallback } from 'react'
 import { useCopyDialogStore } from '../stores/copy-dialog-store'
+import { useDriveUIStore } from '../stores/drive-ui-store'
+import { buildDriveHref } from './useDriveNavigation'
 
 export interface DriveItemFileActions {
     rename: (newName: string) => void
@@ -56,7 +58,6 @@ export function useDriveItemFileActions(
     )
     const { user } = useAuth({ throwIfAnon: false })
     const userId = user?.id ?? ''
-    const orgHref = useOrgHref()
     const openCopyDialog = useCopyDialogStore(s => s.openCopyDialog)
 
     const { data: existingStateRows = [] } = useMyLiveQuery((query, { userId }) =>
@@ -71,9 +72,21 @@ export function useDriveItemFileActions(
             query
                 .from({ item: driveItemsCollection })
                 .where(({ item }) => eq(item.id, itemId))
-                .select(({ item }) => ({ parent: item.parent })),
+                .select(({ item }) => ({
+                    parent: item.parent,
+                    createdBy: item.created_by,
+                    // Undefined when the user cannot read the parent folder:
+                    // a file shared with them on its own.
+                    parentFolder: materialize(
+                        query
+                            .from({ folder: driveItemsCollection })
+                            .where(({ folder }) => eq(folder.id, item.parent))
+                            .findOne()
+                    ),
+                })),
     })
-    const sourceParentId = itemRows[0]?.parent ?? ''
+    const sourceRow = itemRows[0]
+    const sourceParentId = sourceRow?.parent ?? ''
 
     const renameMutation = useMutation({
         mutationFn: mutation(function* (newName: string) {
@@ -133,9 +146,36 @@ export function useDriveItemFileActions(
 
     const moveToTrash = useCallback(() => trashMutation.mutate(), [trashMutation])
 
+    // Drive's details panel shows the selected item when the panel is open,
+    // both held in the drive UI store. The listing behind it is the item's own
+    // folder when the user can read it, else Shared with me: a file shared on
+    // its own sits in a folder (or another user's root) the user cannot open.
+    // A `?item=` param would be read by nothing.
+    const detailsHref = detailsListingHref({
+        parentId: sourceParentId,
+        canReadParent: !!sourceRow?.parentFolder,
+        isOwnRootItem: !!sourceRow && !sourceParentId && sourceRow.createdBy === userId,
+    })
     const openDriveDetails = useCallback(() => {
-        router.push(orgHref('drive', { item: itemId }))
-    }, [orgHref, itemId])
+        // The drive layout opens the panel when it gains focus (see
+        // requestedDetailsId): opened here, before the navigation, the panel
+        // of a drive layout already mounted behind this screen would close
+        // on the navigation that follows.
+        useDriveUIStore.getState().requestDetails(itemId)
+        router.push(detailsHref)
+    }, [itemId, detailsHref])
 
     return { rename, makeCopy, exportAsTemplate, moveToTrash, openDriveDetails }
+}
+
+// The drive listing the details panel opens over: the item's folder, the
+// user's own root for a root item they own, else Shared with me.
+function detailsListingHref(where: {
+    parentId: string
+    canReadParent: boolean
+    isOwnRootItem: boolean
+}) {
+    if (where.parentId && where.canReadParent) return buildDriveHref({ folderId: where.parentId })
+    if (where.isOwnRootItem) return buildDriveHref()
+    return buildDriveHref({ section: 'shared-with-me' })
 }

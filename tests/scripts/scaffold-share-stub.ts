@@ -18,10 +18,24 @@
  * and just re-emit the share-editor source files so iterating on them
  * doesn't require a clean checkout.
  *
- * Invocation: run `tsx drive/tests/scripts/scaffold-share-stub.ts` by hand
- * from the workspace root after `pnpm install`, then run the e2e specs.
- * Neither CI nor `tinycld-pkg test:e2e` runs it, so the share-stub specs
- * skip unless it was run.
+ * Invocation:
+ *   - Local: `pnpm exec tsx drive/tests/scripts/scaffold-share-stub.ts` from
+ *     the workspace root after `pnpm install`, then run the e2e specs. The
+ *     script runs its own `pnpm install` to link the new member.
+ *   - CI (.github/workflows/ci.yml, E2E job): the same script with
+ *     `--no-install`, BEFORE the workspace install. `--no-install` only
+ *     writes the member files and registers the member; the job's own
+ *     install (with its cached store) links it, and that install's
+ *     postinstall runs the generator, so the web bundle built after it
+ *     contains the stub.
+ * `tinycld-pkg test:e2e` does not run it. Without the stub the stub specs
+ * skip locally and FAIL on CI (requireShareStub() in tests/helpers.ts).
+ *
+ * Output (none of it is in the drive repo): <workspaceRoot>/share-stub/,
+ * plus a `share-stub` entry in the root package.json `workspaces` and in
+ * pnpm-workspace.yaml. To remove it: `rm -rf share-stub`, then
+ * `cd tinycld && pnpm run packages:generate` (rewrites the root files from
+ * the member dirs), then `pnpm install` at the root.
  *
  * Layout invariant: the workspace root is the parent of drive/, and the
  * script always operates on that root, NOT on cwd. Running from inside
@@ -268,15 +282,18 @@ function main(): void {
     // install). The redundant second `pnpm run packages:generate` was the
     // step that intermittently hung in CI, so we no longer issue it after a
     // fresh install.
-    const installed = ensureMember(wsRoot)
-    if (!installed) regenerateConfig(wsRoot)
+    // With --no-install the caller's later `pnpm install` links the member
+    // and its postinstall runs the generator, so do neither here.
+    const skipInstall = process.argv.includes('--no-install')
+    const installed = ensureMember(wsRoot, skipInstall)
+    if (!installed && !skipInstall) regenerateConfig(wsRoot)
 
     console.log(`[scaffold-share-stub] done — ${STUB_SLUG}/ ready at ${stubDir}`)
 }
 
 // Returns true if it ran a `pnpm install` (whose postinstall regenerates the
-// config), false if the stub was already linked and nothing was installed.
-function ensureMember(wsRoot: string): boolean {
+// config), false if it did not (the stub was already linked, or skipInstall).
+function ensureMember(wsRoot: string, skipInstall: boolean): boolean {
     const path = join(wsRoot, 'package.json')
     const pkg = JSON.parse(readFileSync(path, 'utf8'))
     const workspaces: string[] = Array.isArray(pkg.workspaces) ? pkg.workspaces : []
@@ -288,11 +305,10 @@ function ensureMember(wsRoot: string): boolean {
     // pnpm discovers members from pnpm-workspace.yaml, so register the stub
     // there too (the package.json workspaces[] is only a tooling hint).
     const added = ensurePnpmMember(join(wsRoot, 'pnpm-workspace.yaml'))
-    if (alreadyMember && !added) return false
-    // pnpm install relinks workspaces. We piggy-back on the caller's install
-    // (CI runs pnpm install before invoking this script); the first-time
-    // scaffold path needs a second install to wire the symlink. corepack
-    // enable selects the pinned pnpm.
+    if (skipInstall || (alreadyMember && !added)) return false
+    // pnpm install relinks workspaces. A local first-time scaffold runs after
+    // the caller's install, so it needs a second install to wire the
+    // symlink. corepack enable selects the pinned pnpm.
     run('corepack', ['enable'], wsRoot)
     run('pnpm', ['install', '--no-frozen-lockfile'], wsRoot)
     return true

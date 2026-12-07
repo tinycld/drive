@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
 import { authStorageKey } from '@tinycld/core/e2e-helpers'
 import { readLatestOtpEmail } from './email-log-helper'
-import { authTokenForTestUser, shareStubInstalled, uploadFileAsDriveItem } from './helpers'
+import { authTokenForTestUser, requireShareStub, uploadFileAsDriveItem } from './helpers'
 
 // Drive — OTP guest onboarding flow against the stub package.
 //
@@ -187,10 +187,9 @@ async function countSharesForUser(userId: string): Promise<number> {
 
 test.describe('Drive — OTP guest onboarding (stub)', () => {
     test.describe.configure({ mode: 'serial' })
-    // Needs the @tinycld/share-stub package assembled (only a manual run of
-    // tests/scripts/scaffold-share-stub.ts adds it; CI does not). Skip where it
-    // isn't present.
-    test.skip(!shareStubInstalled(), '@tinycld/share-stub not assembled in this workspace')
+    // Needs the @tinycld/share-stub package assembled. Skips locally without
+    // it; fails on CI.
+    requireShareStub()
 
     test('commentor: OTP sign-in flips mount to guest commentor (canComment, !canEdit)', async ({
         browser,

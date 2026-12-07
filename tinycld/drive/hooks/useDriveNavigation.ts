@@ -32,8 +32,8 @@ interface UseDriveNavigationParams {
 
 /**
  * `/a/drive`. The `/a` prefix is a constant app-route segment, NOT an org slug —
- * routes lost their org segment in the single-org migration and the router gives
- * each org its own host. Built from appHref so the prefix has one definition;
+ * routes lost their org segment in the single-org migration, and a deployment is
+ * one org on its own host. Built from appHref so the prefix has one definition;
  * see workspaceHref in lib/share-routing.ts, which carries the same note.
  */
 const driveBase = appHref('drive')

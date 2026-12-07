@@ -6,7 +6,7 @@ A feature package for the [tinycld](https://tinycld.org/) ecosystem. Lives as a 
 
 ## What it does
 
-Stores files for a TinyCld deployment, with per-user folders, sharing, versioning, public links, server-rendered thumbnails, and a native WebDAV mount endpoint at `/drive/` so any OS can mount the drive as a network folder.
+Stores files for a TinyCld deployment, with per-user folders, sharing, versioning, public links, server-rendered thumbnails, and a native WebDAV mount endpoint at `/dav/drive/` so any OS can mount the drive as a network folder.
 
 User-facing features:
 
@@ -22,10 +22,10 @@ User-facing features:
 - **Drag-and-drop uploads** — web-only; walks `webkitGetAsEntry` trees so dropping a folder preserves its structure. A persistent upload status bar tracks pending / uploading / done / error per file.
 - **Search** — SQLite FTS5 prefix search across file name, description, and extracted text content. Document text extraction (PDF, Office, plain text) runs asynchronously via `core/textextract` and updates the FTS row when finished. The same index backs two surfaces: drive's own `GET /api/drive/search` (the in-view search box, which filters the grid in place) and the `search.Source` drive registers with core's federated `GET /api/search` (`server/search_source.go`), which is what the cross-app search palette and core's `tinycld search` command read. The CLI's `drive search` calls `/api/drive/search` directly and strips the `<mark>` tags itself (`cli/search.go`). The TypeScript adapter (`tinycld/drive/search-adapter.ts`) only handles selecting a palette row — row shaping is server-side.
 - **Export to PDF / SVG** — server-side conversion through `omnidoc`. "Export to PDF" and "Export to SVG" appear in the file's row menu and in the preview toolbar (`tinycld/drive/lib/export-pdf-action.tsx` registers both against drive's item-action registry and core's preview-action registry); the CLI exposes the same thing as `drive export --to pdf|svg`. A PDF has no PDF export but is a valid SVG source; SVG output is the first page only.
-- **WebDAV mount** — native `/drive/` endpoint. Mount from macOS Finder, Windows Explorer, or Linux GNOME / KDE; the drive becomes a network folder with your Drive tree directly at the root. See the in-app help topic `drive:webdav` for per-OS connection steps.
+- **WebDAV mount** — native `/dav/drive/` endpoint (the older `/drive/` still works). Mount from macOS Finder, Windows Explorer, or Linux GNOME / KDE; the drive becomes a network folder with your Drive tree directly at the root. See the in-app help topic `drive:webdav` for per-OS connection steps.
 - **Realtime updates** — uploads, renames, and share changes propagate immediately through PocketBase's collection-realtime subscriptions (consumed via `pbtsdb`'s `useLiveQuery`). No custom WebSocket layer.
 - **Download** — on web and native (native saves to the cache and opens the share sheet). Individual files stream directly from PocketBase; folders are zipped on demand via a short-lived (60 s) per-folder download token, capped at 10,000 files and 5 GB per archive.
-- **Notifications** — when a `drive_shares` row is created and the recipient isn't the creator (i.e. real share, not the bookkeeping owner self-share), the recipient receives a `drive_file_shared` notification through `core/notify`.
+- **Notifications** — when a `drive_shares` row is created and the recipient isn't the creator (i.e. real share, not the bookkeeping owner self-share), the recipient receives a `drive_file_shared` notification through `core/notify`. It opens the shared item (a folder as the folder, a file in the preview), and the recipient can mute it under Settings → Notifications ("Files shared with you", from `notificationTypes` in `manifest.ts`).
 - **Audit logging** — every mutation on `drive_items`, `drive_item_state`, and `drive_shares` is recorded by `core/audit`. `drive_items` rows are labeled by their `name` field.
 - **Templates** — a file whose name ends in `.tmpl.docx` (Text) or `.tmpl.xlsx` (Calc) is a template. Drive supplies the parts that Text and Calc use: **File → Export as template…** saves a copy with the template name into a folder (through `CopyToFolderDialog`, with a `drive.template_saved` toast), and **New from template…** opens `TemplatePickerDialog`, which lists the matching templates the user can read (`hooks/use-template-items.ts`, `lib/template-naming.ts`).
 - **Account offboarding** — drive registers the `created_by` field of `drive_items`, `drive_shares`, `drive_item_versions`, and `drive_share_links` with `offboard.RegisterReassignable` (`server/register.go`). Core's offboarding hands these rows to another user; without that, an account with any drive content could not be deleted.
@@ -49,11 +49,13 @@ The user-facing help topic is `help/rules.md`; see [Automation rules](https://ti
 
 ## Mounting via WebDAV
 
-The WebDAV endpoint is at **`https://<your-instance>/drive/`** (port 443, same domain as the web UI). Authentication is HTTP Basic using your TinyCld email (or username) and password.
+The WebDAV endpoint is at **`https://<your-instance>/dav/drive/`** (port 443, same domain as the web UI). Authentication is HTTP Basic using your TinyCld username and password (an app password when two-step verification is on).
+
+The tree mounted at `/drive/` before it moved under `/dav`. That path is an alias: it serves the full protocol, with hrefs under `/drive/`, so a client set up before the move keeps working without a change.
 
 At the WebDAV root, you'll see your Drive's folder tree directly — the root is a synthetic directory over your top-level items.
 
-The handler is `golang.org/x/net/webdav` with `webdav.NewMemLS()`, which advertises DAV class 2 (LOCK / UNLOCK) so macOS Finder mounts read-write. Core also serves the RFC 5785 discovery alias `/.well-known/webdav` (registered once, regardless of mount prefix) and 301-redirects it to the first registered WebDAV source — `/drive/` on a deployment where drive is the only one.
+The handler is `golang.org/x/net/webdav` with `webdav.NewMemLS()`, which advertises DAV class 2 (LOCK / UNLOCK) so macOS Finder mounts read-write. Core also serves the RFC 5785 discovery alias `/.well-known/webdav` (registered once, regardless of mount prefix) and 301-redirects it to the first registered WebDAV source — `/dav/drive/` on a deployment where drive is the only one.
 
 For step-by-step connection instructions on macOS Finder, Windows Explorer, and Linux file managers, see the **`drive:webdav`** help topic inside the app (`/a/help/drive/webdav`, or click any `<HelpIcon topic="drive:webdav" />`). They live there rather than in this README so they update in lockstep with what users actually see in the UI.
 
@@ -132,8 +134,9 @@ The short version: every file is a row in `drive_items` with a PocketBase-manage
 │     GET    /api/drive/storage-usage[?breakdown=users]                │
 │                                                                      │
 │   WebDAV (served by core/webdav from drive's Source)                 │
-│     ANY    /drive  /  /drive/{path...}                               │
-│     ANY    /.well-known/webdav → 301 /drive/                         │
+│     ANY    /dav/drive  /  /dav/drive/{path...}                       │
+│     ANY    /drive  /  /drive/{path...}   (alias, same protocol)      │
+│     ANY    /.well-known/webdav → 301 /dav/drive/                     │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -210,7 +213,7 @@ The thumbnail field is set on a *re-fetched* `drive_items` record (not the one t
 
 ### WebDAV
 
-The protocol server lives in core (`tinycld.org/core/webdav`): its `FileSystem` implements `webdav.FileSystem` over any PocketBase collection shaped as a tree, and drive contributes a `webdav.Source` (register.go's `webDAVSource`) mapping `drive_items`' fields plus three hooks (`driveWebDAVHooks`): `BeforeOverwrite` snapshots the outgoing blob so a WebDAV PUT gets the same version history as a UI upload, `BeforeRead` flushes a live editor room (`realtime.FlushItem`) so a DAV read sees the editor's latest edits, and `GuardWrite` runs a PUT through `realtime.WriteItem`, which closes an open editor room first so its next save cannot overwrite the new file. The path layout is `/drive/<segments...>` — the root is a *synthetic* directory with no `drive_items` row. Underneath, every segment maps to a `drive_items` record by `(parent, name)`.
+The protocol server lives in core (`tinycld.org/core/webdav`): its `FileSystem` implements `webdav.FileSystem` over any PocketBase collection shaped as a tree, and drive contributes a `webdav.Source` (register.go's `webDAVSource`) mapping `drive_items`' fields plus three hooks (`driveWebDAVHooks`): `BeforeOverwrite` snapshots the outgoing blob so a WebDAV PUT gets the same version history as a UI upload, `BeforeRead` flushes a live editor room (`realtime.FlushItem`) so a DAV read sees the editor's latest edits, and `GuardWrite` runs a PUT through `realtime.WriteItem`, which closes an open editor room first so its next save cannot overwrite the new file. The path layout is `/dav/drive/<segments...>`, and the same tree answers at `/drive/<segments...>` (an alias, with hrefs under `/drive/`). The root is a *synthetic* directory with no `drive_items` row. Underneath, every segment maps to a `drive_items` record by `(parent, name)`.
 
 The flow per request:
 
@@ -269,7 +272,7 @@ The token map is in-process (`token_store.go`); expired tokens are dropped when 
 
 ### Notifications and audit
 
-`OnRecordAfterCreateSuccess("drive_shares")` fires a `drive_file_shared` notification through `core/notify` when the recipient (`user`) differs from the creator (`created_by`) — both are user ids. Owner self-shares — created by the item-create hook — match `userID == createdBy` and are skipped, so users don't get a notification every time they upload one of their own files.
+`OnRecordAfterCreateSuccess("drive_shares")` fires a `drive_file_shared` notification through `core/notify` when the recipient (`user`) differs from the creator (`created_by`) — both are user ids. Owner self-shares — created by the item-create hook — match `userID == createdBy` and are skipped, so users don't get a notification every time they upload one of their own files. The notification links to the shared item: `/a/drive/folder/<id>` for a folder, `/a/drive?file=<id>&preview=1` for a file (`sharedItemURL` in `server/register.go`). Its type is declared in the manifest's `notificationTypes`, so Settings → Notifications has a switch for it, and `tests/notification-types.test.ts` checks that every type the server sends is declared.
 
 `audit.RegisterCollection` is called for `drive_items`, `drive_item_state`, and `drive_shares`. Labels for `drive_items` use the `name` field; the other two need no customization.
 
@@ -508,7 +511,7 @@ pnpm exec tinycld-pkg test:e2e     # playwright (this package's specs only)
 
 ## Package anatomy
 
-- `manifest.ts` — single source of truth for capabilities (routes, public routes, nav, sidebar, slots, provider, help, settings, notifications, search, migrations, collections, automation, seed, server module, payloads, cli, hooks, repository, peerVersions)
+- `manifest.ts` — single source of truth for capabilities (routes, public routes, nav, sidebar, slots, provider, help, settings, notifications, notificationTypes, search, migrations, collections, automation, seed, server module, payloads, cli, hooks, repository, peerVersions)
 - `package.json` — name and exports map; framework deps come from the workspace root, and the `@tinycld/core` version pin lives in `manifest.ts` as `peerVersions`
 - `tsconfig.json` — typecheck config (lint config lives in the app shell's `biome.json`)
 - `vitest.config.ts` — vitest config, merged over `@tinycld/core/vitest-config`
