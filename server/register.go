@@ -124,6 +124,10 @@ func registerShared(app *pocketbase.PocketBase) {
 	app.OnRecordUpdateRequest("settings").BindFunc(guardDriveSettings)
 	app.OnRecordDeleteRequest("settings").BindFunc(guardDriveSettings)
 
+	// Owners may write share links over REST; keep them off the
+	// server-owned fields.
+	bindShareLinkGuards(app)
+
 	// Version retention, daily. The scheduler skips jobs while read-only.
 	app.Cron().MustAdd("drive_version_retention", "23 3 * * *", func() {
 		if err := pruneVersions(app, time.Now()); err != nil {
