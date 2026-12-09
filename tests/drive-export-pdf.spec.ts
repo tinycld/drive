@@ -6,6 +6,7 @@ import {
     authTokenForTestUser,
     dismissErrorOverlay,
     driveItem,
+    ensureListView,
     uploadFileAsDriveItem,
 } from './helpers'
 
@@ -40,6 +41,11 @@ test.describe('Drive — Export to PDF', () => {
             mimeType: DOCX_MIME,
         })
 
+        // View mode is a persisted user preference that the grid specs change
+        // while this runs, and the change reaches this page in realtime. A
+        // local choice makes the page ignore those echoes (useDrive), so the
+        // row stays a list row under the right-click.
+        await ensureListView(page)
         await page.getByPlaceholder('Search in Files').fill(fileName)
         await expect(driveItem(page, fileName)).toBeVisible()
         await driveItem(page, fileName).click({ button: 'right' })
