@@ -102,19 +102,15 @@ test.describe('Drive — drag gesture', () => {
     // not the spot where the drag activated, or it trails the pointer for the
     // whole drag.
     test('the drag preview keeps the pressed spot under a fast pointer', async ({ page }) => {
+        // A folder of this test's own, shown alone by a search. Other specs add
+        // and trash root folders while this runs, so the root grid reshapes
+        // under the pointer: a release at the pressed spot then landed on
+        // another folder and moved the dragged one into it.
+        const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+        const folderName = `DnD-Fast-${stamp}`
         await page.getByTestId('drive-view-grid').click()
-        // The top-left card: a folder, since folders sort first. Other specs
-        // add folders to the root, so which one varies. FlashList recycles
-        // cells, so DOM order is not screen order.
-        await expect(page.locator('[data-drive-item-id]').first()).toBeVisible()
-        const cardTestId = await page.evaluate(() => {
-            const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-drive-item-id]'))
-                .map(el => ({ testId: el.dataset.testid ?? '', rect: el.getBoundingClientRect() }))
-                .filter(card => card.rect.width > 0 && card.rect.top >= 0)
-            cards.sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left)
-            return cards[0]?.testId ?? ''
-        })
-        const card = page.getByTestId(cardTestId)
+        await createFolderViaDialog(page, folderName)
+        const card = driveItem(page, folderName)
         await expect(card).toBeVisible()
 
         const offset = { x: 30, y: 24 }
@@ -134,6 +130,7 @@ test.describe('Drive — drag gesture', () => {
         await page.mouse.up()
         await expect(preview(page)).toHaveCount(0)
         await expect(card).toBeVisible()
+        await page.getByPlaceholder('Search in Files').clear()
     })
 
     // A list row drags by its grip, but the preview is a copy of the whole row,
