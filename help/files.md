@@ -17,7 +17,7 @@ To peek at a file without opening its editor, right-click → **Preview**.
 
 ## File actions
 
-Right-click any file (or use the toolbar when one is selected — on a narrow window, the toolbar's **More** menu) for the full set of actions:
+Right-click any file, or select it and use the toolbar (on a narrow window, the toolbar's **More** menu). These are the actions:
 
 - **Preview** — open the in-app preview.
 - **Open in &lt;app&gt;** — for files with a custom opener (e.g. Open in Calc for spreadsheets, Open in Text for documents), jumps straight to that app's editor.
@@ -28,7 +28,7 @@ Right-click any file (or use the toolbar when one is selected — on a narrow wi
 - **Move** — move to another folder.
 - **Info** — open the [details panel](help://drive:files#details-panel).
 - **Add star** / **Remove star** — mark as a favorite.
-- **Upload new version** — replace the file's contents while keeping its identity, name, and share links. See [versions](help://drive:versions).
+- **Upload new version** (toolbar only, not the right-click menu) — replace the file's contents while keeping its identity, name, and share links. See [versions](help://drive:versions).
 - **Move to trash** — soft-delete. See [Trash](help://drive:trash).
 
 ## Starring files

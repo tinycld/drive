@@ -10,7 +10,7 @@ Stores files for a TinyCld deployment, with per-user folders, sharing, versionin
 
 User-facing features:
 
-- **Folders and files** — nested hierarchy. Create, rename, move, trash. Drive's own menus have no copy action: Text and Calc copy their documents into a folder through **File → Make a copy**, and the CLI's `cp` copies any file.
+- **Folders and files** — nested hierarchy. Create, rename, move, trash. Drive's own menus have no copy action: Text and Calc copy their documents into a folder through **File → Make a copy**, and the CLI's `cp` copies any file. Their **File → Details** opens Drive at the document's folder (or the user's root for a root item they own, else **Shared with me**) with the document selected and its details panel open.
 - **Versioning** — every replacement of a file's bytes creates a `drive_item_versions` row with `version_number` (monotonic per-item), size, mime type, source (`upload` | `user` | `auto` | `system`), an optional label, and the people who edited the document since the previous version (`editors` for accounts, `share_editors` for share-link visitors). Other packages (calc, text) call `POST /api/drive/versions/snapshot` to tag the current bytes as a labeled checkpoint without re-uploading. Documents open in a live editor can also get automatic versions (opt-in, per document or through the org's **Settings → Versions** panel). Restore or download any prior version.
 - **Role-based sharing** — per-item shares with `owner` / `editor` / `commentor` / `viewer` roles (a commentor reads and comments but never edits). The share dialog gives people `editor` or `viewer`; `commentor` comes from group grants and public links. When the contacts package is installed, the dialog also suggests contacts who have no account: for each one, `POST /api/drive/share` creates a public link with the picked role (`editor` or `viewer`) and emails its `/p/drive/share/<token>` URL. "Shared with me" lists everything other people have given you access to.
 - **Public share links** — 64-hex-character tokenized URLs at `/p/drive/share/<token>` with viewer, commentor, or editor role, optional expiry, download counters, last-accessed timestamps, and an on / off toggle. Turning a link off revokes it; turning it back on issues a new token, so the old URL never works again. Served by a public route so recipients don't need an account. The share dialog's **General access** control makes `viewer` links only (the CLI's `link create --role` can make all three); an email invite to a contact with no account makes a `viewer` or `editor` link (see above). For an active link, the dialog shows a **Link expires** menu (in 7, 30 or 90 days, or never; a new link never expires) and the link's download count and last-opened time.
@@ -173,7 +173,7 @@ The collections' PocketBase access rules (currently settled by migrations `17821
 
 ### Public share links
 
-A `drive_share_links` row is the entire public-link state: `(item, role, token, expires_at, is_active, download_count, day_download_count, download_day, last_accessed_at, created_by)`. Tokens are 32 random bytes hex-encoded — 64 characters of `[0-9a-f]`, with a `UNIQUE` index. The token is generated at create time and never changes. A link is revoked by setting `is_active = false`; the row stays for its counters. The share dialog (`hooks/useShareLink.ts`) does this with a pbtsdb update on the `drive_share_links` collection; the CLI's `link revoke` calls `DELETE /api/drive/share-link/{id}`, which makes the same change. Neither sets `is_active` back to `true` — turning public access on again in the share dialog calls `POST /api/drive/share-link`, which creates a new row with a fresh token. The dialog sets `expires_at` with a collection update too (empty means never). Collection access rules require **owner** role on the underlying item for any CRUD on the link — editors of a file cannot create or revoke its public links.
+A `drive_share_links` row is the entire public-link state: `(item, role, token, expires_at, is_active, download_count, day_download_count, download_day, last_accessed_at, created_by)`. Tokens are 32 random bytes hex-encoded — 64 characters of `[0-9a-f]`, with a `UNIQUE` index. The token is generated at create time and never changes. A link is revoked by setting `is_active = false`; the row stays for its counters. The share dialog (`hooks/useShareLink.ts`) does this with a pbtsdb update on the `drive_share_links` collection; the CLI's `link revoke` calls `DELETE /api/drive/share-link/{id}`, which makes the same change. Neither sets `is_active` back to `true` — turning public access on again in the share dialog calls `POST /api/drive/share-link`, which creates a new row with a fresh token. The dialog sets `expires_at` with a collection update too (empty means never). Collection access rules require **owner** role on the underlying item for any CRUD on the link — editors of a file cannot create or revoke its public links. The rules cannot limit which fields a write changes, so `share_link_guard.go` does: a REST update by the owner may change only `expires_at`, `role`, and `is_active` from `true` to `false`; any other change gets a 400. A REST create gets a server-generated token and zero counters, whatever the request sent. Superuser requests and Go `app.Save` calls do not pass through these guards.
 
 The public endpoints refuse an inactive link or one past `expires_at` with `410 Gone`. A file download through `.../file` (not a `HEAD`, and not a `Range` request that starts after byte 0) increments `download_count` and the per-UTC-day `day_download_count` / `download_day` pair, and stamps `last_accessed_at`; a metadata fetch only stamps `last_accessed_at`. Each is one targeted SQL `UPDATE` (`share_link_counters.go`), so no realtime event carries the new values; `useShareLink` reloads the collection when the dialog opens. The same `UPDATE` enforces the optional lifetime and per-day download ceilings from core's `sharequota.Limits` (0 = unlimited, the default): over the lifetime ceiling the download gets `410`, over the daily one `429` with `Retry-After` until UTC midnight.
 
@@ -330,6 +330,7 @@ server/
     share_invite_email.go      invite email body (HTML-escapes every user value)
     endpoints_public_share.go  share-link create/list/delete + public token endpoints
     share_link_counters.go     targeted UPDATEs for share-link download / access counters
+    share_link_guard.go        REST create / update guards on drive_share_links fields
     endpoints_share_session.go anonymous share sessions for public links
     endpoints_share_attachment.go  images in a shared document, for share-session visitors
     endpoints_share_otp.go     email-verified guest provisioning (OTP) for links
@@ -343,7 +344,7 @@ server/
 
 The WebDAV protocol server itself (FileSystem, auth, path parsing) lives in core at `tinycld/core/server/webdav/`; drive only supplies its `webdav.Source`.
 
-Go module: `tinycld.org/packages/drive`. Imports `tinycld.org/core/{appstate,audit,automation,background,coreserver,driveshare,editcheckpoint,groups,guestauth,logging,mailer,notify,oauth,offboard,previewqueue,quota,ratelimit,readonly,realtime,search,sharelink,sharequota,textextract,thumbnails,useraccount,usernames,versionhooks,webdav}` (`go.mod` requires `tinycld.org/core v0.0.0` with no `replace`; core resolves through a generated, gitignored `go.work` — this repo's `server/go.work` for a standalone `go build` / `go test`, the app shell's `server/go.work` for the assembled build) (`grep -rho 'tinycld.org/core/[a-z]*' $(ls server/*.go | grep -v _test.go) | sort -u` is the source of truth; tests also import `authfactor` and `rlstest`).
+Go module: `tinycld.org/packages/drive`. Imports `tinycld.org/core/{approutes,appstate,audit,automation,background,coreserver,driveshare,editcheckpoint,groups,guestauth,logging,mailer,notify,oauth,offboard,previewqueue,quota,ratelimit,readonly,realtime,search,sharelink,sharequota,textextract,thumbnails,useraccount,usernames,versionhooks,webdav}` (`go.mod` requires `tinycld.org/core v0.0.0` with no `replace`; core resolves through a generated, gitignored `go.work` — this repo's `server/go.work` for a standalone `go build` / `go test`, the app shell's `server/go.work` for the assembled build) (`grep -rho 'tinycld.org/core/[a-z]*' $(ls server/*.go | grep -v _test.go) | sort -u` is the source of truth; tests also import `authfactor` and `rlstest`).
 
 ## Client package layout
 
@@ -366,7 +367,8 @@ tinycld/drive/
     screens/
         _layout.tsx            route layout: mounts the Drive providers, toolbar,
                                DropZone, DetailPanel, PreviewModal, and dialogs
-                               around every screen
+                               around every screen; on focus it applies a details
+                               request from another package (useApplyRequestedDetails)
         index.tsx              section view (My Files / Shared / Recent / Starred / Trash)
         recent.tsx             recent-files view
         [...path].tsx          deep-link folder view by path
@@ -425,7 +427,9 @@ tinycld/drive/
         usePreviewUrlSync.ts   two-way `?file=&preview=1` <-> preview store sync
                                (browser back/forward drives the preview)
         useDriveShortcuts.ts, useFileSelection.ts, useMarqueeSelection.ts
-        useDriveItemActions.tsx, use-drive-item-file-actions.ts
+        useDriveItemActions.tsx
+        use-drive-item-file-actions.ts  File-menu actions for text and calc (rename,
+                               make a copy, export as template, trash, File → Details)
         use-folder-tree-query.ts  sidebar folder tree (export: useFolderTreeQuery)
         use-share-data.ts      collection-agnostic share data hook used by
                                ShareDialogConnected
@@ -453,7 +457,9 @@ tinycld/drive/
         item-name-schema.ts, deduplicate-name.ts, notify-write-failed.ts, color-alpha.ts
     stores/
         upload-store.ts        zustand: uploading-files list (status + progress)
-        drive-ui-store.ts      zustand: shared UI state (dialogs, view mode, preview item)
+        drive-ui-store.ts      zustand: shared UI state (dialogs, view mode, preview item);
+                               requestDetails / applyRequestedDetails carry File → Details
+                               from text and calc to the details panel
         copy-dialog-store.ts   zustand: "Copy to..." dialog target
         drive-snapshot-store.ts  useSyncExternalStore bridge so overlay-layer menus and
                                the detail drawer can read Drive state outside its provider
@@ -505,9 +511,11 @@ pnpm exec tinycld-pkg test:e2e     # playwright (this package's specs only)
 (cd cli && go test ./...)          # Go tests for the CLI module
 ```
 
+Locally, `test:e2e` skips the `share-stub-*.spec.ts` specs and the stub-opener test in `open-in-app.spec.ts` when the `@tinycld/share-stub` package is not in the workspace. To run them, first scaffold it from the workspace root with `pnpm exec tsx drive/tests/scripts/scaffold-share-stub.ts`.
+
 ## CI
 
-`.github/workflows/ci.yml` runs two jobs on every push to `main` and every PR. Both check this repo out into a member slot and assemble the workspace around it with `npx @tinycld/bootstrap@latest --assemble-only --with tinycld[@branch]` — preferring a `tinycld` branch with the same name as the PR's head branch so coordinated cross-repo work typechecks against the matching core, and falling back to its default branch — then `pnpm install` at the workspace root. **Typecheck & Unit** runs `pnpm exec tinycld-pkg check` (biome + tsc + vitest + `playwright test --list`) from `drive/`, then `go build` + `go test -count=1 ./...` in `server/` and `go build && go test ./...` in `cli/`, since `tinycld-pkg` has no Go runner. **E2E** runs `pnpm exec tinycld-pkg test:e2e` under Playwright against a pre-built static web bundle and uploads the Playwright traces, screenshots, and videos as an artifact on failure.
+`.github/workflows/ci.yml` runs two jobs on every push to `main` and every PR. Both check this repo out into a member slot and assemble the workspace around it with `npx @tinycld/bootstrap@latest --assemble-only --with tinycld[@branch]` — preferring a `tinycld` branch with the same name as the PR's head branch so coordinated cross-repo work typechecks against the matching core, and falling back to its default branch — then `pnpm install` at the workspace root. Before that install, a **Scaffold share-stub** step runs `tests/scripts/scaffold-share-stub.ts --no-install`, which adds the `@tinycld/share-stub` package to the workspace. The `share-stub-*.spec.ts` specs and the stub-opener test in `open-in-app.spec.ts` need it, and on CI they fail without it (`requireShareStub()` in `tests/helpers.ts`). **Typecheck & Unit** runs `pnpm exec tinycld-pkg check` (biome + tsc + vitest + `playwright test --list`) from `drive/`, then `go build` + `go test -count=1 ./...` in `server/` and `go build && go test ./...` in `cli/`, since `tinycld-pkg` has no Go runner. **E2E** runs `pnpm exec tinycld-pkg test:e2e` under Playwright against a pre-built static web bundle and uploads the Playwright traces, screenshots, and videos as an artifact on failure.
 
 ## Package anatomy
 
