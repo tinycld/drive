@@ -20,6 +20,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { useItemGroupGrants } from '../hooks/use-item-group-grants'
 import { type ShareLinkExpiryDays, useShareLink } from '../hooks/useShareLink'
+import { publicShareUrl } from '../lib/public-share-url'
 import { GROUP_ROLE_OPTIONS } from '../lib/share-roles'
 import { ShareLinkSettings } from './ShareLinkSettings'
 
@@ -116,9 +117,7 @@ export function ShareDialog({
     const shareLink = useShareLink(open ? itemId : '')
     const activeShareLink = shareLink.activeLink
 
-    const publicShareUrl = activeShareLink
-        ? `${window.location.origin}/p/drive/share/${activeShareLink.token}`
-        : ''
+    const activeShareUrl = activeShareLink ? publicShareUrl(activeShareLink.token) : ''
 
     const flashLinkCopied = useCallback((url: string) => {
         navigator.clipboard.writeText(url)
@@ -129,14 +128,14 @@ export function ShareDialog({
     const { createLink } = shareLink
     const copyLink = useCallback(async () => {
         if (Platform.OS !== 'web') return
-        if (publicShareUrl) {
-            flashLinkCopied(publicShareUrl)
+        if (activeShareUrl) {
+            flashLinkCopied(activeShareUrl)
             return
         }
         // A failed create is reported by the hook; there is no link to copy.
         const created = await createLink().catch(() => null)
-        if (created) flashLinkCopied(`${window.location.origin}/p/drive/share/${created.token}`)
-    }, [publicShareUrl, createLink, flashLinkCopied])
+        if (created) flashLinkCopied(publicShareUrl(created.token))
+    }, [activeShareUrl, createLink, flashLinkCopied])
 
     const togglePublicLink = () => {
         if (activeShareLink) {
@@ -147,7 +146,7 @@ export function ShareDialog({
     }
 
     const copyPublicLink = () => {
-        if (Platform.OS === 'web' && publicShareUrl) flashLinkCopied(publicShareUrl)
+        if (Platform.OS === 'web' && activeShareUrl) flashLinkCopied(activeShareUrl)
     }
 
     const changeLinkExpiry = (days: ShareLinkExpiryDays) => {
