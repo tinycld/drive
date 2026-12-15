@@ -8,6 +8,7 @@ import type { UploadFile } from '@tinycld/core/lib/upload-file'
 import { newRecordId } from 'pbtsdb/core'
 import { useCallback, useRef } from 'react'
 import { Platform } from 'react-native'
+import { fetchAvailableBytes, UploadRefusedError, uploadRefusal } from '../lib/upload-room'
 import { type UploadingFile, useUploadStore } from '../stores/upload-store'
 
 export type { UploadingFile, UploadStatus } from '../stores/upload-store'
@@ -40,6 +41,22 @@ const UPLOAD_MIME_BY_EXT: Record<string, string> = {
     csv: 'text/csv',
     md: 'text/markdown',
     markdown: 'text/markdown',
+}
+
+// The storage left for one batch of uploads. Read once per batch and lowered
+// as each file lands, so a file that does not fit is refused before it is
+// sent, and the files after it still go if they fit.
+interface UploadRoom {
+    availableBytes: number | null
+}
+
+function checkRoom(room: UploadRoom, size: number) {
+    const refusal = uploadRefusal(size, room.availableBytes)
+    if (refusal) throw new UploadRefusedError(refusal)
+}
+
+function chargeRoom(room: UploadRoom, size: number) {
+    if (room.availableBytes !== null) room.availableBytes -= size
 }
 
 function mimeForUpload(file: UploadFile): string {
@@ -91,8 +108,15 @@ export function useFileUpload({ userId, currentFolderId }: UseFileUploadOptions)
     )
 
     const uploadOne = useCallback(
-        async (params: { id: string; name: string; parentId: string; file: UploadFile }) => {
-            const { id, name, parentId, file } = params
+        async (params: {
+            id: string
+            name: string
+            parentId: string
+            file: UploadFile
+            room: UploadRoom
+        }) => {
+            const { id, name, parentId, file, room } = params
+            checkRoom(room, file.size)
             updateFile(id, { status: 'uploading', loaded: 0 })
 
             const response = await uploadRecordWithFile({
@@ -118,6 +142,7 @@ export function useFileUpload({ userId, currentFolderId }: UseFileUploadOptions)
                 typeof response.name === 'string'
                     ? response.name
                     : name
+            chargeRoom(room, file.size)
             updateFile(id, { status: 'done', loaded: file.size, name: finalName })
             scheduleClearDone(id)
         },
@@ -136,15 +161,18 @@ export function useFileUpload({ userId, currentFolderId }: UseFileUploadOptions)
                 status: 'pending',
             }))
             useUploadStore.getState().add(queued)
+            const room: UploadRoom = { availableBytes: await fetchAvailableBytes() }
 
             for (let i = 0; i < files.length; i++) {
                 const file = files[i]
                 const entry = queued[i]
                 try {
-                    await uploadOne({ id: entry.id, name: entry.name, parentId, file })
+                    await uploadOne({ id: entry.id, name: entry.name, parentId, file, room })
                 } catch (err) {
                     const message = err instanceof Error ? err.message : 'Upload failed'
                     updateFile(entry.id, { status: 'error', errorMessage: message })
+                    // A refused file was never sent; the files after it may still fit.
+                    if (err instanceof UploadRefusedError) continue
                     captureException('useFileUpload', err)
                     throw err
                 }
@@ -185,6 +213,7 @@ export function useFileUpload({ userId, currentFolderId }: UseFileUploadOptions)
             }))
             useUploadStore.getState().add(queued)
             const queuedById = new Map(fileEntries.map((e, i) => [e.path, queued[i]]))
+            const room: UploadRoom = { availableBytes: await fetchAvailableBytes() }
 
             // Map directory path -> PocketBase record ID
             const folderIds = new Map<string, string>()
@@ -230,10 +259,12 @@ export function useFileUpload({ userId, currentFolderId }: UseFileUploadOptions)
                             name,
                             parentId: localParentId,
                             file: entry.file,
+                            room,
                         })
                     } catch (err) {
                         const message = err instanceof Error ? err.message : 'Upload failed'
                         updateFile(queuedEntry.id, { status: 'error', errorMessage: message })
+                        if (err instanceof UploadRefusedError) continue
                         captureException('useFileUpload.uploadTree', err)
                         throw err
                     }
@@ -251,6 +282,7 @@ export function useFileUpload({ userId, currentFolderId }: UseFileUploadOptions)
     )
 
     const uploadNewVersion = useCallback(async (itemId: string, file: UploadFile) => {
+        checkRoom({ availableBytes: await fetchAvailableBytes() }, file.size)
         const formData = new FormData()
         formData.append('item', itemId)
         formData.append('file', file)

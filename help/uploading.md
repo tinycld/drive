@@ -37,9 +37,13 @@ If you upload a file with the same name as an existing file in the same folder, 
 
 To replace the contents of an existing file instead, select that file and choose **Upload new version** in the toolbar (under **More** on a narrow window). The new bytes become the current version and the previous version is preserved in [version history](help://drive:versions).
 
-## Storage quota
+## File size and storage quota
 
-Each user has a storage quota, and the server can set a ceiling for everyone's files combined. The sidebar's storage bar shows your usage. When you approach the quota, uploads are still allowed; once you exceed it, new uploads are rejected with an error. Free up space by emptying [Trash](help://drive:trash) — trashed files still count against the quota until permanently deleted.
+One file can be up to 10 GB.
+
+Each user can have a storage quota, and the server can set a limit for the files of all users together. The sidebar's storage bar shows your usage. Before Drive sends a file, it compares the file's size with the space you have left. If the file is too large, Drive does not send it. The upload shows an error that gives the file's size and the space you have left. The other files in the same upload continue.
+
+To make space, empty [Trash](help://drive:trash). Files in Trash count against the quota until you delete them permanently.
 
 ## See also
 

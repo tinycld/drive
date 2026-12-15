@@ -76,11 +76,13 @@ export function UploadingGridCard({ item, onDismiss }: UploadingGridCardProps) {
                         left: 0,
                         right: 0,
                         alignItems: 'center',
+                        paddingHorizontal: 8,
                     }}
                 >
                     <Text
+                        numberOfLines={3}
                         className={isError ? 'text-danger' : 'text-foreground'}
-                        style={{ fontSize: 11, fontWeight: '500' }}
+                        style={{ fontSize: 11, fontWeight: '500', textAlign: 'center' }}
                     >
                         {describeStatus(
                             status,
@@ -101,7 +103,7 @@ function describeStatus(
     size: number,
     errorMessage?: string
 ): string {
-    if (status === 'error') return errorMessage ? 'Failed' : 'Upload failed'
+    if (status === 'error') return errorMessage ?? 'Upload failed'
     if (status === 'done') return 'Uploaded'
     if (status === 'pending') return 'Queued'
     if (size === 0) return 'Uploading…'
