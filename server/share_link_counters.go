@@ -91,6 +91,9 @@ func touchShareLink(app core.App, token string) error {
 // the server reads the source file once per ROOM rather than once per
 // visitor. The original file is still served — and still metered — through
 // the share endpoint below; only the derived projection escapes.
+//
+// A folder zip is one download, as the person who shared the folder counts
+// it: one visitor, one transfer.
 func claimShareLinkDownload(app core.App, token string, limits sharequota.ShareLimits) (bool, error) {
 	now := time.Now().UTC()
 
@@ -118,11 +121,11 @@ func claimShareLinkDownload(app core.App, token string, limits sharequota.ShareL
 		return false, err
 	}
 
-	n, err := res.RowsAffected()
+	affected, err := res.RowsAffected()
 	if err != nil {
 		return false, err
 	}
-	return n > 0, nil
+	return affected > 0, nil
 }
 
 // isChargeableRange reports whether this request counts as a download.

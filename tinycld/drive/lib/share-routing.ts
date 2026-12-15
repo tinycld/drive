@@ -17,7 +17,7 @@ import type { ShareLinkMetadataResponse } from '@tinycld/app-generated/drive-api
  * The slice of the share-link metadata response the routing decision reads.
  * Partial because the endpoint's error shape carries no item_id.
  */
-export type ShareRoutingData = Partial<Pick<ShareLinkMetadataResponse, 'item_id'>>
+export type ShareRoutingData = Partial<Pick<ShareLinkMetadataResponse, 'item_id' | 'is_folder'>>
 
 export type VisitorRole = 'loading' | 'anon' | 'guest' | 'member' | 'unknown'
 
@@ -43,8 +43,10 @@ export function decideShareRoute(args: {
     isLoggedIn: boolean
     role: VisitorRole
     data: ShareRoutingData | undefined
+    /** The routing lookup failed (a revoked, expired or unknown link). */
+    hasFailed?: boolean
 }): ShareRouteDecision {
-    const { isInitializing, isLoggedIn, role, data } = args
+    const { isInitializing, isLoggedIn, role, data, hasFailed = false } = args
 
     if (isInitializing || role === 'loading') {
         return { kind: 'wait' }
@@ -58,7 +60,9 @@ export function decideShareRoute(args: {
     // some other way. Treat them as a member and let the workspace's own rules
     // decide what they can see; the share route would show them less.
     const goesToWorkspace = role === 'member' || role === 'unknown'
-    if (!goesToWorkspace) {
+    // A failed lookup will not bring the item id that the redirect needs, so
+    // waiting would spin forever; the share route shows why the link failed.
+    if (!goesToWorkspace || hasFailed) {
         return { kind: 'share' }
     }
 
@@ -68,16 +72,18 @@ export function decideShareRoute(args: {
         return { kind: 'wait' }
     }
 
-    return { kind: 'redirect', href: workspaceHref(data.item_id) }
+    return { kind: 'redirect', href: workspaceHref(data.item_id, data.is_folder ?? false) }
 }
 
 /**
- * workspaceHref builds the drive URL that opens a file's preview.
+ * workspaceHref builds the drive URL that opens a file's preview, or that
+ * opens a folder.
  *
  * `/a` is a constant app-route segment, NOT an org slug: routes lost their org
  * segment in the single-org migration, and a deployment is one org on its own
  * host. Built from appHref so the prefix has one definition.
  */
-export function workspaceHref(itemId: string): string {
+export function workspaceHref(itemId: string, isFolder = false): string {
+    if (isFolder) return `${appHref('drive')}/folder/${encodeURIComponent(itemId)}`
     return `${appHref('drive')}?file=${encodeURIComponent(itemId)}&preview=1`
 }

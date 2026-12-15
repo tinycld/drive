@@ -1,16 +1,17 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { login, navigateToPackage } from '@tinycld/core/e2e-helpers'
-import { revealDriveRow } from './helpers'
+import { openShareDialog } from './helpers'
 
 // The public link settings in the share dialog, all through the UI: the owner
 // makes a link for a folder, sets and removes its expiry, sees the link's use
 // after an anonymous visitor opens it, and revokes it.
 //
 // Not covered here: the download count going up and the refusal of an expired
-// link. A folder link serves no file, and the dialog offers no date in the
-// past. The Go tests cover both (server/share_link_counters_test.go,
-// server/endpoints_share_otp_test.go).
+// link. The folder is empty, and the dialog offers no date in the past. The Go
+// tests cover both (server/share_link_counters_test.go,
+// server/endpoints_share_otp_test.go); drive-folder-share-link.spec.ts covers
+// downloads through a folder link.
 
 async function createFolderViaUI(page: Page, name: string) {
     await page.getByRole('button', { name: 'New folder' }).click()
@@ -18,15 +19,6 @@ async function createFolderViaUI(page: Page, name: string) {
     await expect(nameInput).toBeVisible()
     await nameInput.fill(name)
     await page.getByRole('button', { name: 'Create' }).click()
-}
-
-async function openShareDialog(page: Page, name: string) {
-    const row = await revealDriveRow(page, name)
-    await row.click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Share' }).click()
-    const dialog = page.getByTestId('share-dialog')
-    await expect(dialog).toBeVisible()
-    return dialog
 }
 
 async function chooseExpiry(page: Page, dialog: Locator, option: string) {

@@ -125,6 +125,32 @@ func TestShareLinkGuard_OwnerCanRevokeExpireAndChangeRole(t *testing.T) {
 	}
 }
 
+// A folder link is view-only, so the REST paths cannot make it anything else.
+func TestShareLinkGuard_FolderLinkStaysViewer(t *testing.T) {
+	env, item, link := shareLinkGuardEnv(t)
+	item.Set("is_folder", true)
+	if err := env.app.Save(item); err != nil {
+		t.Fatal(err)
+	}
+
+	url := "/api/collections/drive_share_links/records/" + link.Id
+	shareLinkRequest(t, env, http.MethodPatch, url, `{"role":"editor"}`, http.StatusBadRequest)
+	if got := reloadGuardedLink(t, env, link.Id).GetString("role"); got != "viewer" {
+		t.Fatalf("folder link role = %q, want viewer", got)
+	}
+
+	body := `{"item":"` + item.Id + `","created_by":"` + env.member.Id + `","role":"editor","is_active":true}`
+	shareLinkRequest(t, env, http.MethodPost, "/api/collections/drive_share_links/records", body, http.StatusOK)
+	created, err := env.app.FindFirstRecordByFilter("drive_share_links", "item = {:item} && id != {:seeded}",
+		map[string]any{"item": item.Id, "seeded": link.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := created.GetString("role"); got != "viewer" {
+		t.Fatalf("created folder link role = %q, want viewer", got)
+	}
+}
+
 func TestShareLinkGuard_CreateIgnoresClientCountersAndToken(t *testing.T) {
 	env, item, seeded := shareLinkGuardEnv(t)
 	chosen := strings.Repeat("c", 64)

@@ -133,6 +133,7 @@ func handleGetShareLinkMetadata(app core.App, re *core.RequestEvent) error {
 		Updated:      item.GetString("updated"),
 		OrgName:      app.Settings().Meta.AppName,
 		ItemID:       item.Id,
+		IsFolder:     item.GetBool("is_folder"),
 	}
 
 	return re.JSON(http.StatusOK, response)
@@ -146,9 +147,18 @@ func handleGetShareLinkFile(app core.App, re *core.RequestEvent) error {
 	}
 
 	token := re.Request.PathValue("token")
-	link, item, statusCode, errMsg := findShareLinkByToken(app, token)
+	link, root, statusCode, errMsg := findShareLinkByToken(app, token)
 	if link == nil {
 		return re.JSON(statusCode, api.ErrorResponse{Error: errMsg})
+	}
+	// ?item= names a file inside a folder link. Resolved before the charge,
+	// so a request for an item outside the tree costs the link nothing.
+	item, _, statusCode, errMsg := resolveShareItem(app, link, root, re.Request.URL.Query().Get("item"))
+	if item == nil {
+		return re.JSON(statusCode, api.ErrorResponse{Error: errMsg})
+	}
+	if item.GetBool("is_folder") {
+		return re.JSON(http.StatusNotFound, api.ErrorResponse{Error: "file not found"})
 	}
 
 	// HEAD serves no body, so charging it would let a `curl -I` loop drain
@@ -236,8 +246,12 @@ func handleGetShareLinkThumbnail(app core.App, re *core.RequestEvent) error {
 	}
 
 	token := re.Request.PathValue("token")
-	link, item, statusCode, errMsg := findShareLinkByToken(app, token)
+	link, root, statusCode, errMsg := findShareLinkByToken(app, token)
 	if link == nil {
+		return re.JSON(statusCode, api.ErrorResponse{Error: errMsg})
+	}
+	item, _, statusCode, errMsg := resolveShareItem(app, link, root, re.Request.URL.Query().Get("item"))
+	if item == nil {
 		return re.JSON(statusCode, api.ErrorResponse{Error: errMsg})
 	}
 
@@ -263,6 +277,21 @@ func handleGetShareLinkThumbnail(app core.App, re *core.RequestEvent) error {
 	re.Response.Header().Set("Cache-Control", "public, max-age=3600")
 	_, err = io.Copy(re.Response, reader)
 	return err
+}
+
+// shareLinkRoleFor is the role a new link to item gets when role is asked for.
+// A folder link is always "viewer": its visitor can browse and download, but
+// commenting and editing are document features that a folder does not have,
+// and a commentor or editor link would let its visitor sign in as a guest
+// through the OTP flow. An unknown role is "viewer" too.
+func shareLinkRoleFor(item *core.Record, role string) string {
+	if item.GetBool("is_folder") {
+		return "viewer"
+	}
+	if role != "editor" && role != "viewer" && role != "commentor" {
+		return "viewer"
+	}
+	return role
 }
 
 // handleCreateShareLink creates a new public share link for a drive item.
@@ -293,10 +322,7 @@ func handleCreateShareLink(app core.App, re *core.RequestEvent) error {
 	}
 	token := hex.EncodeToString(tokenBytes)
 
-	role := body.Role
-	if role != "editor" && role != "viewer" && role != "commentor" {
-		role = "viewer"
-	}
+	role := shareLinkRoleFor(item, body.Role)
 
 	col, err := app.FindCollectionByNameOrId("drive_share_links")
 	if err != nil {

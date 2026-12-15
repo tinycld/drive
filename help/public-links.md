@@ -1,7 +1,7 @@
 ---
 title: Public share links
 summary: Sharing files with people who don't have an account
-tags: [share, public-link, link, expiry]
+tags: [share, public-link, link, expiry, folder, zip]
 order: 80
 ---
 
@@ -49,6 +49,21 @@ Opening a public link takes the recipient to a minimal viewer page at `/p/drive/
 - No nav rail, no sidebar, no other files from your Drive.
 
 Recipients can't see who else has access or any of your other files.
+
+## Sharing a folder by link
+
+You make a link to a folder the same way as a link to a file. A folder link is always view-only.
+
+The recipient sees a list of the folder's files and subfolders. They can:
+
+- Select a subfolder to open it. Select a name in the path above the list to go back up.
+- Select a file to preview it.
+- Select the download button on a row to download one file.
+- Select **Download all** to download the open folder, with its subfolders, as one zip file.
+
+The link always shows the folder as it is now. A file that you add to the folder later is visible through the link. A file or subfolder in your trash is not visible.
+
+Each file downloaded through a folder link counts as one download. A zip also counts as one download, whatever number of files it holds.
 
 ## Best practices
 

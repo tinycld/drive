@@ -42,6 +42,9 @@ func guardShareLinkCreate(e *core.RecordRequestEvent) error {
 	if err != nil {
 		return e.InternalServerError("failed to generate token", err)
 	}
+	if item, err := e.App.FindRecordById("drive_items", e.Record.GetString("item")); err == nil {
+		e.Record.Set("role", shareLinkRoleFor(item, e.Record.GetString("role")))
+	}
 	e.Record.Set("token", token)
 	e.Record.Set("download_count", 0)
 	e.Record.Set("day_download_count", 0)
@@ -67,6 +70,12 @@ func guardShareLinkUpdate(e *core.RecordRequestEvent) error {
 			continue
 		}
 		return e.BadRequestError("this share link field cannot be changed: "+name, nil)
+	}
+	if role := e.Record.GetString("role"); role != orig.GetString("role") {
+		item, err := e.App.FindRecordById("drive_items", e.Record.GetString("item"))
+		if err == nil && shareLinkRoleFor(item, role) != role {
+			return e.BadRequestError("a link to a folder can only be a viewer link", nil)
+		}
 	}
 	return e.Next()
 }

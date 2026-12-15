@@ -156,6 +156,40 @@ type ShareLinkMetadataResponse struct {
 	Updated      string `json:"updated"`
 	OrgName      string `json:"org_name"`
 	ItemID       string `json:"item_id"`
+	IsFolder     bool   `json:"is_folder"`
+}
+
+// ShareLinkChild is one item of a folder share link's folder listing.
+// FileURL and ThumbnailURL are paths on the server (/api/drive/…), not
+// absolute URLs. FileURL is empty for a folder; ThumbnailURL is empty when
+// there is none.
+type ShareLinkChild struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	IsFolder     bool   `json:"is_folder"`
+	MimeType     string `json:"mime_type"`
+	Size         int64  `json:"size"`
+	Category     string `json:"category"`
+	Updated      string `json:"updated"`
+	FileURL      string `json:"file_url"`
+	ThumbnailURL string `json:"thumbnail_url"`
+}
+
+// ShareLinkCrumb is one folder on the path from a folder share link's root.
+type ShareLinkCrumb struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// ShareLinkChildrenResponse is returned by
+// GET /api/drive/share-link/{token}/children?folder=…. Path runs from the
+// link's folder down to this one; ZipURL, a path on the server, downloads this
+// folder as a zip.
+type ShareLinkChildrenResponse struct {
+	FolderID string           `json:"folder_id"`
+	Path     []ShareLinkCrumb `json:"path"`
+	Items    []ShareLinkChild `json:"items"`
+	ZipURL   string           `json:"zip_url"`
 }
 
 // SuccessResponse acknowledges a state change with no other payload

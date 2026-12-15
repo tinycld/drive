@@ -63,15 +63,35 @@ func handleDownloadFolder(app core.App, re *core.RequestEvent) error {
 		return re.UnauthorizedError("invalid or expired token", nil)
 	}
 
-	type descendant struct {
-		ID       string
-		Name     string
-		IsFolder bool
-		Parent   string
-		File     string
-		Size     int64
+	items, err := loadFolderTree(app, dt.folderID, "")
+	if err != nil {
+		return re.InternalServerError("query failed", nil)
+	}
+	if len(items) == 0 {
+		return re.NotFoundError("folder not found", nil)
+	}
+	if msg := checkZipLimits(items); msg != "" {
+		return re.BadRequestError(msg, nil)
 	}
 
+	return streamFolderZip(app, re, items)
+}
+
+// folderEntry is one row of a folder tree that is to be zipped.
+type folderEntry struct {
+	ID       string
+	Name     string
+	IsFolder bool
+	Parent   string
+	File     string
+	Size     int64
+}
+
+// loadFolderTree returns the folder rootID and all its descendants, the root
+// first. When hideTrashedBy is a user id, an item that user has in their trash
+// is left out together with everything below it: a share link shows the folder
+// as its owner sees it. An empty hideTrashedBy hides nothing.
+func loadFolderTree(app core.App, rootID, hideTrashedBy string) ([]folderEntry, error) {
 	// The `depth` column caps the recursion so a pre-existing parent cycle
 	// (which the acyclicity hook now prevents, but old/imported data may still
 	// carry) terminates instead of looping forever. maxFolderDepth also bounds
@@ -85,31 +105,36 @@ func handleDownloadFolder(app core.App, re *core.RequestEvent) error {
 			FROM drive_items di
 			JOIN descendants d ON di.parent = d.id
 			WHERE d.depth < {:maxDepth}
+			  AND ({:hideTrashedBy} = '' OR di.id NOT IN (
+			        SELECT item FROM drive_item_state
+			        WHERE user = {:hideTrashedBy} AND trashed_at != ''
+			      ))
 		)
 		SELECT id, name, is_folder, parent, file, size FROM descendants
 	`).Bind(map[string]any{
-		"rootId":   dt.folderID,
-		"maxDepth": maxFolderDepth,
+		"rootId":        rootID,
+		"maxDepth":      maxFolderDepth,
+		"hideTrashedBy": hideTrashedBy,
 	}).Rows()
 	if err != nil {
-		return re.InternalServerError("query failed", nil)
+		return nil, err
 	}
 	defer rows.Close()
 
-	var items []descendant
+	var items []folderEntry
 	for rows.Next() {
-		var d descendant
+		var d folderEntry
 		if err := rows.Scan(&d.ID, &d.Name, &d.IsFolder, &d.Parent, &d.File, &d.Size); err != nil {
-			return re.InternalServerError("scan failed", nil)
+			return nil, err
 		}
 		items = append(items, d)
 	}
+	return items, rows.Err()
+}
 
-	if len(items) == 0 {
-		return re.NotFoundError("folder not found", nil)
-	}
-
-	// Check limits (exclude the root folder itself from file count)
+// checkZipLimits checks the file count and the total size of a tree against
+// the zip ceilings. It returns an empty message when the tree fits.
+func checkZipLimits(items []folderEntry) string {
 	var fileCount int
 	var totalSize int64
 	for _, d := range items {
@@ -119,14 +144,18 @@ func handleDownloadFolder(app core.App, re *core.RequestEvent) error {
 		}
 	}
 	if fileCount > maxDownloadFiles {
-		return re.BadRequestError(fmt.Sprintf("too many files (%d, max %d)", fileCount, maxDownloadFiles), nil)
+		return fmt.Sprintf("too many files (%d, max %d)", fileCount, maxDownloadFiles)
 	}
 	if totalSize > maxDownloadBytes {
-		return re.BadRequestError(fmt.Sprintf("total size too large (%d bytes, max %d)", totalSize, maxDownloadBytes), nil)
+		return fmt.Sprintf("total size too large (%d bytes, max %d)", totalSize, maxDownloadBytes)
 	}
+	return ""
+}
 
-	// Build path map: id -> relative path from root
-	byID := map[string]descendant{}
+// streamFolderZip writes a tree from loadFolderTree as a zip response. Paths in
+// the zip are relative to the root folder, which itself gets no entry.
+func streamFolderZip(app core.App, re *core.RequestEvent, items []folderEntry) error {
+	byID := map[string]folderEntry{}
 	for _, d := range items {
 		byID[d.ID] = d
 	}
