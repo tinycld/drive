@@ -1,9 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import {
-    PublicShareError,
-    PublicShareLayout,
-    type PublicShareMetadata,
-} from '@tinycld/core/components/public-share'
+import type { ShareLinkMetadataResponse } from '@tinycld/app-generated/drive-api'
+import { PublicShareError, PublicShareLayout } from '@tinycld/core/components/public-share'
 import { ShareLinkSignIn } from '@tinycld/core/components/share/ShareLinkSignIn'
 import { PackageProviderWrapper } from '@tinycld/core/components/workspace/PackageProviderWrapper'
 import { getShareEditor } from '@tinycld/core/file-viewer/registry'
@@ -16,6 +13,7 @@ import { serverFetch } from '@tinycld/core/lib/server-fetch'
 import { Redirect, useLocalSearchParams } from 'expo-router'
 import { Suspense, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { PublicFolderShare } from '../../components/PublicFolderShare'
 import { decideShareRoute, type ShareRoutingData } from '../../lib/share-routing'
 
 const shareLinkUrl = (token: string) => `${PB_SERVER_ADDR}/api/drive/share-link/${token}`
@@ -36,7 +34,7 @@ function useShareLinkRouting(token: string) {
     return { ...query, auth }
 }
 
-async function fetchShareMetadata(token: string): Promise<PublicShareMetadata> {
+async function fetchShareMetadata(token: string): Promise<ShareLinkMetadataResponse> {
     const resp = await serverFetch(shareLinkUrl(token))
     if (!resp.ok) {
         const body = await resp.json().catch(() => ({}))
@@ -88,11 +86,27 @@ export default function ShareTokenPage() {
     )
 }
 
-// ShareView mints the share session for the visitor (anon or guest) and
+// ShareView reads the link's metadata first, because a folder link has its
+// own page and needs no share session: it has nothing to edit or comment on.
+function ShareView({ token }: { token: string }) {
+    const { data: metadata, isLoading } = useQuery({
+        queryKey: ['drive-share-link', token],
+        queryFn: () => fetchShareMetadata(token),
+        retry: false,
+    })
+
+    if (isLoading) return <FullScreenSpinner />
+    if (metadata?.is_folder) {
+        return <PublicFolderShare token={token} orgName={metadata.org_name} />
+    }
+    return <ShareFileView token={token} />
+}
+
+// ShareFileView mints the share session for the visitor (anon or guest) and
 // chooses the preview surface. Calc/text links render the real editor
 // (read-only for anon, role-capable for guest); everything else uses the
 // generic download/preview layout.
-function ShareView({ token }: { token: string }) {
+function ShareFileView({ token }: { token: string }) {
     const { data: session, isLoading, error } = useShareSession(token)
 
     if (isLoading) return <FullScreenSpinner />

@@ -27,6 +27,16 @@ describe('decideShareRoute', () => {
         })
     })
 
+    it('sends a signed-in member to the folder of a folder link', () => {
+        expect(
+            decideShareRoute({
+                ...base,
+                role: 'member',
+                data: { item_id: 'fld1', is_folder: true },
+            })
+        ).toEqual({ kind: 'redirect', href: '/a/drive/folder/fld1' })
+    })
+
     it('keeps a guest on the share route', () => {
         // A guest is provisioned by OTP for THIS link only. The workspace
         // would 403 them everywhere else, so redirecting is worse than useless.
@@ -65,5 +75,9 @@ describe('workspaceHref', () => {
 
     it('encodes the item id', () => {
         expect(workspaceHref('a b&c')).toBe('/a/drive?file=a%20b%26c&preview=1')
+    })
+
+    it('opens a folder rather than previewing it', () => {
+        expect(workspaceHref('fld1', true)).toBe('/a/drive/folder/fld1')
     })
 })

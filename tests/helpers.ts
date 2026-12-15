@@ -108,6 +108,16 @@ export async function revealDriveRow(page: Page, name: string): Promise<Locator>
     return row
 }
 
+// Opens the share dialog of an item from its row's context menu.
+export async function openShareDialog(page: Page, name: string): Promise<Locator> {
+    const row = await revealDriveRow(page, name)
+    await row.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Share' }).click()
+    const dialog = page.getByTestId('share-dialog')
+    await expect(dialog).toBeVisible()
+    return dialog
+}
+
 // Opens (clicks) a drive item by NAME via search, then clears the search so the
 // navigated-into folder shows its own listing rather than the filtered results.
 export async function openDriveItemViaSearch(page: Page, name: string) {
@@ -369,6 +379,7 @@ export async function uploadFileAsDriveItem(opts: {
     fixturePath: string
     name: string
     mimeType: string
+    parent?: string
 }): Promise<{ id: string }> {
     const fs = await import('node:fs')
     const token = await authAsTestUser()
@@ -378,7 +389,7 @@ export async function uploadFileAsDriveItem(opts: {
     form.append('name', opts.name)
     form.append('is_folder', 'false')
     form.append('mime_type', opts.mimeType)
-    form.append('parent', '')
+    form.append('parent', opts.parent ?? '')
     form.append('created_by', userId)
     form.append('size', String(bytes.length))
     form.append('file', new Blob([new Uint8Array(bytes)], { type: opts.mimeType }), opts.name)

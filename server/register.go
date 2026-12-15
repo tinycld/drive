@@ -181,6 +181,15 @@ func registerShared(app *pocketbase.PocketBase) {
 			return handleGetShareLinkThumbnail(app, re)
 		})
 
+		// Folder links: list one folder, and download one folder as a zip.
+		e.Router.GET("/api/drive/share-link/{token}/children", func(re *core.RequestEvent) error {
+			return handleGetShareLinkChildren(app, re)
+		})
+
+		e.Router.GET("/api/drive/share-link/{token}/zip", func(re *core.RequestEvent) error {
+			return handleGetShareLinkZip(app, re)
+		})
+
 		// Images attached to a shared document, for its anonymous visitors;
 		// the share session in ?session= is the credential.
 		e.Router.GET("/api/drive/share-session/attachments/{id}", func(re *core.RequestEvent) error {
