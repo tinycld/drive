@@ -37,6 +37,13 @@ describe('decideShareRoute', () => {
         ).toEqual({ kind: 'redirect', href: '/a/drive/folder/fld1' })
     })
 
+    it('shows the share route to a member when the link lookup failed', () => {
+        // A revoked link: no item id will come, so waiting would spin forever.
+        expect(
+            decideShareRoute({ ...base, role: 'member', data: undefined, hasFailed: true })
+        ).toEqual({ kind: 'share' })
+    })
+
     it('keeps a guest on the share route', () => {
         // A guest is provisioned by OTP for THIS link only. The workspace
         // would 403 them everywhere else, so redirecting is worse than useless.

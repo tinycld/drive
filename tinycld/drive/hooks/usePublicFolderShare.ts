@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ShareLinkChild, ShareLinkChildrenResponse } from '@tinycld/app-generated/drive-api'
 import { downloadFromUrl } from '@tinycld/core/file-viewer/file-url'
 import { PB_SERVER_ADDR } from '@tinycld/core/lib/pocketbase'
+import { QueryRefusal } from '@tinycld/core/lib/query-errors'
 import { serverFetch } from '@tinycld/core/lib/server-fetch'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
@@ -11,9 +12,14 @@ async function fetchChildren(token: string, folder: string): Promise<ShareLinkCh
     const resp = await serverFetch(
         `${PB_SERVER_ADDR}/api/drive/share-link/${token}/children${query}`
     )
-    if (!resp.ok) {
+    // A link revoked or a folder gone while the page is open is the visitor's
+    // state, shown on the page and logged, not reported; any other failure is.
+    if (resp.status === 404 || resp.status === 410) {
         const body = await resp.json().catch(() => ({}))
-        throw new Error(body.error ?? 'Failed to load folder')
+        throw new QueryRefusal(body.error ?? 'This folder cannot be opened')
+    }
+    if (!resp.ok) {
+        throw new Error(`share link folder failed: HTTP ${resp.status}`)
     }
     const data: ShareLinkChildrenResponse = await resp.json()
     return {

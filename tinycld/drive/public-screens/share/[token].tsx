@@ -23,29 +23,32 @@ function useShareLinkRouting(token: string) {
 
     const query = useQuery<ShareRoutingData>({
         queryKey: ['share-link-routing', token],
-        queryFn: async () => {
-            const resp = await serverFetch(shareLinkUrl(token))
-            if (!resp.ok) throw new Error('Failed to load share link')
-            return resp.json()
-        },
+        queryFn: () => fetchShareMetadata(token),
         enabled: !!token && auth.isLoggedIn && !auth.isInitializing,
+        retry: false,
     })
 
     return { ...query, auth }
 }
 
+// A link the server refuses (404, 410) throws PublicShareError, which the
+// query error handler logs and does not report: a dead link is not a bug.
+// Any other failure throws a plain Error, which is reported.
 async function fetchShareMetadata(token: string): Promise<ShareLinkMetadataResponse> {
     const resp = await serverFetch(shareLinkUrl(token))
-    if (!resp.ok) {
+    if (resp.status === 404 || resp.status === 410) {
         const body = await resp.json().catch(() => ({}))
-        throw new PublicShareError(resp.status, body.error ?? 'Failed to load')
+        throw new PublicShareError(resp.status, body.error ?? 'This share link cannot be opened')
+    }
+    if (!resp.ok) {
+        throw new Error(`share link metadata failed: HTTP ${resp.status}`)
     }
     return resp.json()
 }
 
 export default function ShareTokenPage() {
     const { token = '' } = useLocalSearchParams<{ token: string }>()
-    const { data, auth } = useShareLinkRouting(token)
+    const { data, isError, auth } = useShareLinkRouting(token)
     // Centralized "what role is this visitor for THIS share?" lookup. We
     // need it here to decide whether a signed-in visitor is a guest
     // (must stay on the share route) or a real member (redirect to the
@@ -57,6 +60,7 @@ export default function ShareTokenPage() {
         isLoggedIn: auth.isLoggedIn,
         role: visitor.role,
         data,
+        hasFailed: isError,
     })
 
     if (route.kind === 'wait') {
@@ -88,11 +92,21 @@ export default function ShareTokenPage() {
 
 // ShareView reads the link's metadata first, because a folder link has its
 // own page and needs no share session: it has nothing to edit or comment on.
+//
+// The query has its own key and is never fetched again once it settles. With
+// the key PublicShareLayout uses, a failed fetch (a revoked or expired link)
+// looped: the layout's observer mounted and fetched the failed query again,
+// the query went back to pending, this view showed the spinner and unmounted
+// the layout, the fetch failed, and the layout mounted again.
 function ShareView({ token }: { token: string }) {
     const { data: metadata, isLoading } = useQuery({
-        queryKey: ['drive-share-link', token],
+        queryKey: ['drive-share-link-kind', token],
         queryFn: () => fetchShareMetadata(token),
         retry: false,
+        retryOnMount: false,
+        staleTime: Number.POSITIVE_INFINITY,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
     })
 
     if (isLoading) return <FullScreenSpinner />

@@ -109,3 +109,49 @@ test('an anonymous visitor browses and downloads a shared folder', async ({
         await visitorContext.close()
     }
 })
+
+// A revoked link once put the share page in a loop that fetched the link's
+// metadata again and again; the page must settle on "Link expired".
+test('a revoked folder link shows Link expired and stops fetching', async ({
+    page,
+    context,
+    browser,
+}) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    const folderName = `folder-link-revoked-${Date.now()}`
+    await createDriveItem({ name: folderName, isFolder: true })
+    const url = await copyPublicLink(page, folderName)
+    const dialog = page.getByTestId('share-dialog')
+    await dialog.getByText('Revoke', { exact: true }).click()
+    await expect(dialog.getByText('Restricted', { exact: true })).toBeVisible()
+
+    const visitorContext = await browser.newContext()
+    trackRealtimeClients(visitorContext)
+    try {
+        const visitor = await visitorContext.newPage()
+        const metadataPath = new URL(url).pathname.replace(
+            '/p/drive/share/',
+            '/api/drive/share-link/'
+        )
+        let metadataFetches = 0
+        visitor.on('request', request => {
+            if (new URL(request.url()).pathname === metadataPath) metadataFetches++
+        })
+        // A dead link is the visitor's state, not a bug: nothing is reported.
+        // With no Sentry DSN in e2e, a report prints this line to the console.
+        const reports: string[] = []
+        visitor.on('console', message => {
+            if (message.text().includes('query.error')) reports.push(message.text())
+        })
+
+        await visitor.goto(new URL(url).pathname)
+        await expect(visitor.getByText('Link expired', { exact: true })).toBeVisible()
+        // A loop never lets the network go quiet, so this times out on one.
+        await visitor.waitForLoadState('networkidle')
+        await expect(visitor.getByText('Link expired', { exact: true })).toBeVisible()
+        expect(metadataFetches).toBeLessThanOrEqual(2)
+        expect(reports).toEqual([])
+    } finally {
+        await visitorContext.close()
+    }
+})

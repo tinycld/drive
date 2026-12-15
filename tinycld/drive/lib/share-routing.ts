@@ -43,8 +43,10 @@ export function decideShareRoute(args: {
     isLoggedIn: boolean
     role: VisitorRole
     data: ShareRoutingData | undefined
+    /** The routing lookup failed (a revoked, expired or unknown link). */
+    hasFailed?: boolean
 }): ShareRouteDecision {
-    const { isInitializing, isLoggedIn, role, data } = args
+    const { isInitializing, isLoggedIn, role, data, hasFailed = false } = args
 
     if (isInitializing || role === 'loading') {
         return { kind: 'wait' }
@@ -58,7 +60,9 @@ export function decideShareRoute(args: {
     // some other way. Treat them as a member and let the workspace's own rules
     // decide what they can see; the share route would show them less.
     const goesToWorkspace = role === 'member' || role === 'unknown'
-    if (!goesToWorkspace) {
+    // A failed lookup will not bring the item id that the redirect needs, so
+    // waiting would spin forever; the share route shows why the link failed.
+    if (!goesToWorkspace || hasFailed) {
         return { kind: 'share' }
     }
 
