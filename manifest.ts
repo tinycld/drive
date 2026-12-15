@@ -55,7 +55,7 @@ const manifest = {
     // WebDAV (the webdav.Source core mounts at /dav/drive) and the storage-quota
     // sources are not declared here: both live in server/register.go.
     repository: { url: 'https://github.com/tinycld/drive' },
-    peerVersions: { '@tinycld/core': '>=0.13.5 <0.14.0' },
+    peerVersions: { '@tinycld/core': '>=0.13.6 <0.14.0' },
 }
 
 export default manifest
