@@ -17,7 +17,11 @@ export function InviteSection({ invite, taken }: { invite: InviteForm; taken: Se
     const { control, formState } = invite.form
     const query = useController({ control, name: 'query' }).field
     const next = useController({ control, name: 'role' }).field
-    const waiting = new Set([...taken, ...invite.pending.map(person => person.email)])
+    const waiting = new Set([
+        ...taken,
+        ...invite.holders.keys(),
+        ...invite.pending.map(person => person.email.toLowerCase()),
+    ])
     return (
         <View>
             <FormErrorSummary

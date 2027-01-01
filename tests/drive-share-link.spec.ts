@@ -1,9 +1,9 @@
 // The links of an item, as its owner handles them. The page of a visitor comes with the public route, so no test here
 // opens an address
-import { expect, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
+import { expect, PHONE, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
 import { openDriveAs } from './helpers'
 import { folderRow, insert } from './seed'
-import { chooseRole, dialog, openShare, personRow } from './share-steps'
+import { chooseRole, dialog, done, openShare, personRow } from './share-steps'
 
 test('the owner of a folder makes a link, copies it and sets its end', async ({
     page,
@@ -44,30 +44,55 @@ test('the owner of a folder makes a link, copies it and sets its end', async ({
     await expect(dialog(page).getByTestId('share-link-row')).toHaveCount(0)
 })
 
-test('lowering a share warns when an open link gives more', async ({ page, newMember, server }) => {
-    const [boss, member] = [await newMember(), await newMember()]
+test('a link of a file can let its visitor comment', async ({ page, newMember, server }) => {
+    const boss = await newMember()
     const asBoss = await signInOnDevice(server, boss)
-    const file = await insert(asBoss, 'drive/items', {
-        name: 'draft.txt',
-        owner: boss.id,
-        is_folder: false,
-    })
-    await insert(asBoss, 'drive/shares', { item: file, user: member.id, role: 'editor' })
+    await insert(asBoss, 'drive/items', { name: 'poem.txt', owner: boss.id, is_folder: false })
     await openDriveAs(page, boss)
-    await openShare(page, 'draft.txt')
+    await openShare(page, 'poem.txt')
     await dialog(page).getByRole('button', { name: 'Restricted' }).click()
-    await chooseRole(page, 'Link role', 'Editor')
+    await chooseRole(page, 'Link role', 'Commentor')
+    await done(page)
 
-    await chooseRole(page, `Change role of ${member.email}`, 'Viewer')
-    const warning = page.getByTestId('link-warning')
-    await expect(warning).toContainText(
-        'The link still gives Editor to anybody who has it. Close the link or lower its role.'
-    )
-    // Nothing is saved before the answer
-    await expect(personRow(page, member.email)).toContainText('Editor')
-    await warning.getByRole('button', { name: 'Link settings' }).click()
-    await chooseRole(page, 'Link role', 'Viewer', warning)
-    await warning.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(warning).toHaveCount(0)
-    await expect(personRow(page, member.email)).toContainText('Viewer')
+    await openShare(page, 'poem.txt')
+    await expect(dialog(page).getByRole('button', { name: 'Link role' })).toContainText('Commentor')
 })
+
+// The two dialogs are one over the other, and a phone shows them in another way
+for (const [screen, viewport] of [
+    ['a desktop', null],
+    ['a phone', PHONE],
+] as const) {
+    test(`lowering a share warns when an open link gives more, on ${screen}`, async ({
+        page,
+        newMember,
+        server,
+    }) => {
+        const [boss, member] = [await newMember(), await newMember()]
+        const asBoss = await signInOnDevice(server, boss)
+        const file = await insert(asBoss, 'drive/items', {
+            name: 'draft.txt',
+            owner: boss.id,
+            is_folder: false,
+        })
+        await insert(asBoss, 'drive/shares', { item: file, user: member.id, role: 'editor' })
+        await openDriveAs(page, boss)
+        if (viewport) await page.setViewportSize(viewport)
+        await openShare(page, 'draft.txt')
+        await dialog(page).getByRole('button', { name: 'Restricted' }).click()
+        await chooseRole(page, 'Link role', 'Editor')
+
+        await chooseRole(page, `Change role of ${member.email}`, 'Viewer')
+        const warning = page.getByTestId('link-warning')
+        await expect(warning).toContainText(
+            'The link still gives Editor to anybody who has it. Close the link or lower its role.'
+        )
+        // Nothing is saved before the answer
+        await expect(personRow(page, member.email)).toContainText('Editor')
+        await warning.getByRole('button', { name: 'Link settings' }).click()
+        await chooseRole(page, 'Link role', 'Viewer', warning)
+        await warning.getByRole('button', { name: 'Save', exact: true }).click()
+        await expect(warning).toHaveCount(0)
+        await expect(personRow(page, member.email)).toContainText('Viewer')
+    })
+}

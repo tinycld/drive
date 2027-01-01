@@ -15,11 +15,19 @@ const UNDO_MS = 10_000
 
 const tell = useToastStore.getState
 
+interface TrashOptions {
+    /** The user owns the tree, so the app can take the item back. */
+    canUndo: boolean
+    /** The name of the owner of the item. */
+    ownerName?: string
+}
+
 /** The actions of an item that need no dialog. */
 export function useItemActions() {
     const items = usePackage('drive').collection(schema.items)
     const shares = usePackage('drive').collection(schema.shares)
-    const connection = useFerrobase().connection as Connection<Rpc>
+    const { connection: given, userId } = useFerrobase()
+    const connection = given as Connection<Rpc>
     const db = useDb()
 
     // The trash hides an item of another person from the owner of the tree, so only this call can take it back
@@ -29,7 +37,7 @@ export function useItemActions() {
         },
     })
     const trash = useMutation({
-        mutationFn: ({ item }: { item: ActionItem; canUndo: boolean }) =>
+        mutationFn: ({ item }: TrashOptions & { item: ActionItem }) =>
             writeTree({
                 connection,
                 write: 'trash',
@@ -42,14 +50,25 @@ export function useItemActions() {
                         })
                         .when('settled'),
             }),
-        onSuccess: (_done, { item, canUndo }) => {
-            if (!canUndo) return
+        onSuccess: (_done, { item, canUndo, ownerName }) => {
+            // An own item is in the user's own trash
+            if (item.ownerId === userId) return
+            const title = 'Moved to trash'
+            if (canUndo) {
+                tell().addToast({
+                    title,
+                    body: `“${item.name}” is in the trash of its owner.`,
+                    variant: 'info',
+                    duration: UNDO_MS,
+                    action: { label: 'Undo', onPress: () => undoTrash.mutate(item.id) },
+                })
+                return
+            }
             tell().addToast({
-                title: 'Moved to trash',
-                body: `“${item.name}” is in the trash of its owner.`,
+                title,
+                body: `${ownerName || 'Its owner'} can restore it from the trash.`,
                 variant: 'info',
                 duration: UNDO_MS,
-                action: { label: 'Undo', onPress: () => undoTrash.mutate(item.id) },
             })
         },
     })
@@ -78,7 +97,7 @@ export function useItemActions() {
     })
 
     return {
-        trash: (item: ActionItem, canUndo: boolean) => trash.mutate({ item, canUndo }),
+        trash: (item: ActionItem, options: TrashOptions) => trash.mutate({ item, ...options }),
         restore: restore.mutate,
         leave: leave.mutate,
         deleteForever: deleteForever.mutate,

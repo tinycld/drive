@@ -2,6 +2,7 @@ import { useItemDialogStore } from '../../stores/item-dialog-store'
 import { ShareDialog } from '../share/ShareDialog'
 import { ChooseFolderDialog } from './ChooseFolderDialog'
 import { DeleteForeverDialog } from './DeleteForeverDialog'
+import { LeaveDialog } from './LeaveDialog'
 import { NewFolderDialog } from './NewFolderDialog'
 import { RenameDialog } from './RenameDialog'
 
@@ -22,6 +23,10 @@ export function ItemDialogs() {
     }
     if (dialog.kind === 'share') {
         return <ShareDialog key={opened} item={dialog.item} onClose={close} />
+    }
+    if (dialog.kind === 'leave') {
+        const { item, shareId } = dialog
+        return <LeaveDialog key={opened} item={item} shareId={shareId} onClose={close} />
     }
     return <ChooseFolderDialog key={opened} mode={dialog.kind} item={dialog.item} onClose={close} />
 }

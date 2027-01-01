@@ -10,6 +10,7 @@ import {
     test,
 } from '@tinycld/core/e2e-helpers'
 import { chooseAction, item, openDriveAs, openItem } from './helpers'
+
 import { folderRow, insert } from './seed'
 import { addAddress, chooseRole, dialog, done, openShare, personRow } from './share-steps'
 
@@ -57,6 +58,45 @@ test('a person who gets a file by the dialog sees it and who shared it, with no 
     await clickSidebarItem(page, 'Shared with me')
     await chooseAction(page, 'Handover', 'Info')
     await expect(page.getByTestId('drive-detail-panel')).toContainText('Shared by')
+
+    await item(page, 'Handover').getByRole('button', { name: 'More actions' }).click()
+    const leave = page.getByRole('menuitem', { name: 'Remove from my files', exact: true })
+    // The menu is there, with no share action
+    await expect(leave).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Share', exact: true })).toHaveCount(0)
+    await leave.click()
+    await expect(
+        page.getByText(
+            'You lose your access to Handover. Only its owner can share it with you again.'
+        )
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Remove', exact: true }).click()
+    await expect(item(page, 'Handover')).toHaveCount(0)
+})
+
+test('a person who has access is not offered, and the typed address is an error', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const asBoss = await signInOnDevice(server, boss)
+    const folder = await insert(asBoss, 'drive/items', folderRow('Shelf', boss.id))
+    await insert(asBoss, 'drive/shares', { item: folder, user: member.id, role: 'viewer' })
+
+    await openDriveAs(page, boss)
+    await openShare(page, 'Shelf')
+    await expect(personRow(page, member.email)).toBeVisible()
+    for (const email of [member.email, boss.email]) {
+        await dialog(page).getByTestId('share-query').fill(email)
+        await expect(
+            dialog(page).getByRole('button', { name: `Add ${email}`, exact: true })
+        ).toHaveCount(0)
+        await dialog(page).getByRole('button', { name: 'Done', exact: true }).click()
+        await expect(
+            dialog(page).getByText('New User has access already. Change the role in the list.')
+        ).toBeVisible()
+    }
 })
 
 test('an address with no account gets a link of its own', async ({ page, newMember, server }) => {

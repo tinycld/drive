@@ -8,7 +8,7 @@ const AT_MOST = 8
 
 interface Props {
     text: string
-    /** The ids and the addresses of those who have access or wait to get it. */
+    /** The ids and the addresses, in lower case, of those who have access or wait to get it. */
     taken: ReadonlySet<string>
     onPick: (email: string, name: string) => void
 }
@@ -21,17 +21,21 @@ export function Suggestions({ text, taken, onPick }: Props) {
     const needle = typed.toLowerCase()
     const fits = (person: { name: string; email: string }) =>
         `${person.name} ${person.email}`.toLowerCase().includes(needle)
+    const isTaken = (email: string) => taken.has(email.toLowerCase())
     // An invitation goes to an address, so a person with none is not offered
     const members = persons
         .flatMap(({ id, name, email }) => (email ? [{ id, name, email }] : []))
-        .filter(person => !taken.has(person.id) && !taken.has(person.email) && fits(person))
+        .filter(person => !taken.has(person.id) && !isTaken(person.email) && fits(person))
     const known = new Set(members.map(person => person.email))
     return (
         <ContactSuggestions text={typed}>
             {contacts => {
-                const others = contacts.filter(c => !known.has(c.email) && !taken.has(c.email))
+                const others = contacts.filter(c => !known.has(c.email) && !isTaken(c.email))
                 const found: AvatarUser[] = [...members, ...others].slice(0, AT_MOST)
-                const isNew = isAddress(typed) && !found.some(user => user.email === typed)
+                const isNew =
+                    isAddress(typed) &&
+                    !isTaken(typed) &&
+                    !found.some(user => user.email?.toLowerCase() === needle)
                 const all = isNew ? [...found, { name: '', email: typed }] : found
                 return <SuggestionList found={all} onPick={onPick} />
             }}

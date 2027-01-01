@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { linkAboveShare } from '../lib/link-warning'
+import { isLower, linkAboveShare } from '../lib/link-warning'
 import type { ShareRole } from '../shared/roles'
 import type { ShareLinks } from './use-share-links'
 
@@ -23,13 +23,17 @@ export function useShareGuard(shares: Shares, links: ShareLinks) {
     }
     const strongest = (person: Person, to: ShareRole | null) =>
         linkAboveShare({ from: person.role, to, links: links.open, now: Date.now() })
+    // With no links loaded, each lower role and each removal can leave a link that gives more
+    const needsAnswer = (person: Person, to: ShareRole | null) =>
+        links.isReady ? strongest(person, to) !== undefined : isLower(person.role, to)
 
     return {
         isHeld: held !== null,
+        isUnknown: !links.isReady,
         /** The link that still gives more, or undefined when the user closed or lowered it. */
         link: held ? strongest(held.person, held.to) : undefined,
         change: (person: Person, to: ShareRole | null) => {
-            if (strongest(person, to)) setHeld({ person, to })
+            if (needsAnswer(person, to)) setHeld({ person, to })
             else apply(person, to)
         },
         save: () => {

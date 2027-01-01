@@ -8,6 +8,7 @@ import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { Dialog } from '@tinycld/core/client/ui/dialog'
 import { Text, View } from 'react-native'
 import { useDriveRights } from '../../hooks/use-drive-rights'
+import { useHolders } from '../../hooks/use-holders'
 import { useInviteForm } from '../../hooks/use-invite-form'
 import { useShareGuard } from '../../hooks/use-share-guard'
 import { type ShareLinks, useShareLinks } from '../../hooks/use-share-links'
@@ -40,7 +41,8 @@ export function ShareDialog({ item, onClose }: { item: ActionItem; onClose: () =
     const shares = useShares(item.id)
     const links = useShareLinks(item.id)
     const guard = useShareGuard(shares, links)
-    const invite = useInviteForm(item.id, onClose)
+    const taken = new Set([item.ownerId, ...shares.people.map(person => person.user)])
+    const invite = useInviteForm(item.id, useHolders(taken), onClose)
     const collection = usePackage('drive').collection(schema.shares)
     const groups = useGroupGrants({
         collection,
@@ -49,7 +51,6 @@ export function ShareDialog({ item, onClose }: { item: ActionItem; onClose: () =
         isForResource: grant => eq(grant.item, item.id),
         buildRow: grant => ({ ...grant, item: item.id }),
     })
-    const taken = new Set([item.ownerId, ...shares.people.map(person => person.user)])
     // "Done" sends the people that wait. With none, it only closes
     const done = rights.canAdd ? invite.submit : onClose
 

@@ -3,11 +3,13 @@ import { useFerrobase, usePackage } from '@ferrobase/client/react'
 import { eq } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
 import { useDb } from '@tinycld/core/client/lib/data-context'
+import { log } from '@tinycld/core/client/lib/logger'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { UserError } from '@tinycld/core/client/lib/user-error'
 import { One } from 'one'
 import { Platform } from 'react-native'
 import type { Rpc } from '../ferrobase-rpc'
+import { reloadCrashed } from '../lib/reload-crashed'
 import schema from '../schema'
 import type { ShareRole } from '../shared/roles'
 
@@ -23,11 +25,15 @@ export function useShareLinks(itemId: string) {
     const links = usePackage('drive').collection(schema.share_links)
     const connection = useFerrobase().connection as Connection<Rpc>
     const url = useDb()?.url ?? ''
-    const { data, isReady } = useLiveQuery({
+    const { data, isReady, isLoadingError, isCrashed, collection } = useLiveQuery({
         queryKey: ['drive-item-links', itemId],
         query: q => q.from({ link: links }).where(({ link }) => eq(link.item, itemId)),
     })
     const rows = data ?? []
+    const isError = isLoadingError || isCrashed
+    const retry = () => {
+        reloadCrashed(links, collection).catch(error => log.error('drive.share-links', error))
+    }
 
     // A native app has no origin of its own
     const addressOf = (token: string) =>
@@ -53,7 +59,9 @@ export function useShareLinks(itemId: string) {
     })
 
     return {
-        isReady,
+        isReady: isReady && !isError,
+        isError,
+        retry,
         open: rows.filter(link => link.is_active),
         hasClosed: rows.some(link => !link.is_active),
         isMaking: make.isPending,

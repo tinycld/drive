@@ -6,6 +6,7 @@ export type ItemDialog =
     | { kind: 'new-folder'; parent: string | null }
     | { kind: 'rename' | 'delete' | 'share'; item: ActionItem }
     | { kind: 'move' | 'copy' | 'restore'; item: ActionItem }
+    | { kind: 'leave'; item: ActionItem; shareId: string }
 
 interface ItemDialogState {
     dialog: ItemDialog | null

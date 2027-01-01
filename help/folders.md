@@ -7,33 +7,28 @@ order: 30
 
 ## Creating a folder
 
-Click the **New folder** button above the list, or **New** in the sidebar and then **New folder**, or press `⇧F`. Drive then asks for a name. The folder is created at your current location — inside whatever folder you're viewing, or at the root if you're in My Files.
+Click the **New folder** button above the list, or **New** in the sidebar and then **New folder**, or press `⇧F`. Drive then asks for a name. The folder is created at your current location: inside the folder that you view, or at the top if you are in My Files.
 
 ## Navigating folders
 
-- **Sidebar tree** — the folder hierarchy under **My Files** expands and collapses. Click a folder name to jump to it; click the chevron to expand without jumping. The tree auto-expands to show your current location.
-- **Folder view** — double-click any folder in the main view to enter it.
-- **Breadcrumbs** — the path at the top of the workspace (e.g. `My Files / Projects / 2026`) lets you jump back to any ancestor. The first item, **My Files**, is a link to the Drive root.
-- **Back button** — your browser's back button (or the swipe-back gesture on iPad) reverses the last navigation.
+- **Sidebar tree** — your folders under **My Files** expand and collapse. Click a folder name to go to it; click the arrow to expand without going there.
+- **Folder view** — click a folder in the list or grid to open it.
+- **Breadcrumbs** — on a wide window, the path above the list (such as `My Files / Projects`) takes you back to a folder above. On a phone, use **Go up**.
+- **Back button** — your browser's back button reverses the last navigation.
 
 ## Renaming a folder
 
-Right-click the folder, or use its **⋯** button, and choose **Rename**. To rename the open folder, use the pencil button beside its name. References to the folder from other places (share links, Calc workbooks stored inside it) keep working — the folder's identity doesn't change with its name.
+Right-click the folder, or use its **⋯** button, and choose **Rename**. To rename the open folder, use the pencil button beside its name. Share links and the files inside keep working.
 
 ## Moving folders and files
 
-Two ways to move things:
+Right-click the item, or use its **⋯** button, and choose **Move**. Then pick a folder: **My Files**, one of your folders, or a folder that is shared with you and that you can edit. See [Moving shared files](help://drive:sharing) for the items of other people.
 
-- **Drag** the file or folder onto a destination. Drop targets are: any folder in the main list or grid, any folder in the sidebar tree, **My Files** in the sidebar (moves to the root), and any ancestor in the breadcrumb path. The target highlights while you hover a valid drop. If the folder you want is out of view, hold the item near the top or bottom edge of the list: the list scrolls until you move away from the edge. To move several items at once, select them first (click to select, ⇧-click or ⌘-click to extend), then drag any one of the selection — the whole group moves together.
-- **Right-click → Move** opens a folder picker. Choose any destination and confirm.
-
-Drive won't let you drop a folder into itself or into one of its own subfolders, and dropping onto the folder an item already lives in does nothing.
-
-Moving preserves all permissions, versions, and share links.
+A move keeps the versions, the links and the own shares of the item. The access that came from the old folder ends, and the shares of the new folder apply.
 
 ## Copying
 
-To copy a file, open its **⋯** menu and choose **Make a copy** or **Copy to folder**. The copy is yours, has no shares, and changes to it don't affect the original. A copy of a document that is open in an editor can miss the last seconds of typing. A folder has no copy, and a file larger than 1 GB cannot be copied. From a terminal, `tinycld drive cp` copies any file (see [Command line](help://drive:command-line)).
+To copy a file, open its **⋯** menu and choose **Make a copy** or **Copy to folder**. The copy is yours, has no shares, and changes to it do not change the original. A copy of a document that is open in an editor can miss the last seconds of typing. A folder has no copy, and a file larger than 1 GB cannot be copied. From a terminal, `tinycld drive cp` copies any file (see [Command line](help://drive:command-line)).
 
 ## Downloading a folder
 
@@ -43,7 +38,7 @@ One zip can have at most 2,000 files and folders, 500 MB, and folders 64 levels 
 
 ## Empty folders
 
-Empty folders are fine — they don't take any storage. Drive doesn't auto-clean empty folders.
+Empty folders take no storage, and Drive does not remove them by itself.
 
 ## See also
 

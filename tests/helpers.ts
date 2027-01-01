@@ -60,9 +60,12 @@ export async function makeFolder(page: Page, name: string) {
     await submitName(page, name, 'Create')
 }
 
+/** Ends with the dialog gone: one that closes still takes the keys, and the next shortcut would not work. */
 export async function submitName(page: Page, name: string, button: string) {
-    await page.getByTestId('drive-name-prompt-input').fill(name)
+    const input = page.getByTestId('drive-name-prompt-input')
+    await input.fill(name)
     await page.getByRole('button', { name: button, exact: true }).click()
+    await expect(input).toHaveCount(0)
 }
 
 /** Chooses a folder in the dialog of a move, a copy or a restore. */

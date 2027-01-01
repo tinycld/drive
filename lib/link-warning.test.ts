@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { isOpenLink, linkAboveShare } from './link-warning'
+import { isLower, isOpenLink, linkAboveShare } from './link-warning'
 
 const NOW = 1_000_000
 const link = (role: 'editor' | 'commentor' | 'viewer', expires_at: number | null = null) => ({
@@ -30,6 +30,13 @@ describe('the warning about a link that gives more than a share', () => {
             now: NOW,
         })
         expect(found?.role).toBe('viewer')
+    })
+
+    test('a removal and a lower role lower a share, a higher or an equal role does not', () => {
+        expect(isLower('viewer', null)).toBe(true)
+        expect(isLower('editor', 'commentor')).toBe(true)
+        expect(isLower('viewer', 'editor')).toBe(false)
+        expect(isLower('viewer', 'viewer')).toBe(false)
     })
 
     test('a higher or an equal role, and a link that gives no more, do not warn', () => {

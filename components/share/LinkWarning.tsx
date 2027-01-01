@@ -27,24 +27,34 @@ export function LinkWarning({ guard, links, isFolder }: Props) {
     const rows = (showsLinks ? links.open : []).map(link => (
         <LinkRow key={link.id} link={link} links={links} isFolder={isFolder} canChange />
     ))
+    const title = guard.isUnknown ? 'The link can give more' : 'The link gives more'
+    const saveLabel = guard.isUnknown || guard.link ? 'Save anyway' : 'Save'
     return (
-        <Dialog isOpen onClose={close} title="The link gives more" testID="link-warning">
+        <Dialog isOpen onClose={close} title={title} testID="link-warning">
             <Dialog.Body>
-                <WarningText role={guard.link?.role} />
+                <WarningText isUnknown={guard.isUnknown} role={guard.link?.role} />
                 {rows}
             </Dialog.Body>
             <Dialog.Footer>
                 <Dialog.CancelButton onPress={close} />
-                <Dialog.ActionButton label="Link settings" onPress={() => setShowsLinks(true)} />
-                <Dialog.ActionButton label={guard.link ? 'Save anyway' : 'Save'} onPress={save} />
+                <LinkSettings isVisible={!guard.isUnknown} onPress={() => setShowsLinks(true)} />
+                <Dialog.ActionButton label={saveLabel} onPress={save} />
             </Dialog.Footer>
         </Dialog>
     )
 }
 
-function WarningText({ role }: { role?: string }) {
-    const text = role
-        ? `The link still gives ${roleLabel(role)} to anybody who has it. Close the link or lower its role.`
-        : 'No link gives more than this share now.'
-    return <Text className="mb-3 text-sm text-foreground">{text}</Text>
+function LinkSettings({ isVisible, onPress }: { isVisible: boolean; onPress: () => void }) {
+    if (!isVisible) return null
+    return <Dialog.ActionButton label="Link settings" onPress={onPress} />
+}
+
+function WarningText({ isUnknown, role }: { isUnknown: boolean; role?: string }) {
+    return <Text className="mb-3 text-sm text-foreground">{warningOf(isUnknown, role)}</Text>
+}
+
+function warningOf(isUnknown: boolean, role?: string) {
+    if (isUnknown) return 'The links of this file did not load, so a link can still give more.'
+    if (!role) return 'No link gives more than this share now.'
+    return `The link still gives ${roleLabel(role)} to anybody who has it. Close the link or lower its role.`
 }

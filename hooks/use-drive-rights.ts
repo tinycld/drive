@@ -47,7 +47,7 @@ export function useItemRights(item: ActionItem) {
  * The user owns the item, or a row of `drive/access` of it gives the right. A person who does not own the item reads only
  * the own rows and those of the own groups, so each row that the query finds is one of the user. Null is My Files.
  */
-function useRowRight(id: string | null) {
+export function useRowRight(id: string | null) {
     const { userId } = useFerrobase()
     const items = usePackage('drive').collection(schema.items)
     const access = usePackage('drive').collection(schema.access)

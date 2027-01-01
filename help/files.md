@@ -11,28 +11,30 @@ Click a folder to open it. On a wide desktop window, a click on a file shows it 
 
 ## File actions
 
-Right-click a file, or select the **⋯** button of its row (on a phone or tablet, long press works too). These are the actions:
+Right-click a file, or select the **⋯** button of its row (on a phone or tablet, long press works too). The menu shows the actions that you may do:
 
 - **Download** — save the file to your device.
-- **Export to PDF** / **Export to SVG** — convert a document (Word, Excel, PowerPoint, EPUB, RTF, HTML, Markdown, CSV, plain text) on the server and download the result. A PDF offers only Export to SVG; SVG exports the first page. Images can't be exported. A file larger than 5 MB, or with an export larger than 32 MB, is too large to export. You can export 20 times in 10 minutes.
+- **Export to PDF** / **Export to SVG** — convert a document (Word, Excel, PowerPoint, EPUB, RTF, HTML, Markdown, CSV, plain text) on the server and download the result. A PDF offers only Export to SVG; SVG exports the first page. Images cannot be exported. A file larger than 5 MB, or with an export larger than 32 MB, is too large to export. You can export 20 times in 10 minutes.
 - **Share** — open the [share dialog](help://drive:sharing). Only an owner has this action.
-- **Rename** — change the file's name.
+- **Rename** — change the name of the file.
 - **Move** — move to another folder.
 - **Make a copy** / **Copy to folder** — make a copy that you own, with no shares.
 - **Info** — open the details panel (see below).
 - **Add star** / **Remove star** — mark as a favorite.
-- **Move to trash** — soft-delete. See [Trash](help://drive:trash).
-- **Remove from my files** — end a share that somebody made with you.
+- **Move to trash** — see [Trash](help://drive:trash).
+- **Remove from my files** — end a share that somebody made with you. Drive asks first.
+
+An item in the trash has other actions: see [Trash](help://drive:trash).
 
 ## Starring files
 
-Click the star icon, or use the **Add star** / **Remove star** action. Starred files appear in the **Starred** section of the sidebar — a per-user list, so your stars don't affect what other people see.
+Click the star icon, or use the **Add star** / **Remove star** action. Starred files appear in the **Starred** section of the sidebar. Your stars do not change what other people see.
 
 ## The details panel
 
-On a wide desktop window, the details panel sits beside the file list. A click on a file opens it, and it stays open as you click other files, showing the last one. For a folder, choose **Info**. Close the panel with its **×** button. On a narrower window, the panel slides in over the list instead (from below on a phone): open it with the **Info** action, and tap outside it or press **Esc** to close it.
+On a wide desktop window, the details panel sits beside the file list. A click on a file opens it, and it stays open as you click other files. For a folder, choose **Info**. Close the panel with its **×** button. On a narrower window, the panel slides in over the list (from below on a phone): open it with the **Info** action, and tap outside it or press **Esc** to close it.
 
-The panel shows who has access, the type, size, owner and date of the last change. For an item in the trash, it also shows where the item was and when it was deleted.
+The panel says whether the item is private or shared, or who shared it with you, and shows its type, size, owner and date of the last change. For an item in the trash, it also shows where the item was and when it was deleted.
 
 ## Downloading
 

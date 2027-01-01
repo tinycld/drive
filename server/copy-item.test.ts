@@ -1,6 +1,6 @@
 // `drive.copyItem`: a copy of a file, which is a new item of the caller
 import { newId, type Row } from '@ferrobase/client'
-import { insert, rows } from '@tinycld/core/server-test-helpers'
+import { insert, rows, update } from '@tinycld/core/server-test-helpers'
 import { expect, test } from 'vitest'
 import {
     call,
@@ -73,6 +73,29 @@ test('a file that the caller cannot read answers as one that does not exist', as
     await expect(copy(outsider, { id: newId() }, 'mine.txt')).rejects.toMatchObject(
         refused('no_such_item')
     )
+})
+
+test('a file in the trash is a source for its owner only, and the copy is not in the trash', async () => {
+    const [owner, person] = [await member(), await member()]
+    const source = (await textFile(owner, name())) as Row & { id: string }
+    await share(owner, source, { user: person.id })
+    await update(owner, ITEMS, source.id, { trashed_at: Date.now() })
+    await server.jobs.idle()
+
+    await expect(copy(person, source, 'mine.txt')).rejects.toMatchObject(refused('no_such_item'))
+    const { item } = await copy(owner, source, 'again.txt')
+    expect((await itemOf(owner, item))?.trashed_at).toBeNull()
+})
+
+test('a copy of an attached file is a file of the caller, attached to nothing', async () => {
+    const [owner, person] = [await member(), await member()]
+    const document = (await textFile(owner, name())) as Row & { id: string }
+    const image = await textFile(owner, name(), { attached_to: document.id })
+    await share(owner, document, { user: person.id })
+    await server.jobs.idle()
+
+    const { item } = await copy(person, image, 'picture.txt')
+    expect(await itemOf(person, item)).toMatchObject({ owner: person.id, attached_to: null })
 })
 
 test('a folder has no copy', async () => {

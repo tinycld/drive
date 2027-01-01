@@ -141,9 +141,11 @@ describe('an invite', () => {
         const far = address()
         const emails = [(await userRow(bob)).email.toUpperCase(), far, far]
 
-        expect(await invite(alice, item, emails, { role: 'editor', message: 'Look.' })).toEqual({})
-        // A second try makes no second share
-        await invite(alice, item, [(await userRow(bob)).email])
+        const first = await invite(alice, item, emails, { role: 'editor', message: 'Look.' })
+        expect(first).toEqual({ skipped: [] })
+        // A second try makes no second share, and the answer names who has access already
+        const again = [(await userRow(bob)).email, (await userRow(alice)).email]
+        expect(await invite(alice, item, again)).toEqual({ skipped: again })
 
         expect((await sharesOf(alice, item)).map(({ user, role }) => ({ user, role }))).toEqual([
             { user: bob.id, role: 'editor' },

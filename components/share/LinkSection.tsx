@@ -1,5 +1,6 @@
 import { HelpIcon } from '@tinycld/core/client/components/help/HelpIcon'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
+import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { Lock } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import type { ShareLinks } from '../../hooks/use-share-links'
@@ -36,6 +37,19 @@ export function LinkSection({ links, isFolder, canChange }: Props) {
             {rows}
             <Restricted links={links} isVisible={isNone} canChange={canChange} />
             <Closed isVisible={isNone && links.hasClosed} />
+            <LoadFailed isVisible={links.isError} onRetry={links.retry} />
+        </View>
+    )
+}
+
+function LoadFailed({ isVisible, onRetry }: { isVisible: boolean; onRetry: () => void }) {
+    if (!isVisible) return null
+    return (
+        <View className="flex-row flex-wrap items-center gap-2">
+            <Text className="text-sm text-muted-foreground">The links did not load.</Text>
+            <Button variant="outline" size="sm" onPress={onRetry}>
+                <ButtonText>Try again</ButtonText>
+            </Button>
         </View>
     )
 }

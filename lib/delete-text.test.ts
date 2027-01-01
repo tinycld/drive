@@ -19,4 +19,11 @@ describe('the question of a delete for good', () => {
         expect(deleteText({ name: 'a.txt', isFolder: false }, null, 1000)).toBe(text)
         expect(deleteText(folder, 0, 1000)).toContain('“Box” will be deleted')
     })
+
+    test('a folder says that its files in the trash go too, also when it counts none', () => {
+        const more = 'Files from this folder that are in the trash on their own are deleted too.'
+        for (const count of [null, 0, 3]) {
+            expect(deleteText(folder, count, 1000)).toContain(more)
+        }
+    })
 })

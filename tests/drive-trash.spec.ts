@@ -88,6 +88,32 @@ test('the owner of a folder takes back the trash of a file of another person', a
     await expect(item(page, 'theirs.txt')).toBeVisible()
 })
 
+test('an editor who trashes a file of another person learns who can restore it', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const asBoss = await signInOnDevice(server, boss)
+    const box = await insert(asBoss, 'drive/items', folderRow('Lab box', boss.id))
+    await insert(asBoss, 'drive/shares', { item: box, user: member.id, role: 'editor' })
+    await insert(asBoss, 'drive/items', {
+        name: 'boss.txt',
+        owner: boss.id,
+        parent: box,
+        is_folder: false,
+    })
+
+    await openDriveAs(page, member)
+    await clickSidebarItem(page, 'Shared with me')
+    await openItem(page, 'Lab box')
+    await chooseAction(page, 'boss.txt', 'Move to trash')
+    await expect(item(page, 'boss.txt')).toHaveCount(0)
+    // Each new user of a spec has this name
+    await expect(page.getByText('New User can restore it from the trash.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+})
+
 // Trash does not mark what is under a folder at once, so the search must leave it out
 test('a folder that goes to the trash from the search leaves it with its contents', async ({
     page,

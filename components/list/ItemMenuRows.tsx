@@ -17,6 +17,7 @@ import type { DrivePage } from '../../hooks/use-drive-page'
 import { useItemRights } from '../../hooks/use-drive-rights'
 import { useItemActions } from '../../hooks/use-item-actions'
 import type { DriveItem } from '../../hooks/use-items'
+import { usePerson } from '../../hooks/use-person'
 import { usePlaceItem } from '../../hooks/use-place-item'
 import { useTrashedFolder } from '../../hooks/use-trashed-folder'
 import { useItemDialogStore } from '../../stores/item-dialog-store'
@@ -40,6 +41,7 @@ function ListedRows({ item, page }: Props) {
     const { copy } = usePlaceItem()
     const openDialog = useItemDialogStore(s => s.open)
     const isStarred = page.marks.stateByItem.get(item.id)?.is_starred ?? false
+    const owner = usePerson(item.ownerId)
     return (
         <>
             <OpenRow isVisible={item.isFolder} onSelect={() => page.open(item.id)} />
@@ -70,9 +72,14 @@ function ListedRows({ item, page }: Props) {
             />
             <TrashRow
                 isVisible={rights.canEdit}
-                onSelect={() => actions.trash(item, rights.isTreeOwner)}
+                onSelect={() =>
+                    actions.trash(item, { canUndo: rights.isTreeOwner, ownerName: owner?.name })
+                }
             />
-            <LeaveRow shareId={rights.ownShare} onSelect={actions.leave} />
+            <LeaveRow
+                shareId={rights.ownShare}
+                onSelect={shareId => openDialog({ kind: 'leave', item, shareId })}
+            />
         </>
     )
 }

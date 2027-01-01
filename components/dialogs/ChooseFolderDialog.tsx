@@ -40,7 +40,7 @@ export function ChooseFolderDialog({ mode, item, onClose }: Props) {
                     onPress={() => chooser.select(null)}
                 />
                 <OwnRoots isVisible={isOwn} excluded={item.id} chooser={chooser} />
-                <SharedRoots isVisible={!isOwn} excluded={item.id} chooser={chooser} />
+                <SharedRoots excluded={item.id} chooser={chooser} />
             </Dialog.Body>
             <Dialog.Footer>
                 <Dialog.CancelButton onPress={onClose} />

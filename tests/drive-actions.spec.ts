@@ -118,6 +118,7 @@ test('a person removes a shared file from the own list, and the owner keeps it',
     await openDriveAs(page, member)
     await clickSidebarItem(page, 'Shared with me')
     await chooseAction(page, 'lent.txt', 'Remove from my files')
+    await page.getByRole('button', { name: 'Remove', exact: true }).click()
     await expect(item(page, 'lent.txt')).toHaveCount(0)
 
     await signOut(page)
@@ -201,6 +202,35 @@ test('a refused move shows the reason and the item stays', async ({ page, newMem
         page.getByText('You can move this file only to a folder of the same owner.')
     ).toBeVisible()
     await expect(item(page, 'stays.txt')).toBeVisible()
+})
+
+test('a person moves an own file into a folder that is shared with them to edit', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const asBoss = await signInOnDevice(server, boss)
+    for (const [name, role] of [
+        ['Drop box', 'editor'],
+        ['Look box', 'viewer'],
+    ]) {
+        const folder = await insert(asBoss, 'drive/items', folderRow(String(name), boss.id))
+        await insert(asBoss, 'drive/shares', { item: folder, user: member.id, role })
+    }
+    const asMember = await signInOnDevice(server, member)
+    await insert(asMember, 'drive/items', { name: 'mine.txt', owner: member.id, is_folder: false })
+
+    await openDriveAs(page, member)
+    await chooseAction(page, 'mine.txt', 'Move')
+    const picker = page.getByTestId('choose-folder-dialog')
+    await expect(picker.getByRole('button', { name: 'Drop box', exact: true })).toBeVisible()
+    await expect(picker.getByRole('button', { name: 'Look box', exact: true })).toHaveCount(0)
+    await chooseFolder(page, 'Drop box', 'Move here')
+    await expect(item(page, 'mine.txt')).toHaveCount(0)
+    await clickSidebarItem(page, 'Shared with me')
+    await openItem(page, 'Drop box')
+    await expect(item(page, 'mine.txt')).toBeVisible()
 })
 
 test.describe('on a phone', () => {

@@ -799,6 +799,20 @@ describe('the delete for good', () => {
         expect(await marksOf(alice, folder, deep)).toEqual(['own', 'gone'])
     })
 
+    test('of a folder takes the items of its owner that are in the trash on their own', async () => {
+        const alice = await member()
+        const folder = await makeFolder(alice)
+        const lone = await make(alice, { parent: folder.id })
+        await trash(alice, lone)
+        await trash(alice, folder)
+        await server.jobs.idle()
+
+        await deleteForever(alice, folder)
+        await server.jobs.idle()
+
+        expect(await marksOf(alice, folder, lone)).toEqual(['gone', 'gone'])
+    })
+
     // The value 1 of `trashed_at` marks a WebDAV copy that runs, which only the server sets
     test('refuses a copy that runs and its items, as an item that is not in the trash', async () => {
         const alice = await member()
