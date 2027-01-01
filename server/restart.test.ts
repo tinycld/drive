@@ -1,0 +1,164 @@
+// A job of a large tree goes on after a stop of the server. The harness of the tests loses its data at a stop, so this
+// test uses the server of a real installation
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { DatabaseSync } from 'node:sqlite'
+import { type Connection, connect, newId, type Row } from '@ferrobase/client'
+import { insert, rows, untilPasses } from '@tinycld/core/server-test-helpers'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+
+const app = resolve(import.meta.dirname, '../../..')
+const binary = process.env.FERROBASE_BIN ?? resolve(app, '../ferrobase/ferrobase')
+const ITEMS = 'drive/items'
+const SHARES = 'drive/shares'
+const PUBLIC_URL = 'http://127.0.0.1'
+
+const data = mkdtempSync(join(tmpdir(), 'drive-restart-'))
+// One build for both starts
+const built = mkdtempSync(join(tmpdir(), 'drive-restart-build-'))
+const id = newId()
+let child: ChildProcess
+let closed: Promise<unknown>
+let connection: Connection
+
+async function start() {
+    const args = ['serve', '--app', app, '--prebuilt', built, '--data', data]
+    const retry = ['--job-retry-base-ms', '500', '--job-attempts', '100']
+    child = spawn(binary, [...args, '--port', '0', '--public-url', PUBLIC_URL, ...retry])
+    closed = once(child, 'close')
+    const lines: string[] = []
+    if (child.stderr) createInterface({ input: child.stderr }).on('line', line => lines.push(line))
+    return new Promise<string>((ready, reject) => {
+        child.once('close', code => {
+            reject(new Error(`serve ended with ${code}\n${lines.slice(-30).join('\n')}`))
+        })
+        if (!child.stdout) return
+        createInterface({ input: child.stdout }).on('line', line => {
+            const event = JSON.parse(line)
+            if (event.event === 'ready') ready(event.url)
+        })
+    })
+}
+
+async function stop() {
+    connection?.close()
+    if (child && child.exitCode === null) child.kill('SIGTERM')
+    await closed
+}
+
+function auth(command: string[]) {
+    const at = ['--app', app, '--data', data]
+    const { status, stdout, stderr } = spawnSync(binary, ['auth', ...command, ...at], {
+        encoding: 'utf8',
+        input: 'correct horse battery staple',
+        env: { ...process.env, FERROBASE_HTTP_PUBLIC_URL: PUBLIC_URL },
+    })
+    if (status !== 0) throw new Error(`${command.join(' ')}\n${stdout}\n${stderr}`)
+    return stdout.trim()
+}
+
+const createUser = (user: string, email: string) =>
+    auth([
+        ...['create-user', '--id', user, '--email', email],
+        ...['--role', 'member', '--password-stdin'],
+    ])
+
+async function signIn(url: string) {
+    const token = auth(['token', '--user', id])
+    connection = connect({ url: `${url.replace(/^http/, 'ws')}/ws`, auth: () => token })
+    await untilPasses(() => expect(connection.status()).toBe('open'))
+    return { id, connection }
+}
+
+function database<T>(run: (db: DatabaseSync) => T): T {
+    const db = new DatabaseSync(join(data, 'db/data.sqlite'))
+    try {
+        db.exec('PRAGMA busy_timeout = 20000')
+        return run(db)
+    } finally {
+        db.close()
+    }
+}
+
+const count = (sql: string, value: string) => database(db => Number(db.prepare(sql).get(value)?.n))
+
+// The spread job stops at the item `stop`, which is in its last page
+const HOLD_SPREAD = `CREATE TRIGGER held BEFORE INSERT ON drive_access
+    WHEN (SELECT name FROM drive_items WHERE id = NEW.item) = 'stop'
+    BEGIN SELECT RAISE(ABORT, 'held'); END`
+// The delete job goes from the leaves, and `last` is near the top, so it is in its last page
+const HOLD_DELETE = `CREATE TRIGGER held BEFORE DELETE ON drive_items WHEN OLD.name = 'last'
+    BEGIN SELECT RAISE(ABORT, 'held'); END`
+
+beforeAll(async () => {
+    const build = ['build', '--app', app, '--out', built, '--no-minify']
+    const { status, stderr } = spawnSync(binary, build, { encoding: 'utf8' })
+    if (status !== 0) throw new Error(`the build of the app failed\n${stderr}`)
+    await start()
+    createUser(id, 'a@example.test')
+}, 300_000)
+
+afterAll(async () => {
+    await stop()
+    rmSync(data, { recursive: true, force: true })
+    rmSync(built, { recursive: true, force: true })
+})
+
+const item = (values: Row): Row & { id: string } => ({
+    id: newId(),
+    name: `File ${newId()}`,
+    is_folder: false,
+    owner: id,
+    ...values,
+})
+
+test('a spread and a delete for good go on after a stop, and miss no row', async () => {
+    await stop()
+    let user = await signIn(await start())
+    const folder = await insert(user, ITEMS, item({ is_folder: true }))
+    const last = item({ is_folder: true, parent: folder.id, name: 'last' })
+    await insert(user, ITEMS, last)
+    const inner = await insert(user, ITEMS, item({ is_folder: true, parent: last.id }))
+    const many = Array.from({ length: 300 }, () => item({ parent: inner.id }))
+    for (let at = 0; at < many.length; at += 100) {
+        await user.connection.write(
+            many.slice(at, at + 100).map(row => ({ op: 'insert' as const, collection: ITEMS, row }))
+        )
+    }
+    const deeper = await insert(user, ITEMS, item({ is_folder: true, parent: inner.id }))
+    await insert(user, ITEMS, item({ parent: deeper.id, name: 'stop' }))
+    const other = newId()
+    createUser(other, 'b@example.test')
+
+    database(db => db.exec(HOLD_SPREAD))
+    const grant = { id: newId(), item: folder.id, user: other, role: 'editor' }
+    await insert(user, SHARES, grant)
+    const rights = 'SELECT count(*) AS n FROM drive_access WHERE share = ?'
+    // The first page is committed, and the page with `stop` is not
+    await untilPasses(() => expect(count(rights, grant.id)).toBeGreaterThanOrEqual(200))
+    await stop()
+    expect(count(rights, grant.id)).toBeLessThan(305)
+    database(db => db.exec('DROP TRIGGER held'))
+    user = await signIn(await start())
+    await untilPasses(() => expect(count(rights, grant.id)).toBe(305))
+    await untilPasses(async () => {
+        const [share] = await rows(user, SHARES)
+        expect(share?.spread_at).toBeGreaterThan(0)
+    })
+
+    database(db => db.exec(HOLD_DELETE))
+    const trashed = { trashed_at: Date.now() }
+    await user.connection.write([{ op: 'update', collection: ITEMS, id: folder.id, set: trashed }])
+    await user.connection.call('drive.deleteForever', { item: folder.id })
+    const left = 'SELECT count(*) AS n FROM drive_items WHERE owner = ?'
+    await untilPasses(() => expect(count(left, id)).toBeLessThan(100))
+    await stop()
+    expect(count(left, id)).toBeGreaterThan(0)
+    database(db => db.exec('DROP TRIGGER held'))
+    await start()
+    await untilPasses(() => expect(count(left, id)).toBe(0))
+}, 180_000)

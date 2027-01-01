@@ -1,47 +1,41 @@
 ---
 title: Trash
-summary: Soft-delete, restore, and permanent deletion
+summary: Move files to the trash, restore them, and delete them for good
 tags: [trash, delete, restore]
 order: 90
 ---
 
 ## Moving things to trash
 
-Right-click a file or folder and choose **Move to trash**, select it and use the toolbar's trash button, or just drag it onto the **Trash** entry in the sidebar.
+Right-click a file or folder and choose **Move to trash**, select it and use the toolbar's trash button, or just drag it onto the **Trash** entry in the sidebar. The owner of the item and each person who can edit it can do this.
 
-Trashed items disappear from their original location but aren't gone yet. They:
+When a folder goes to the trash, all other people lose it at once, with everything inside it. The owner of each item keeps it. Trashed items:
 
 - Move to the **Trash** section in the sidebar.
 - Are excluded from search results.
-- Stop appearing in **Shared with me** for anyone who had access (their links return a 404 until you restore).
 - Still count toward your storage quota.
 
 ## Restoring
 
-Open **Trash**, right-click the item, and choose **Restore**. The action does one of two things:
+The owner of the item, or the owner of the top folder above it, can restore it. Open **Trash**, right-click the item, and choose **Restore**. The item goes back to its place.
 
-- **Restore** — moves it back to its original location.
-- **Restore to...** — opens a folder picker. This appears when the original location has itself been deleted, so the file has nowhere obvious to land.
+A restore gives back the access of before, and no more. A share that ended in the meantime does not come back, and a changed role stays changed. An item that was already in the trash before you trashed its folder stays in the trash.
 
-Restored files come back with their full version history, share links, stars, and comments intact.
+You cannot restore an item while its folder is in the trash. Restore the folder first.
 
-## Permanent deletion
+## Very large shared folders
 
-Right-click in Trash and choose **Delete permanently**. A confirmation dialog warns you this can't be undone. After permanent deletion:
+When the files in a folder are shared more than 10,000 times in total, Drive refuses to move it to the trash in one step. Move the folders in it to the trash one by one.
 
-- The file's bytes are removed from disk.
-- Every version, comment, and share link is removed.
-- The storage quota is freed.
+## Deleting for good
 
-There's no automatic cleanup of trash — files stay there until you delete them permanently.
+The owner of the item, or the owner of the top folder above it, can delete it for good. The item must be in the trash. Right-click in Trash and choose **Delete permanently**. The owner of a document can also delete an image attached to it, also one that another editor attached.
 
-## Deleting folders
+A delete for good removes the item, its versions, its shares and links, and its stored files. It frees the storage quota. A folder takes everything inside it. A file that another person owns is not deleted: it goes to the top of that person's **My Files**.
 
-Moving a folder to trash trashes everything inside it. Restoring the folder restores everything inside. Permanently deleting a folder permanently deletes everything inside — no per-file confirmation, so be sure first.
+A large delete takes some time. It stops when the person who started it loses the right to delete, or when the folder is restored. What is left stays in the trash and can be restored.
 
-## Recovering after permanent deletion
-
-You can't, from Drive.
+There is no automatic cleanup of the trash. You cannot get back an item that was deleted for good.
 
 ## See also
 

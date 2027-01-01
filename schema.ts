@@ -123,6 +123,9 @@ const shares = collection({
         group_id: relation('user_groups', { onDelete: 'cascade' }),
         role: enumOf(SHARE_ROLES, { required: true }),
         created_by: relation('users', { onDelete: 'setNull' }),
+        // When the share reached all items below its item. Null while `drive.spread-tree` works on it, and for good when
+        // that job failed
+        spread_at: date(),
     },
     indexes: [
         { fields: ['item', 'user'], unique: true },
@@ -137,7 +140,7 @@ const shares = collection({
         // The person of a share can leave
         delete: row => or(ownsItem(row.item), ownsTree(row.item), eq(row.user, user.id)),
     },
-    fieldRules: { created_by: ofServer },
+    fieldRules: { created_by: ofServer, spread_at: ofServer },
 })
 
 // Who can reach each item. Only the server writes it (`server/access-rows.ts`)

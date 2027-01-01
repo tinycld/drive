@@ -495,6 +495,60 @@ describe('a share with a person who cannot get one', () => {
     })
 })
 
+describe('the names', () => {
+    const nameOf = async (user: SignedInClient, item: { id: string }) =>
+        (await rows(user, ITEMS)).find(row => row.id === item.id)?.name
+
+    const namesAtOnce = async (user: SignedInClient, values: Row) => {
+        const made = await Promise.all(
+            [1, 2, 3].map(() => make(user, { name: 'a.txt', ...values }))
+        )
+        const names = await Promise.all(made.map(item => nameOf(user, item)))
+        return names.sort()
+    }
+    const numbered = ['a (1).txt', 'a (2).txt', 'a.txt']
+
+    test('creates at one time get different names, in a folder and in the root', async () => {
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(alice)
+        expect(await namesAtOnce(alice, { parent: folder.id })).toEqual(numbered)
+        expect(await namesAtOnce(alice, {})).toEqual(numbered)
+        // The root has one name space for each owner
+        const own = await make(bob, { name: 'a.txt' })
+        expect(await nameOf(bob, own)).toBe('a.txt')
+    })
+
+    test('a rename and a move to a taken name get a number', async () => {
+        const alice = await member()
+        const folder = await makeFolder(alice)
+        await make(alice, { name: 'A.TXT', parent: folder.id })
+        const other = await make(alice, { name: 'b.txt', parent: folder.id })
+        await update(alice, ITEMS, other.id, { name: 'A.TXT' })
+        expect(await nameOf(alice, other)).toBe('A (1).TXT')
+        // A change of the case only is not a name that is taken
+        await update(alice, ITEMS, other.id, { name: 'A (1).txt' })
+        expect(await nameOf(alice, other)).toBe('A (1).txt')
+
+        const moved = await make(alice, { name: 'A.TXT' })
+        await update(alice, ITEMS, moved.id, { parent: folder.id })
+        expect(await nameOf(alice, moved)).toBe('A (1).TXT')
+    })
+
+    test('the server gives the times, the writer and the type', async () => {
+        const alice = await member()
+        const before = Date.now()
+        const item = await make(alice, { name: 'a.docx', created_at: 5, updated: 5 })
+        const row = (await rows(alice, ITEMS)).find(found => found.id === item.id)
+        expect(row?.created_by).toBe(alice.id)
+        expect(Number(row?.created_at)).toBeGreaterThanOrEqual(before)
+        expect(row?.updated).toBe(row?.created_at)
+        expect(row?.mime_type).toBe(
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        )
+    })
+})
+
 describe('the indexes', () => {
     const indexesOf = (name: 'access' | 'item_state') => schema.compiled.collections[name]?.indexes
 

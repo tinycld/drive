@@ -1,10 +1,11 @@
-// The functions that a client calls for the documents and the versions of files
+// The functions that a client calls for the documents, the versions of files and the trash
 import { files, log, type ReadDb, type RpcContext, reject, rpc } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
 import { roleOn } from './access'
 import { documentKindOf } from './document-kinds'
+import { restoreItem, startDelete } from './trash'
 import { LABEL_CHARS, noFile, noItem, versionCalls } from './version-calls'
 
 const id = z.string().min(1)
@@ -113,4 +114,15 @@ export const currentFile = rpc.define(
         return { file: row.file }
     },
     { scope: 'read' }
+)
+
+/** The restore by the owner of the tree, whom the trash hides from the item. The owner of the item writes the item. */
+export const restore = rpc.define('drive.restore', async (args: { item: string }, ctx) =>
+    restoreItem(ctx.admin.db, ctx.user, parsed(itemArgs, args).item)
+)
+
+export const deleteForever = rpc.define(
+    'drive.deleteForever',
+    async (args: { item: string }, ctx) =>
+        startDelete(ctx.admin.db, ctx.user, ctx.session, parsed(itemArgs, args).item)
 )
