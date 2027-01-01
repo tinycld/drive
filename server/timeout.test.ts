@@ -1,5 +1,9 @@
 // A write of a large tree that does not end in time, until G199 of Ferrobase. A write within its bound can still do that
-// on a very busy server. This server gives a `beforeCommit` hook 3 ms in place of 100, so it happens each time
+// on a very busy server. This server gives a `beforeCommit` hook 6 ms in place of 100, so it happens each time.
+//
+// The setup writes run under the same limit. Measured 2027-01-01 on an Apple M4 Pro: at 1 and 2 ms an insert of an item
+// or of a share can end in `hook_timeout`, at 8 ms none did. The writes at a bound all ended in time at 16 ms, and
+// the trash also at 12 ms. So 6 has room on each side
 import { globSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,8 +28,8 @@ let clients: ReturnType<typeof testClients>
 
 beforeAll(async () => {
     vi.stubEnv('TMPDIR', temporary)
-    const slow = { 'serverCode.beforeCommitLimitMs': '3' }
-    // No seed: its writes do not end in 3 ms on a busy machine
+    const slow = { 'serverCode.beforeCommitLimitMs': '6' }
+    // No seed: its writes do not end in 6 ms on a busy machine
     server = await startCoreServer('firstrun', slow).finally(() => vi.unstubAllEnvs())
     clients = testClients(server)
 })
