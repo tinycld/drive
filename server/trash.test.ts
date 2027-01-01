@@ -787,6 +787,26 @@ describe('the delete for good', () => {
         expect(await marksOf(alice, folder, deep)).toEqual(['own', 'gone'])
     })
 
+    // The value 1 of `trashed_at` marks a WebDAV copy that runs, which only the server sets
+    test('refuses a copy that runs and its items, as an item that is not in the trash', async () => {
+        const alice = await member()
+        const mark = { is_folder: true, trashed_at: 1 }
+        const copy = itemOf(alice, mark)
+        await server.records.create(ITEMS, copy)
+        const child = itemOf(alice, { parent: copy.id })
+        await server.records.create(ITEMS, child)
+        const notInTrash = refused('not_in_trash')
+        await expect(call(alice, 'drive.restore', { item: copy.id })).rejects.toMatchObject(
+            notInTrash
+        )
+        for (const item of [copy, child]) {
+            await expect(deleteForever(alice, item)).rejects.toMatchObject(notInTrash)
+        }
+        await server.jobs.idle()
+        expect((await server.records.get(ITEMS, copy.id))?.trashed_at).toBe(1)
+        expect(await server.records.get(ITEMS, child.id)).not.toBeNull()
+    })
+
     test('the owner of a document deletes an attached image with no trash, its editor not', async () => {
         const alice = await member()
         const bob = await member()

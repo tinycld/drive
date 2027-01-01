@@ -8,6 +8,9 @@ import { newId, type ReadDb, reject, type Tx } from 'ferrobase:server'
 import { RIGHTS_AT_MOST, sharedTooOften, type TreeWrite } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 
+/** `trashed_at` of a WebDAV copy that runs. It is not in the trash, and only server code gives and takes the mark. */
+export const COPY_MARK = 1
+
 const ROWS_AT_ONCE = 200
 const DEPTH_AT_MOST = 256
 

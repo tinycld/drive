@@ -1,5 +1,6 @@
 import { hooks, reject } from 'ferrobase:server'
 import { guardPackageWrites } from '@tinycld/core/server/pkgaccess'
+import { COPY_MARK } from './tree'
 
 guardPackageWrites({ hooks, reject }, 'drive', [
     'drive/items',
@@ -27,9 +28,6 @@ function keep(
 const folderWithFile = () => reject('folder_with_file', 'A folder has no file.', { field: 'file' })
 
 const fixed = (field: string) => reject('field_fixed', 'You cannot change this.', { field })
-
-// Only server code (WebDAV) marks a running copy with this time, and takes the mark off
-const COPY_MARK = 1
 
 hooks.guard('drive/items', 'create', async ({ values, user }) => {
     if (values.is_folder && values.file) throw folderWithFile()
