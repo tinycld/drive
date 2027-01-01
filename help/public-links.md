@@ -61,7 +61,11 @@ You then have a guest account, and the file is shared with you with the role of 
 
 If you have an account of the organization, sign in with it. A code does not sign you in.
 
-The owner of the file should know that revoking or expiry of the link does **not** remove the guest. Remove the guest in the share dialog. While the link is open, a guest who signs in with a code again gets at least the role of the link.
+When you revoke the link, or when it expires, the guest keeps the access. To end it, remove the person from the share.
+
+An open link gives its role to each person who proves an email address. While the link is open, a guest whose share is weaker than the link gets the role of the link back with a new code. This also applies when you made the share weaker or removed the person.
+
+To lower or remove the access of a guest for good, also close the link, or lower its role. Only the owner of the file can close its link, also when the file is in a folder of another person.
 
 ## Sharing a folder by link
 
@@ -80,7 +84,7 @@ Each file downloaded through a folder link counts as one download. A zip also co
 
 One zip can have at most 2,000 files and folders, 500 MB, and folders 64 levels deep. For a larger folder, download its subfolders one by one.
 
-One link gives at most 8 large downloads at one time, to all recipients together: zips, and files above 1 MB. If you see "Too many downloads run at this time", wait until one of them ends, then try again.
+One link gives at most 8 large downloads at one time, to all recipients together, and at most 4 to the recipients of one network: zips, and files above 1 MB. If you see "Too many downloads run at this time", wait until one of them ends, then try again.
 
 ## Best practices
 
