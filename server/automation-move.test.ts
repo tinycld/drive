@@ -306,8 +306,12 @@ describe('the action that moves a file', () => {
         const file = await make(alice, { name: rule.name })
         await server.jobs.idle()
         expect(await parentOf(file)).toBe(folder.id)
-        const [run] = (await rows(alice, 'core/rule_runs')).filter(row => row.rule === rule.id)
-        expect(run?.finished_at).toBeNull()
+        // The job of the folder can run after the rule is there, and then the rule has a run that did not match
+        const runs = (await rows(alice, 'core/rule_runs')).filter(
+            run => run.rule === rule.id && run.matched
+        )
+        expect(runs).toHaveLength(1)
+        expect(runs[0]?.finished_at).toBeNull()
         await update(alice, ITEMS, file.id, { parent: null })
         database('DROP TRIGGER held_run')
         await server.jobs.drain({ withinMs: 120_000 })
