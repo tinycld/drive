@@ -87,7 +87,7 @@ export const FILES: readonly SeedFile[] = [
         description: 'A collection of jokes',
     }),
     root(VERSIONED.name, { asset: 'sample.docx' }),
-    root('Sample Spreadsheet.xlsx', { asset: 'sample.xlsx' }),
+    root('Sample Spreadsheet.xlsx', { asset: 'tiny.xlsx' }),
     root('Sample Presentation.pptx', { asset: 'sample.pptx' }),
     root('Welcome.pdf', { starred, description: 'Getting started guide' }),
     root('Meeting Notes - All Hands.docx', { shared }),
