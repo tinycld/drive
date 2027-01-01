@@ -22,7 +22,7 @@ Right-click any file, or select it and use the toolbar (on a narrow window, the 
 - **Preview** — open the in-app preview.
 - **Open in &lt;app&gt;** — for files with a custom opener (e.g. Open in Calc for spreadsheets, Open in Text for documents), jumps straight to that app's editor.
 - **Download** — save the file to your device.
-- **Export to PDF** / **Export to SVG** — convert a document (Word, Excel, PowerPoint, EPUB, RTF, HTML, Markdown, CSV, plain text) on the server and download the result. A PDF offers only Export to SVG; SVG exports the first page. Images can't be exported.
+- **Export to PDF** / **Export to SVG** — convert a document (Word, Excel, PowerPoint, EPUB, RTF, HTML, Markdown, CSV, plain text) on the server and download the result. A PDF offers only Export to SVG; SVG exports the first page. Images can't be exported, and neither can a file larger than 5 MB.
 - **Share** — open the [share dialog](help://drive:sharing).
 - **Rename** — change the file's name.
 - **Move** — move to another folder.

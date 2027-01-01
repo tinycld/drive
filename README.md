@@ -56,10 +56,20 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - The shares and rights of the leaver go. The links of the leaver close when there is no new owner, and when the new owner is a guest.
 - All of it is in the transaction of the delete, as one statement for each step. All hooks of a delete have 5 s together. Measured 2027-01-01 (Apple Silicon, load about 30): with 22,000 items and 30,000 rows of rights, the hooks of drive took 170 ms. With five times as many, 900 ms.
 
+## Words, pictures and export
+
+- A write with a new file starts the job `drive.read-file` (`server/texts.ts`), one conversion at one time. A write cannot convert.
+- Words: docx, xlsx, pptx, rtf, epub, pdf and html are converted. Other text types give their bytes. `drive/item_texts` keeps the first 1 MiB.
+- Picture (`items.preview`): a PNG of the first page of a docx, xlsx, pptx or pdf.
+- `POST /api/drive/export` (`item`, `to`: `pdf` or `svg`) answers `{ file, url }`. The address is good for 10 minutes. The file belongs to no record, and a job deletes it after one day.
+- A file above 5 MiB has no words, no picture and no export, until G160 of Ferrobase. A file that the converter cannot read has no words and no picture, and does not run again. A sheet that is too large for the converter can have no picture.
+- With a busy converter, the job runs again, at most 12 times. An export answers `server_busy`.
+
 ## Kinds of documents
 
 A package that knows a type of file gives its kind at the top of its server entry: `provideDocumentKind` of `@tinycld/drive/server/document-kinds`. Two kinds for one type stop the load.
 
+- `text`: the words of a file, for the search. With it, drive makes no words and no picture by conversion.
 - `blank`: the bytes of a new document, for the function `drive.newDocument` (`type`, `name`, `parent`). The user needs the right to write the folder. The server must read the bytes as one of the types of the kind.
 - `render`: the fragment for `GET /api/drive/versions/render?version=`.
 - `compare`: the fragment for `GET /api/drive/versions/compare?version=&with=`. `with` is a version or `current`. With no `with`, it is the version before.

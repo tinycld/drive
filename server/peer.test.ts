@@ -661,6 +661,14 @@ describe('the kinds of documents of a peer', () => {
         expect((await itemNow(owner, { id: String(top.item) })).parent).toBeFalsy()
     })
 
+    test('a kind gives the words of its document', async () => {
+        const owner = await member()
+        const { item } = await callAs(owner, 'drive.newDocument', { type: TYPE, name: 'Words' })
+        await server.jobs.idle()
+        const text = (await rows(owner, 'drive/item_texts')).find(row => row.item === item)
+        expect(text?.body).toBe('from the kind: # Words')
+    })
+
     test('a new document needs the right to write the folder', async () => {
         const owner = await member()
         const viewer = await member()
@@ -821,4 +829,51 @@ test('the log of changes has no token of a link', async () => {
     )
     expect(entries.map(row => row.verb).sort()).toEqual(['created', 'deleted', 'updated'])
     expect(JSON.stringify(entries)).not.toContain(token)
+})
+
+describe('the jobs of a file', () => {
+    const fileItem = async (owner: SignedInClient, text: string) => {
+        const answer = await owner.fetch('/api/files', {
+            method: 'POST',
+            headers: { 'content-type': 'text/plain' },
+            body: text,
+        })
+        const { id: file } = (await answer.json()) as { id: string }
+        return make(owner, { mime_type: 'text/plain', file })
+    }
+
+    test('a second run reads nothing', async () => {
+        const owner = await member()
+        const item = await fileItem(owner, 'read one time')
+        await server.jobs.idle()
+        const textNow = async () =>
+            (await rows(owner, 'drive/item_texts')).find(row => row.item === item.id)
+        await server.records.update('drive/item_texts', String((await textNow())?.id), {
+            body: 'as it was left',
+        })
+
+        await owner.connection.call('drivestub.read' as never, [item.id] as never)
+        await server.jobs.idle()
+
+        expect((await textNow())?.body).toBe('as it was left')
+    })
+
+    test('the file of an export goes after one day', async () => {
+        const owner = await member()
+        const item = await fileItem(owner, 'hello')
+        const answer = await owner.fetch('/api/drive/export', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ item: item.id, to: 'pdf' }),
+        })
+        const { file } = (await answer.json()) as { file: string }
+        const isStored = () =>
+            owner.connection.call('drivestub.isStored' as never, file as never) as Promise<unknown>
+        expect(await isStored()).toBe(true)
+
+        await server.clock.advance(86_400_000 + 1)
+        await server.jobs.idle()
+
+        expect(await isStored()).toBe(false)
+    })
 })

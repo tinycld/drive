@@ -27,6 +27,9 @@ provideDocumentKind('drivestub', {
         if (name === 'broken') throw new Error('no blank')
         return new Blob([`# ${name}`]).bytes()
     },
+    async text({ file }) {
+        return `from the kind: ${await textOf(file)}`
+    },
     async render(source) {
         const state = source.state ? `<i>${escaped(await textOf(source.state))}</i>` : ''
         return `<p>${await htmlText(source)}</p>${state}`
@@ -132,6 +135,21 @@ rpc.define('drivestub.role', (item: string, ctx) =>
     // Full authority, as a job of a peer has. `roleOn` reads only rows of this user
     roleOn(ctx.admin.db, ctx.user, item)
 )
+
+// The job that reads files, as a write of an item asks for it
+rpc.define('drivestub.read', async (ids: string[]) => {
+    await jobs.enqueue('drive.read-file', { ids }, { package: 'drive' })
+    return null
+})
+
+rpc.define('drivestub.isStored', async (id: string) => {
+    try {
+        await (await files.get(id)).body.cancel()
+        return true
+    } catch {
+        return false
+    }
+})
 
 // A change and a delete of a share link as server code makes them for the caller: no client writes a link
 rpc.define('drivestub.link', async (ask: { id: string; change: 'update' | 'delete' }, ctx) => {
