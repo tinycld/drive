@@ -22,6 +22,7 @@ import { usePlaceItem } from '../../hooks/use-place-item'
 import { useTrashedFolder } from '../../hooks/use-trashed-folder'
 import { useItemDialogStore } from '../../stores/item-dialog-store'
 import { ExportRows } from './ExportRows'
+import { FileRows } from './FileRows'
 import { InfoRow } from './InfoRow'
 
 interface Props {
@@ -45,6 +46,7 @@ function ListedRows({ item, page }: Props) {
     return (
         <>
             <OpenRow isVisible={item.isFolder} onSelect={() => page.open(item.id)} />
+            <FileRows item={item} />
             <Menu.Item label="Download" icon={Download} onSelect={() => actions.download(item)} />
             <ExportRows item={item} onExport={actions.exportTo} />
             <InfoRow itemId={item.id} />

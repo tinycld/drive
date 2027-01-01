@@ -54,7 +54,7 @@ async function exportAddress(db: Db, item: string, to: ExportFormat) {
 }
 
 /** A PDF, or an SVG of the first page, of a document. Core shows a failure. */
-export function exportItem(db: Db, item: ActionItem, to: ExportFormat) {
+export function exportItem(db: Db, item: Pick<ActionItem, 'id' | 'name'>, to: ExportFormat) {
     const name = `${baseName(item.name)}.${to}`
     return downloadFromUrl(() => exportAddress(db, item.id, to), name, MIME[to])
 }

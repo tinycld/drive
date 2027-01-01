@@ -12,9 +12,11 @@ export default defineManifest({
     capabilities: { sql: true },
     client: {
         nav: { label: 'Drive', icon: 'hard-drive', order: 12 },
+        slotTypes: { itemActions: 'client/item-actions#DriveItemActions' },
         slots: {
             'core.packageKey': 'client/package-key',
             'core.notificationTypes': 'client/notification-types',
+            'core.previews': 'client/previews',
         },
     },
 })

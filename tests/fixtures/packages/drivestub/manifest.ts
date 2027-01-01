@@ -7,4 +7,5 @@ export default defineManifest({
     description: 'Comments on the items of drive, for tests',
     peerVersions: { ferrobase: '>=0.0.1 <1', core: '>=1.0.0 <2', drive: '>=1.0.0 <2' },
     server: 'server/index.ts',
+    client: { slots: { 'drive.itemActions': 'client/item-actions' } },
 })

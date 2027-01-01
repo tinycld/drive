@@ -1,9 +1,12 @@
+import type { Db } from '@tinycld/core/client/lib/data'
+import { useDb } from '@tinycld/core/client/lib/data-context'
 import {
     type Shortcut,
     useRegisterShortcuts,
     useShortcutScope,
 } from '@tinycld/core/client/lib/shortcuts'
 import { useMemo, useRef } from 'react'
+import { openFile } from '../lib/open-file'
 import { useDetailsStore } from '../stores/details-store'
 import { useItemDialogStore } from '../stores/item-dialog-store'
 import { useSelectionStore } from '../stores/selection-store'
@@ -24,11 +27,12 @@ function step({ page, selection }: Keys, by: 1 | -1) {
     if (item) useSelectionStore.getState().setFocus(selection.listKey, item.id)
 }
 
-function openFocused({ page, selection }: Keys) {
+function openFocused({ page, selection, db }: Keys & { db: Db | null }) {
     const item = selection.focused
     if (!item) return
     if (item.isFolder && !page.isTrash) page.open(item.id)
-    else useDetailsStore.getState().show(item.id)
+    else if (page.isTrash || !item.file) useDetailsStore.getState().show(item.id)
+    else void openFile(item, db)
 }
 
 const run = ({ actions }: Keys, name: ActionName) =>
@@ -37,15 +41,16 @@ const run = ({ actions }: Keys, name: ActionName) =>
 /** The keys of a list of drive. A dialog and a field take the keys before these. */
 export function useDriveShortcuts(keys: Keys) {
     const scope = useShortcutScope('list')
-    const latest = useRef(keys)
-    latest.current = keys
+    const db = useDb()
+    const latest = useRef({ ...keys, db })
+    latest.current = { ...keys, db }
 
     const shortcuts = useMemo<Shortcut[]>(() => {
         const of = (
             id: string,
             combo: string,
             description: string,
-            handler: (now: Keys) => void,
+            handler: (now: Keys & { db: Db | null }) => void,
             when?: (now: Keys) => boolean
         ): Shortcut => ({
             id: `drive.list.${id}`,

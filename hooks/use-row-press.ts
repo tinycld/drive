@@ -1,8 +1,10 @@
 import { consumeContextMenuPressSuppression } from '@tinycld/core/client/components/context-menu-press-guard'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
+import { useDb } from '@tinycld/core/client/lib/data-context'
 import type { GestureResponderEvent } from 'react-native'
 import { consumeDragPress } from '../components/dnd/drag-press'
 import { createClicks, DOUBLE_CLICK_MS } from '../lib/double-click'
+import { openFile } from '../lib/open-file'
 import { clickAction, type Modifiers, pressDownAction } from '../lib/selection-gesture'
 import { useDetailsStore } from '../stores/details-store'
 import { selectedOf, useSelectionStore } from '../stores/selection-store'
@@ -30,6 +32,7 @@ function modifiersOf(event: GestureResponderEvent | undefined): Modifiers {
  */
 export function useRowPress(item: DriveItem, page: DrivePage) {
     const isPhone = useBreakpoint() === 'mobile'
+    const db = useDb()
     const listKey = listKeyOf(page)
     const isSelected = useSelectionStore(s => selectedOf(s, listKey).includes(item.id))
     const isFocused = useSelectionStore(s => s.listKey === listKey && s.focus === item.id)
@@ -39,7 +42,9 @@ export function useRowPress(item: DriveItem, page: DrivePage) {
     }
     const open = () => {
         if (opensFolder) page.open(item.id)
-        else showDetails()
+        // A file in the trash does not open, and one with no content has nothing to show
+        else if (page.isTrash || !item.file) showDetails()
+        else void openFile(item, db)
     }
 
     // The finger that lifts after a long press, or after a drag, is no tap

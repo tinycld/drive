@@ -6,6 +6,7 @@ import { useDrivePage } from '../../hooks/use-drive-page'
 import { type Section, sectionHref } from '../../lib/drive-hrefs'
 import { DetailsPanel } from '../details/DetailsPanel'
 import { DragLayer } from '../dnd/DragLayer'
+import { FilePreview } from './FilePreview'
 import { ItemsBody } from './ItemsBody'
 import { ListHeader } from './ListHeader'
 import { SelectionBar } from './SelectionBar'
@@ -37,6 +38,7 @@ export function SectionPage({ section, folder }: { section: Section; folder: str
                 </TreeDropZone>
             </View>
             <DetailsPanel page={page} />
+            <FilePreview items={page.items} />
             <DragLayer />
         </View>
     )
