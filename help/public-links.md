@@ -65,6 +65,8 @@ The link always shows the folder as it is now. A file that you add to the folder
 
 Each file downloaded through a folder link counts as one download. A zip also counts as one download, whatever number of files it holds.
 
+One zip can have at most 2,000 files and folders, 500 MB, and folders 64 levels deep. For a larger folder, download its subfolders one by one.
+
 ## Best practices
 
 - For sensitive files, prefer [direct shares](help://drive:sharing) over public links — direct shares require a sign-in, leave an audit trail, and can't be forwarded.

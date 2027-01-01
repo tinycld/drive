@@ -12,6 +12,22 @@
 // pass, and 200,000 end in `hook_timeout`.
 export const RIGHTS_AT_MOST = 10_000
 
+// The limits of one zip, until G159 of Ferrobase: each byte goes through JavaScript in one call. An entry is a file or a
+// folder. The number of entries is small because each opened file stays in the 16 MiB of the call until its end:
+// measured 2027-01-01, 3,500 small files pass and 4,000 end with "out of memory"
+export const ZIP_ENTRIES_AT_MOST = 2_000
+export const ZIP_BYTES_AT_MOST = 500 * 1024 * 1024
+export const ZIP_DEPTH_AT_MOST = 64
+
+const ZIP_REASONS = {
+    entries: 'It has more than 2,000 files and folders.',
+    bytes: 'Its files are more than 500 MB.',
+    depth: 'Its folders are more than 64 levels deep.',
+}
+
+export const zipTooLarge = (reason: keyof typeof ZIP_REASONS) =>
+    `This folder is too large to download at once. ${ZIP_REASONS[reason]}`
+
 export type TreeWrite = 'move' | 'trash'
 
 /** How often the files are shared: a count, "more than" a bound, or not known. */

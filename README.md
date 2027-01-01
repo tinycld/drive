@@ -78,9 +78,18 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - A link of an item in the trash, or of a WebDAV copy that is not complete, answers as a link that does not exist.
 - The public routes are below `/api/drive/share/`: `open`, `document`, `addresses`, `download`, `file`, and `visitor` for a signed-in person. `server/share/find.ts` says which files a link opens.
 - To make or change a link, the owner needs the package level `full`. The owner can always close the link: also with less access, and as a guest.
-- For a signed-in visitor, the package level `none` counts as no own right.
 - A download counts when the visitor asks for it, and a view counts nothing (`server/share/count.ts`, the one place). A link has no download limit: core gives a package no way to read the limits of the operator.
 - A link of a person who is disabled is closed. It opens again when the account is enabled again.
+- A folder link: `children`, `thumb` and `zip` (`server/share/folder.ts`, `server/zip.ts`). A small picture has a ticket of the scope `drive-thumb`, so `/share/file` does not take it, and it counts nothing. A list has no owner, no person and no folder above the link.
+
+## The zip
+
+- `POST /api/drive/zip` (`item`, a user) and `POST /api/drive/share/zip` (`folder`, a visitor) give an address. It is good for 60 s and one time. `GET /api/drive/zip?token=` is a `stream` route: it makes the tree of that time again and sends the zip while it reads the files, with no compression.
+- A user gets what that user can read. A zip of a link counts one download, at the POST.
+- One zip has at most 2,000 files and folders, 500 MB and 64 levels (`shared/limits.ts`), until G159 of Ferrobase. The plan says 10,000. Each file that `files.get` opened stays in the memory of the call until its end: measured 2027-01-01, 3,500 files of 1 kB pass and 4,000 end with "out of memory".
+- The bytes do not stay in the memory: with 500 MB in five files, the server had 278 MiB before and 279 MiB at the most. On a Mac with a load above 60, that zip took 85 s.
+- A file that is replaced or removed while the zip runs does not open any more. `_download_errors.txt` names it.
+- No limit holds the number of zips at one time for one link or for one network. Only the server does: a zip takes one place of the `stream` calls (`routes.streamCalls`, 16), which the downloads of `/share/file` need too. A request that finds no place gets 503 after 5 s.
 
 ## A person who leaves
 

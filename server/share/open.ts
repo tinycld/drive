@@ -117,13 +117,17 @@ routes.post(
     { public: true }
 )
 
+// A folder link names the file. With no body, it is the file of the link
+const downloadArgs = z.object({ record: z.string().min(1) })
+
 // The visitor asked for the download, so it counts here, and not at the GET of the address
 routes.post(
     '/share/download',
     (request, ctx) =>
         withSession(request, ctx, async link => {
             const { db } = ctx.admin
-            const [address] = await addressesOf(db, link, [link.target], 'download')
+            const record = downloadArgs.safeParse(await bodyOf(request)).data?.record ?? link.target
+            const [address] = await addressesOf(db, link, [record], 'download')
             if (!address) return notFound()
             const counted = await countLinkDownload(db, link.id)
             if (counted === 'gone') return notFound()

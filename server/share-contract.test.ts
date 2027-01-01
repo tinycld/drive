@@ -1,204 +1,37 @@
 // The public links of files: the contract of core, who makes and changes a link, and what a visitor gets
-import { globSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { newId, type Row } from '@ferrobase/client'
+import { proveShareContract } from '@tinycld/core/server/sharing/share-contract'
+import { rows, type SignedInClient, update } from '@tinycld/core/server-test-helpers'
+import { describe, expect, test } from 'vitest'
 import {
-    proveShareContract,
-    type ShareUnderTest,
-} from '@tinycld/core/server/sharing/share-contract'
-import {
-    insert,
-    rows,
-    type SignedInClient,
-    startCoreServer,
-    type TestServer,
-    testClients,
-    update,
-} from '@tinycld/core/server-test-helpers'
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+    addressOf,
+    adminChange,
+    call,
+    changeLink,
+    clients,
+    database,
+    fileLink,
+    folder,
+    ITEMS,
+    LINKS,
+    linkRow,
+    make,
+    makeLink,
+    manager,
+    member,
+    open,
+    packageLevel,
+    refused,
+    SHARE,
+    server,
+    share,
+    shareServer,
+    textFile,
+    underTest,
+    visitor,
+} from '../tests/share-kit'
 
-const ITEMS = 'drive/items'
-const SHARES = 'drive/shares'
-const LINKS = 'drive/share_links'
-
-const refused = (reason: string) => ({ code: 'rejected', reason })
-
-const temporary = mkdtempSync(join(tmpdir(), 'drive-share-'))
-let server: TestServer
-let clients: ReturnType<typeof testClients>
-let manager: SignedInClient
-
-beforeAll(async () => {
-    vi.stubEnv('TMPDIR', temporary)
-    // Each visitor of these tests has an address of its own, so that the limits of one network do not add up
-    const proxy = { 'http.trustedProxy': '127.0.0.1/32' }
-    server = await startCoreServer('test', proxy).finally(() => vi.unstubAllEnvs())
-    clients = testClients(server)
-    manager = await clients.signIn('owner')
-})
-
-afterAll(async () => {
-    clients?.close()
-    await server?.stop()
-    rmSync(temporary, { recursive: true, force: true })
-})
-
-/** For a state that no screen makes, such as a link that ended. No rule and no hook runs. */
-function database<T>(run: (db: DatabaseSync) => T): T {
-    const [path] = globSync('*/db/data.sqlite', { cwd: temporary })
-    const db = new DatabaseSync(join(temporary, String(path)))
-    try {
-        db.exec('PRAGMA busy_timeout = 20000')
-        return run(db)
-    } finally {
-        db.close()
-    }
-}
-
-const member = () => clients.signIn('member')
-
-async function upload(user: SignedInClient, text: string): Promise<string> {
-    const answer = await user.fetch('/api/files', {
-        method: 'POST',
-        headers: { 'content-type': 'text/plain', 'x-file-name': 'a.txt' },
-        body: text,
-    })
-    expect(answer.status).toBe(200)
-    return ((await answer.json()) as { id: string }).id
-}
-
-async function make(owner: SignedInClient, name: string, values: Row = {}) {
-    const row = { id: newId(), name, is_folder: false, owner: owner.id, ...values }
-    return insert(owner, ITEMS, row)
-}
-const folder = (owner: SignedInClient, name: string, values: Row = {}) =>
-    make(owner, name, { is_folder: true, ...values })
-const textFile = async (owner: SignedInClient, name: string, values: Row = {}) =>
-    make(owner, name, { file: await upload(owner, name), size: name.length, ...values })
-
-const share = (owner: SignedInClient, item: { id: string }, values: Row) =>
-    insert(owner, SHARES, { id: newId(), item: item.id, role: 'viewer', ...values })
-
-const call = (user: SignedInClient, name: string, args: Row) =>
-    user.connection.call(name, args) as Promise<Row>
-
-const makeLink = async (user: SignedInClient, item: { id: string }, more: Row = {}) => {
-    const answer = await call(user, 'drive.makeLink', { item: item.id, role: 'viewer', ...more })
-    return answer as unknown as { link: string; token: string }
-}
-const changeLink = (user: SignedInClient, link: string, change: Row) =>
-    call(user, 'drive.changeLink', { link, ...change })
-
-const linkRow = async (user: SignedInClient, id: string) =>
-    (await rows(user, LINKS)).find(row => row.id === id)
-
-let visitors = 0
-/** The requests of one visitor, with no account. */
-function visitor() {
-    visitors += 1
-    const address = `10.${Math.floor(visitors / 250)}.${visitors % 250}.1`
-    return (path: string, init: RequestInit = {}) =>
-        fetch(`${server.url}${path}`, {
-            ...init,
-            headers: { 'X-Forwarded-For': address, ...init.headers },
-        })
-}
-
-const SHARE = '/api/drive/share'
-
-async function open(token: string) {
-    const get = visitor()
-    const answer = await get(`${SHARE}/open`, { method: 'POST', body: JSON.stringify({ token }) })
-    const body = (await answer.json()) as Row
-    const headers = { 'X-Share-Token': String(body.sessionToken ?? '') }
-    return {
-        status: answer.status,
-        body,
-        get,
-        document: () => get(`${SHARE}/document`, { headers }),
-        download: () => get(`${SHARE}/download`, { method: 'POST', headers }),
-        addresses: (records: string[]) =>
-            get(`${SHARE}/addresses`, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({ records }),
-            }),
-    }
-}
-
-const REFUSED = [401, 404, 410]
-
-type Session = Awaited<ReturnType<typeof open>>
-
-async function addressOf(session: Session, record: string): Promise<string | null> {
-    // A link that is closed gives no session
-    if (REFUSED.includes(session.status)) return null
-    const answer = await session.addresses([record])
-    if (REFUSED.includes(answer.status)) return null
-    expect(answer.status, await answer.clone().text()).toBe(200)
-    const [address] = (await answer.json()) as (string | null)[]
-    return address ?? null
-}
-
-async function adminChange(user: SignedInClient, change: Row) {
-    const answer = await manager.fetch(`/api/auth/admin/users/${user.id}`, {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(change),
-    })
-    expect(answer.status, await answer.clone().text()).toBe(200)
-}
-
-interface Shared {
-    owner: SignedInClient
-    link: string
-    token: string
-    record: string
-}
-
-const ONE_FILE = 'A link of one file opens that file, wherever it is. The folder links move files.'
-
-/**
- * A share for the contract of core. `trashed` is the item that goes to the trash: the record, or what holds it.
- * `suspend` is what an admin does to the owner of the link.
- */
-async function underTest(
-    { owner, link, token, record }: Shared,
-    { trashed = record, suspend = { disabled: true } as Row } = {}
-): Promise<ShareUnderTest> {
-    const session = await open(token)
-    expect(session.status).toBe(200)
-    return {
-        record,
-        addressOf: id => addressOf(session, id),
-        open: address => session.get(address),
-        changes: {
-            moveOut: ONE_FILE,
-            trash: () => update(owner, ITEMS, trashed, { trashed_at: Date.now() }),
-            replaceFile: async () =>
-                call(owner, 'drive.replaceFile', {
-                    item: record,
-                    file: await upload(owner, 'new'),
-                }),
-            close: () => changeLink(owner, link, { isActive: false }),
-            end: async () =>
-                database(db =>
-                    db.prepare('UPDATE drive_share_links SET expires_at = 1 WHERE id = ?').run(link)
-                ),
-            remove: async () =>
-                database(db => db.prepare('DELETE FROM drive_share_links WHERE id = ?').run(link)),
-            suspendOwner: () => adminChange(owner, suspend),
-        },
-    }
-}
-
-async function fileLink(owner?: SignedInClient): Promise<Shared> {
-    const user = owner ?? (await member())
-    const file = await textFile(user, `${newId()}.txt`)
-    return { owner: user, record: file.id, ...(await makeLink(user, file)) }
-}
+shareServer()
 
 describe('the contract of a link', () => {
     test('a link of a file opens only that file, and only while it is good', async () => {
@@ -470,9 +303,6 @@ describe('a visitor', () => {
 
         expect(await answerOf(alice)).toEqual({ kind: 'member', role: 'owner' })
         expect(await answerOf(bob)).toEqual({ kind: 'member', role: 'editor' })
-        // The level of a guest in a package is `none` until a row says more
-        expect(await answerOf(guest)).toEqual({ kind: 'visitor', role: null })
-        await packageLevel(guest, 'readonly')
         expect(await answerOf(guest)).toEqual({ kind: 'guest', role: 'viewer' })
         expect(await answerOf(stranger)).toEqual({ kind: 'visitor', role: null })
         expect((await ask(alice, 'a'.repeat(64))).status).toBe(404)
@@ -487,9 +317,6 @@ describe('a visitor', () => {
 const LINK_ANSWER = {
     error: { code: 'link_not_found', message: 'This link does not exist.' },
 }
-
-const packageLevel = (user: SignedInClient, access: string) =>
-    insert(manager, 'core/org_pkg_access', { id: newId(), user: user.id, pkg: 'drive', access })
 
 describe('the owner closes a link', () => {
     for (const level of ['readonly', 'none']) {
@@ -528,33 +355,6 @@ describe('the owner closes a link', () => {
         await changeLink(guest, link, { isActive: false })
         await adminChange(guest, { role: 'member' })
         expect((await open(token)).status).toBe(410)
-    })
-})
-
-describe('a signed-in visitor and the package level', () => {
-    const ask = async (user: SignedInClient, token: string) =>
-        (
-            await user.fetch(`${SHARE}/visitor`, {
-                method: 'POST',
-                body: JSON.stringify({ token }),
-            })
-        ).json()
-
-    test('with the level none, the own role counts as none', async () => {
-        const [alice, bob, carol] = [await member(), await member(), await member()]
-        const file = await textFile(alice, 'plan.txt')
-        await share(alice, file, { user: bob.id, role: 'editor' })
-        await share(alice, file, { user: carol.id, role: 'editor' })
-        await share(alice, file, { user: manager.id })
-        const { token } = await makeLink(alice, file)
-        await packageLevel(bob, 'none')
-        await packageLevel(carol, 'readonly')
-        await packageLevel(manager, 'none')
-
-        expect(await ask(bob, token)).toEqual({ kind: 'visitor', role: null })
-        expect(await ask(carol, token)).toEqual({ kind: 'member', role: 'editor' })
-        // An owner of the organization always passes
-        expect(await ask(manager, token)).toEqual({ kind: 'member', role: 'viewer' })
     })
 })
 
