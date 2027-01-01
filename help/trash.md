@@ -7,7 +7,7 @@ order: 90
 
 ## Moving things to trash
 
-Right-click a file or folder, or use its **⋯** button, and choose **Move to trash**. The owner of the item and each person who can edit it can do this. The item goes to the trash of its owner. When the item is not yours, the message says who can restore it.
+Right-click a file or folder, or use its **⋯** button, and choose **Move to trash**. The owner of the item and each person who can edit it can do this. The item goes to the trash of its owner. The message has **Undo** for the items that you can restore. When you cannot restore an item, because its owner is another person, Drive asks first and names the owner.
 
 To move several items at once, [select them](help://drive:views-and-selection) and use the bar below the list, or press `Delete`. Several items go in one step: all of them, or none.
 
@@ -21,9 +21,9 @@ When a folder goes to the trash, all other people lose it at once, with everythi
 
 ## Restoring
 
-**Trash** has only your own items. Right-click one and choose **Restore**. When you move an item of another person to the trash from a folder that you own, the message has **Undo**, which restores it. After the message is gone, ask the owner of the item.
+**Trash** has only your own items. Right-click one and choose **Restore**. An item of another person that you moved to the trash from a folder that you own comes back with **Undo**. After the message is gone, ask the owner of the item.
 
-The item goes back to its place. When another item has its name now, the restored item gets a number, such as `report (1).pdf`. When the folder of the item is in the trash, the menu has **Restore to...**: pick another folder, or restore that folder first.
+The item goes back to its place. When another item has its name now, the restored item gets a number, such as `report (1).pdf`. When the folder of the item is in the trash, the menu has **Restore to...**: pick another folder, or restore that folder first. With several items selected, **Restore to...** is there when one of their folders is gone, and all of them go to the folder that you pick.
 
 The owner of an item in a restored folder has it at once. Other people get the files back within a short time. A restore gives back the access of before, and no more. A share that ended in the meantime does not come back, and a changed role stays changed. An item that was already in the trash before you trashed its folder stays in the trash.
 

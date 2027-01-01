@@ -1,5 +1,6 @@
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
+import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { ChevronDown, ChevronRight, Folder, type LucideIcon } from 'lucide-react-native'
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -34,7 +35,7 @@ export function SharedRoots(tree: TreeProps) {
     const { rows } = useSharedItems(true)
     const folders = rows.filter(row => row.isFolder && !tree.excluded.has(row.id))
     // One set of queries for all roots: a query of each folder uses up the queries of the connection
-    const { writable, isCut } = useItemsAccess(folders.map(folder => folder.id))
+    const { writable, isCut, isError, retry } = useItemsAccess(folders.map(folder => folder.id))
     const nodes = folders
         .filter(folder => writable.has(folder.id))
         .map(({ id, name }) => <PickerNode key={id} id={id} name={name} depth={0} {...tree} />)
@@ -42,6 +43,21 @@ export function SharedRoots(tree: TreeProps) {
         <View>
             {nodes}
             <CutNotice isVisible={isCut} />
+            <RightsFailed isVisible={isError} onRetry={retry} />
+        </View>
+    )
+}
+
+function RightsFailed({ isVisible, onRetry }: { isVisible: boolean; onRetry: () => void }) {
+    if (!isVisible) return null
+    return (
+        <View className="items-start gap-1 px-3 py-2">
+            <Text role="alert" className="text-xs text-danger">
+                The folders that are shared with you did not load.
+            </Text>
+            <Button variant="outline" size="sm" onPress={onRetry}>
+                <ButtonText>Try again</ButtonText>
+            </Button>
         </View>
     )
 }

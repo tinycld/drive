@@ -78,7 +78,10 @@ function ListedRows({ item, page }: Props) {
             <TrashRow
                 isVisible={rights.canEdit}
                 onSelect={() =>
-                    actions.trash([item], { canUndo: rights.isTreeOwner, ownerName: owner?.name })
+                    actions.trash([item], {
+                        treeOwned: new Set(rights.isTreeOwner ? [item.id] : []),
+                        ownerName: owner?.name,
+                    })
                 }
             />
             <LeaveRow

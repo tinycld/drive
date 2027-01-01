@@ -47,7 +47,10 @@ export function ListArea<Row>({ page, listRef, children }: Props<Row>) {
 
     return (
         <View ref={ref} testID="drive-list" className="relative min-h-0 flex-1 select-none">
-            {children}
+            {/* The rows can be selected, and a row of a grid permits that state */}
+            <View role="grid" aria-label="Files" aria-multiselectable className="min-h-0 flex-1">
+                {children}
+            </View>
             <Marquee rect={rect} />
         </View>
     )

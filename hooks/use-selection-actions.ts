@@ -19,7 +19,7 @@ import { usePerson } from './use-person'
 import { usePlaceItem } from './use-place-item'
 import type { Selection } from './use-selection'
 import { useSelectionRights } from './use-selection-rights'
-import { useTrashedFolder } from './use-trashed-folder'
+import { useAnyTrashedFolder } from './use-trashed-folder'
 
 export type ActionName =
     | 'rename'
@@ -50,14 +50,18 @@ export function useSelectionActions(page: DrivePage, { items }: Selection) {
     const open = useItemDialogStore(s => s.open)
     const one = items.length === 1 ? items[0] : undefined
     const owner = usePerson(one?.ownerId ?? '')
-    const isFolderGone = useTrashedFolder(one?.parent || null)
+    // Only the trash restores
+    const isFolderGone = useAnyTrashedFolder(
+        page.isTrash ? items.map(item => item.parent || null) : []
+    )
     const ids = items.map(item => item.id)
     const isStarred = items.every(item => page.marks.stateByItem.get(item.id)?.is_starred)
     const onlyFiles = items.every(item => !item.isFolder)
     const isListed = !page.isTrash
 
     const restore = () => {
-        if (one && isFolderGone) open({ kind: 'restore', items })
+        // One folder for all: a part of the items cannot go back where it was
+        if (isFolderGone) open({ kind: 'restore', items })
         else actions.restore(ids)
     }
     const makeCopies = () => {
@@ -125,7 +129,7 @@ export function useSelectionActions(page: DrivePage, { items }: Selection) {
             icon: Trash2,
             isAllowed: isListed && rights.canEdit,
             run: () =>
-                actions.trash(items, { canUndo: rights.isTreeOwner, ownerName: owner?.name }),
+                actions.trash(items, { treeOwned: rights.treeOwned, ownerName: owner?.name }),
         },
         {
             name: 'leave',
@@ -136,7 +140,7 @@ export function useSelectionActions(page: DrivePage, { items }: Selection) {
         },
         {
             name: 'restore',
-            label: one && isFolderGone ? 'Restore to...' : 'Restore',
+            label: isFolderGone ? 'Restore to...' : 'Restore',
             icon: RotateCcw,
             isAllowed: page.isTrash && rights.canWrite,
             run: restore,

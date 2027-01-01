@@ -22,6 +22,7 @@ export function GridCard({ item, page }: { item: DriveItem; page: DrivePage }) {
                 <Receiving isVisible={row.isReceiving} />
                 <View
                     {...row.handle}
+                    role="cell"
                     className="flex-1 items-center justify-center overflow-hidden"
                 >
                     <ItemThumb item={item} size={item.isFolder ? 64 : 110} />

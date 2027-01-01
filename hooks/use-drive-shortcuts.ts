@@ -5,6 +5,7 @@ import {
     useRegisterShortcuts,
     useShortcutScope,
 } from '@tinycld/core/client/lib/shortcuts'
+import { hasOpenLayer } from '@tinycld/core/client/ui/overlay/focus'
 import { useMemo, useRef } from 'react'
 import { openFile } from '../lib/open-file'
 import { useDetailsStore } from '../stores/details-store'
@@ -64,6 +65,8 @@ export function useDriveShortcuts(keys: Keys) {
         const store = useSelectionStore.getState
         const hasSelection = (now: Keys) => now.selection.items.length > 0
         const trash = (now: Keys) => run(now, now.page.isTrash ? 'delete' : 'trash')
+        // A menu of core takes no key from the page, and a key there must not remove what is selected below it
+        const noLayer = () => !hasOpenLayer()
         return [
             of('next', 'j', 'Next item', now => step(now, 1)),
             of('prev', 'k', 'Previous item', now => step(now, -1)),
@@ -78,8 +81,8 @@ export function useDriveShortcuts(keys: Keys) {
             }),
             of('clear', 'Escape', 'Clear the selection', () => store().clear(), hasSelection),
             of('rename', 'F2', 'Rename', now => run(now, 'rename')),
-            of('trash', 'Delete', 'Move to trash, or delete from the trash', trash),
-            of('trashBack', 'Backspace', 'Move to trash, or delete from the trash', trash),
+            of('trash', 'Delete', 'Move to trash, or delete from the trash', trash, noLayer),
+            of('trashBack', 'Backspace', 'Move to trash, or delete from the trash', trash, noLayer),
             of(
                 'newFolder',
                 'Shift+F',

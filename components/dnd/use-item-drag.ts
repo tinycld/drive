@@ -20,6 +20,14 @@ export function useItemDrag(item: DriveItem, page: DrivePage, onTap: () => void)
     const isPhone = useBreakpoint() === 'mobile'
     const sourceRef = useRef<ViewInstance | null>(null)
     const { move } = usePlaceItem()
+    // The server would refuse the move, so such an item does not drag, and neither does a selection that has one
+    const isFixed = useSelectionStore(s => {
+        const selected = selectedOf(s, listKeyOf(page))
+        if (!selected.includes(item.id)) return page.fixed.has(item.id)
+        return selected.some(id => page.fixed.has(id))
+    })
+    // The list of a phone has the swipe of a row and no drag. Its grid drags a card, after a hold
+    const isSwipeList = isPhone && page.view.mode === 'list'
 
     const start = ({ pointer, deltaX, deltaY }: DragContext) => {
         const selected = new Set(selectedOf(useSelectionStore.getState(), listKeyOf(page)))
@@ -39,7 +47,7 @@ export function useItemDrag(item: DriveItem, page: DrivePage, onTap: () => void)
     }
 
     const { handlers } = useDragGesture({
-        disabled: isPhone || page.isTrash || !page.canWrite,
+        disabled: isSwipeList || page.isTrash || !page.canWrite || isFixed,
         threshold: 5,
         longPressMs: Platform.OS === 'web' ? undefined : HOLD_MS,
         measureTarget: false,

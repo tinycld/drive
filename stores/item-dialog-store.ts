@@ -8,6 +8,7 @@ export type ItemDialog =
     | { kind: 'share'; item: ActionItem }
     | { kind: 'move' | 'copy' | 'restore' | 'delete'; items: ActionItem[] }
     | { kind: 'leave'; items: ActionItem[]; shareIds: string[] }
+    | { kind: 'trash'; items: ActionItem[]; treeOwned: string[]; ownerName?: string }
 
 interface ItemDialogState {
     dialog: ItemDialog | null

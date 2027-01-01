@@ -1,8 +1,10 @@
 import { usePackage } from '@ferrobase/client/react'
 import { and, eq, inArray } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
+import { log } from '@tinycld/core/client/lib/logger'
 import { accessChunks } from '../lib/access-chunks'
 import { inAny } from '../lib/in-any'
+import { reloadCrashed } from '../lib/reload-crashed'
 import schema from '../schema'
 
 function useAccessOf(ids: string[]) {
@@ -27,6 +29,7 @@ function useAccessOf(ids: string[]) {
  * reads only the own rows of `drive/access` and those of the own groups.
  */
 export function useItemsAccess(ids: readonly string[]) {
+    const access = usePackage('drive').collection(schema.access)
     // Sorted, so that another order of the same ids keeps the queries
     const { chunks, isCut } = accessChunks([...ids].sort())
     const parts = [
@@ -37,7 +40,14 @@ export function useItemsAccess(ids: readonly string[]) {
         useAccessOf(chunks[4] ?? []),
     ]
     const grants = parts.flatMap(part => part.data ?? [])
+    const retry = () => {
+        for (const part of parts) {
+            reloadCrashed(access, part.collection).catch(error => log.error('drive.access', error))
+        }
+    }
     return {
+        isError: parts.some(part => part.isLoadingError || part.isCrashed),
+        retry,
         writable: new Set(grants.map(grant => grant.item)),
         /** Items of other people in a tree of the user. */
         treeOwned: new Set(grants.filter(grant => grant.role === 'owner').map(grant => grant.item)),

@@ -1,5 +1,6 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list'
 import { DataTableHeader } from '@tinycld/core/client/components/DataTableHeader'
+import { SwipeableRowProvider } from '@tinycld/core/client/components/SwipeableRow'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import { useRef, useState } from 'react'
 import { type LayoutChangeEvent, View } from 'react-native'
@@ -23,19 +24,27 @@ export function ItemsList({ page }: { page: DrivePage }) {
         <View className="min-h-0 flex-1" onLayout={onLayout}>
             <TableHead columns={columns} page={page} />
             <ListArea page={page} listRef={listRef}>
-                <FlashList
-                    ref={listRef}
-                    // A new order of the same rows does not always move the recycled rows
-                    key={`${page.view.sort.field}:${page.view.sort.direction}`}
-                    data={page.items}
-                    extraData={[page.marks, columns]}
-                    keyExtractor={item => item.id}
-                    onViewableItemsChanged={onViewableItemsChanged}
-                    contentContainerStyle={{ paddingHorizontal: columns ? 16 : 0 }}
-                    renderItem={({ item }) => (
-                        <ListRowOrCard key={item.id} item={item} page={page} columns={columns} />
-                    )}
-                />
+                {/* One row at a time shows its swipe actions */}
+                <SwipeableRowProvider>
+                    <FlashList
+                        ref={listRef}
+                        // A new order of the same rows does not always move the recycled rows
+                        key={`${page.view.sort.field}:${page.view.sort.direction}`}
+                        data={page.items}
+                        extraData={[page.marks, columns]}
+                        keyExtractor={item => item.id}
+                        onViewableItemsChanged={onViewableItemsChanged}
+                        contentContainerStyle={{ paddingHorizontal: columns ? 16 : 0 }}
+                        renderItem={({ item }) => (
+                            <ListRowOrCard
+                                key={item.id}
+                                item={item}
+                                page={page}
+                                columns={columns}
+                            />
+                        )}
+                    />
+                </SwipeableRowProvider>
             </ListArea>
         </View>
     )

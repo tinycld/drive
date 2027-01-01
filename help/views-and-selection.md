@@ -40,7 +40,9 @@ A move or a move to trash of several items is one step: all of them change, or n
 
 With a mouse, drag an item onto a folder in the list, in the sidebar, or in the path above the list. To move to the top, drop on **My Files**. When you drag one of several selected items, all of them move. Near the top or the bottom edge, the list scrolls.
 
-On a tablet, press and hold an item for a moment, then move your finger. If you hold it longer without a move, its menu opens. A phone has no drag: use **Move** in the menu.
+On a tablet, press and hold an item for a moment, then move your finger. If you hold it longer without a move, its menu opens. On a phone, drag a card of the Grid view in the same way. A row of the List view does not drag: swipe it to show **Delete**, **Move**, **Download** and **Star**, as far as you may do them.
+
+You cannot drag an item that you cannot change.
 
 Files that you drag from your computer onto the list are uploaded: see [Uploading](help://drive:uploading).
 
@@ -52,7 +54,7 @@ Files that you drag from your computer onto the list are uploaded: see [Uploadin
 - `⌘A` — select all items of the list.
 - `Esc` — end the selection.
 - `F2` — rename.
-- `Delete` or `Backspace` — move to trash. In the Trash, delete permanently (Drive asks first).
+- `Delete` or `Backspace` — move to trash. In the Trash, delete permanently (Drive asks first). These two keys do nothing while a menu or a dialog is open.
 - `⇧F` — new folder.
 
 ## See also

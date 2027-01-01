@@ -1,6 +1,6 @@
 // The drag of items with the mouse. The rows are seeded (`seed.ts`). Each drag goes in small steps, as a mouse does
 import type { Locator, Page } from '@playwright/test'
-import { clickSidebarItem, expect, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
+import { clickSidebarItem, expect, PHONE, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
 import { heading, item, openDriveAs, openItem } from './helpers'
 import { fileOp, folderRow, insert, write } from './seed'
 
@@ -114,6 +114,61 @@ test('a move that the server refuses puts the row back and shows why', async ({
         page.getByText('You can move this file only to a folder of the same owner.')
     ).toBeVisible()
     await expect(item(page, 'stays.txt')).toBeVisible()
+})
+
+test('a refused move of several items puts them all back', async ({ page, newMember, server }) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const asBoss = await signInOnDevice(server, boss)
+    const theirs = await insert(asBoss, 'drive/items', folderRow('Theirs too', boss.id))
+    await insert(asBoss, 'drive/shares', { item: theirs, user: member.id, role: 'editor' })
+    await write(asBoss, fileOp('a.txt', boss.id, theirs), fileOp('b.txt', boss.id, theirs))
+    await openDriveAs(page, member)
+    await clickSidebarItem(page, 'Shared with me')
+    await openItem(page, 'Theirs too')
+
+    await item(page, 'a.txt').click()
+    await item(page, 'b.txt').click({ modifiers: [MOD] })
+    await drop(page, item(page, 'a.txt'), myFiles(page))
+    await expect(
+        page.getByText('You can move this file only to a folder of the same owner.')
+    ).toBeVisible()
+    await expect(item(page, 'a.txt')).toBeVisible()
+    await expect(item(page, 'b.txt')).toBeVisible()
+})
+
+test('a file that the person cannot change does not drag', async ({ page, newMember, server }) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const asBoss = await signInOnDevice(server, boss)
+    const look = await insert(asBoss, 'drive/items', folderRow('Look only', boss.id))
+    await insert(asBoss, 'drive/shares', { item: look, user: member.id, role: 'viewer' })
+    await write(asBoss, fileOp('fixed.txt', boss.id, look))
+    await openDriveAs(page, member)
+    await clickSidebarItem(page, 'Shared with me')
+    await openItem(page, 'Look only')
+
+    const box = await boxOf(item(page, 'fixed.txt'))
+    await page.mouse.move(box.x + 30, box.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 80, box.y + 70, { steps: 8 })
+    await page.mouse.up()
+    // The move of the pointer drew no copy of the row, and the row is where it was
+    await expect(preview(page)).toHaveCount(0)
+    await expect(item(page, 'fixed.txt')).toBeVisible()
+})
+
+test('a card of a phone drags into a folder', async ({ page, newMember, server }) => {
+    const member = await newMember()
+    const own = await signInOnDevice(server, member)
+    await insert(own, 'drive/items', folderRow('Pocket', member.id))
+    await write(own, fileOp('coin.txt', member.id))
+    await openDriveAs(page, member)
+    await page.getByTestId('drive-view-grid').click()
+    await page.setViewportSize(PHONE)
+
+    await drop(page, item(page, 'coin.txt'), item(page, 'Pocket'))
+    await expect(item(page, 'coin.txt')).toHaveCount(0)
+    await openItem(page, 'Pocket')
+    await expect(item(page, 'coin.txt')).toBeVisible()
 })
 
 test('the preview is a copy of the row or the card, and stays where it was pressed', async ({

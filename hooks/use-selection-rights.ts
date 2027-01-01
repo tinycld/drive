@@ -59,5 +59,6 @@ export function useSelectionRights(items: readonly DriveItem[]) {
         /** Each item is of the user, or is in a tree of the user. */
         isTreeOwner: items.every(item => isOwn(item) || treeOwned.has(item.id)),
         shareIds: items.length > 0 && shareIds.length === items.length ? shareIds : null,
+        treeOwned,
     }
 }

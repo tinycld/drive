@@ -84,13 +84,24 @@ test('a box drawn from empty space selects the items under it', async ({
     await page.mouse.move(left.x + 10, left.y + 10, { steps: 10 })
     await expect(page.getByTestId('drive-marquee')).toBeVisible()
     await expect(count(page, '2 selected')).toBeVisible()
+    // A busy machine draws late, so a frame of the box can come after the release. The pointer is near the top edge,
+    // where the box asks for a frame again and again
+    await page.evaluate(() => {
+        const draw = window.requestAnimationFrame.bind(window)
+        window.requestAnimationFrame = frame => window.setTimeout(() => draw(frame), 300)
+    })
+    const nextFrame = () =>
+        page.evaluate(() => new Promise<number>(done => window.requestAnimationFrame(done)))
+    await nextFrame()
     await page.mouse.up()
     await expect(page.getByTestId('drive-marquee')).toHaveCount(0)
     await expect(count(page, '2 selected')).toBeVisible()
 
-    // A click on empty space ends the selection
+    // A click on empty space ends the selection, and no late frame of the box brings it back
     await page.mouse.click(start.x, start.y)
+    await nextFrame()
     await expect(bar(page)).toHaveCount(0)
+    await expect(page.getByTestId('drive-marquee')).toHaveCount(0)
 })
 
 test('the keys select, rename and delete', async ({ page, newMember, server }) => {
@@ -139,6 +150,29 @@ test('the keys select, rename and delete', async ({ page, newMember, server }) =
     await page.keyboard.press('j')
     await page.keyboard.press('Enter')
     await expect(heading(page, 'Albums')).toBeVisible()
+})
+
+test('the row that the keys choose has the focus, and Enter opens it', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const member = await newMember()
+    const own = await signInOnDevice(server, member)
+    await insert(own, 'drive/items', folderRow('First', member.id))
+    await insert(own, 'drive/items', folderRow('Second', member.id))
+    await openDriveAs(page, member)
+    await expect(item(page, 'Second')).toBeVisible()
+
+    await page.keyboard.press('j')
+    await expect(item(page, 'First')).toBeFocused()
+    await page.keyboard.press('j')
+    await expect(item(page, 'Second')).toBeFocused()
+    await page.keyboard.press('x')
+    await expect(page.getByRole('status').filter({ hasText: /^1 selected$/ })).toHaveCount(1)
+    await expect(item(page, 'Second')).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('Enter')
+    await expect(heading(page, 'Second')).toBeVisible()
 })
 
 test('the actions of a selection move, trash, restore and delete all items', async ({

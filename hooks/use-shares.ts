@@ -2,7 +2,7 @@ import { usePackage } from '@ferrobase/client/react'
 import { and, eq } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
-import { shareProgressText } from '../lib/share-progress'
+import { personRows } from '../lib/share-progress'
 import schema from '../schema'
 import type { ShareRole } from '../shared/roles'
 
@@ -33,10 +33,7 @@ export function useShares(itemId: string) {
     const remove = useMutation({ mutationFn: (id: string) => shares.delete(id) })
 
     return {
-        /** The shares with a person. A group has its own part. */
-        people: rows.flatMap(({ id, user, role, spread_at }) =>
-            user ? [{ id, user, role, progress: shareProgressText(spread_at) }] : []
-        ),
+        people: personRows(rows),
         /** A row of access that a share of this item did not give. */
         inherited: (reach.data ?? []).flatMap(grant =>
             grant.share && !own.has(grant.share) && direct.isReady

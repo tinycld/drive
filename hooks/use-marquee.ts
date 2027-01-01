@@ -31,8 +31,11 @@ function follow(container: HTMLElement, event: MouseEvent, listKey: string, draw
     const additive = event.metaKey || event.ctrlKey
     let current = start
     let isDrawing = false
+    let isOver = false
 
     const update = () => {
+        // The scroll at an edge asks for a frame, and a busy page draws it after the release
+        if (isOver) return
         const bounds = container.getBoundingClientRect()
         // The start stays on its place in the list, also when the list scrolled
         const scrolled = (shownList()?.offset() ?? 0) - startOffset
@@ -70,6 +73,7 @@ function follow(container: HTMLElement, event: MouseEvent, listKey: string, draw
         stop()
     }
     const stop = () => {
+        isOver = true
         window.removeEventListener('mousemove', move)
         window.removeEventListener('mouseup', up)
         stopEdgeScroll()

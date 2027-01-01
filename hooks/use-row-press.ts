@@ -26,6 +26,12 @@ function modifiersOf(event: GestureResponderEvent | undefined): Modifiers {
     return { meta: Boolean(keys.metaKey || keys.ctrlKey), shift: Boolean(keys.shiftKey) }
 }
 
+// The web gives the press of a key the event of the browser itself, with no `nativeEvent`
+function keyOf(event: GestureResponderEvent | undefined) {
+    const raw = event as unknown as { key?: string; nativeEvent?: { key?: string } } | undefined
+    return raw?.nativeEvent?.key ?? raw?.key
+}
+
 /**
  * A press of a row or a card. In a wide window one click selects and a double click opens. A phone opens with one press,
  * and has no selection by press.
@@ -73,6 +79,12 @@ export function useRowPress(item: DriveItem, page: DrivePage) {
     const click = (event?: GestureResponderEvent) => {
         if (isRelease()) return
         clearTimeout(pendingDetails)
+        // Enter on the focused row opens it, as a double click does
+        if (keyOf(event) === 'Enter') {
+            useSelectionStore.getState().select(listKey, item.id)
+            open()
+            return
+        }
         const mods = modifiersOf(event)
         select(mods)
         if (mods.meta || mods.shift) return

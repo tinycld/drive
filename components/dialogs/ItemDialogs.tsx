@@ -5,6 +5,7 @@ import { DeleteForeverDialog } from './DeleteForeverDialog'
 import { LeaveDialog } from './LeaveDialog'
 import { NewFolderDialog } from './NewFolderDialog'
 import { RenameDialog } from './RenameDialog'
+import { TrashDialog } from './TrashDialog'
 
 /** The dialog of an action, one at a time. It is here one time, so a menu can close before it shows. */
 export function ItemDialogs() {
@@ -23,6 +24,18 @@ export function ItemDialogs() {
     }
     if (dialog.kind === 'share') {
         return <ShareDialog key={opened} item={dialog.item} onClose={close} />
+    }
+    if (dialog.kind === 'trash') {
+        const { items, treeOwned, ownerName } = dialog
+        return (
+            <TrashDialog
+                key={opened}
+                items={items}
+                treeOwned={treeOwned}
+                ownerName={ownerName}
+                onClose={close}
+            />
+        )
     }
     if (dialog.kind === 'leave') {
         const { items, shareIds } = dialog

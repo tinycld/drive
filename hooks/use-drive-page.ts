@@ -8,6 +8,7 @@ import { useBreadcrumb } from './use-breadcrumb'
 import { useDriveRights } from './use-drive-rights'
 import { useItemMutations } from './use-item-mutations'
 import { useItems } from './use-items'
+import { useItemsAccess } from './use-items-access'
 import { useListView } from './use-list-view'
 import { useRowMarks } from './use-row-marks'
 import { isSearch, useSearchItems } from './use-search-items'
@@ -36,8 +37,13 @@ export function useDrivePage(section: Section, folder: string | null) {
     const items = sortRows(isSearching ? found.rows : listed.items, sort)
     const marks = useRowMarks(items.map(item => item.id))
     const mutations = useItemMutations(marks)
+    const others = items.filter(item => item.ownerId !== userId).map(item => item.id)
+    const access = useItemsAccess(others)
 
     return {
+        /** The items of other people that the user cannot change. */
+        fixed: new Set(others.filter(id => !access.writable.has(id))),
+        treeOwned: access.treeOwned,
         section,
         folder,
         isTrash,

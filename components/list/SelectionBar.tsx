@@ -18,7 +18,21 @@ export function SelectionBar({ page }: { page: DrivePage }) {
     const selection = useSelection(page)
     const actions = useSelectionActions(page, selection)
     useDriveShortcuts({ page, selection, actions })
-    return <Bar count={selection.items.length} actions={actions} />
+    return (
+        <>
+            <SpokenCount count={selection.items.length} />
+            <Bar count={selection.items.length} actions={actions} />
+        </>
+    )
+}
+
+// It is there before the first selection: a screen reader says only a change of a region that it knows
+function SpokenCount({ count }: { count: number }) {
+    return (
+        <View role="status" aria-live="polite" accessibilityLiveRegion="polite" className="sr-only">
+            <Text>{count === 0 ? '' : `${count} selected`}</Text>
+        </View>
+    )
 }
 
 function Bar({ count, actions }: { count: number; actions: SelectionAction[] }) {

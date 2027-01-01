@@ -7,8 +7,12 @@ import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
 import { downloadItem } from '../lib/download-item'
 import { type ExportFormat, exportItem } from '../lib/export-item'
+import { trashPlan } from '../lib/trash-plan'
+import { namesOf, trashedText } from '../lib/trash-texts'
 import { writeTree } from '../lib/tree-write'
+import { undoTrash } from '../lib/undo-trash'
 import schema from '../schema'
+import { useItemDialogStore } from '../stores/item-dialog-store'
 
 // Long enough to read the message and to reach its action
 const UNDO_MS = 10_000
@@ -16,27 +20,40 @@ const UNDO_MS = 10_000
 const tell = useToastStore.getState
 
 interface TrashOptions {
-    /** The user owns the trees, so the app can take the items back. */
-    canUndo: boolean
+    /** The items of other people that are in a tree of the user, who can so take them back. */
+    treeOwned: ReadonlySet<string>
     /** The name of the owner, for one item of another person. */
     ownerName?: string
 }
 
-const namesOf = (items: readonly ActionItem[]) =>
-    items.length === 1 ? `“${items[0]?.name}”` : `${items.length} items`
-
-/** The actions of items that need no dialog. */
+/** The actions of items. Only the trash can need a dialog. */
 export function useItemActions() {
+    const openDialog = useItemDialogStore(s => s.open)
     const collection = usePackage('drive').collection(schema.items)
     const shares = usePackage('drive').collection(schema.shares)
     const { connection: given, userId } = useFerrobase()
     const connection = given as Connection<Rpc>
     const db = useDb()
 
-    // The trash hides an item of another person from the owner of the tree, so only this call can take it back
-    const undoTrash = useMutation({
-        mutationFn: async (ids: string[]) => {
-            for (const id of ids) await connection.call('drive.restore', { item: id })
+    const planOf = (items: readonly ActionItem[], treeOwned: ReadonlySet<string>) =>
+        trashPlan(items, userId, treeOwned)
+    const undo = useMutation({
+        mutationFn: (plan: ReturnType<typeof planOf>) =>
+            undoTrash(
+                {
+                    write: ops => connection.write(ops),
+                    call: (name, args) => connection.call(name, args),
+                },
+                plan
+            ),
+        onSuccess: lost => {
+            if (lost.length === 0) return
+            tell().addToast({
+                title: 'Not all items came back',
+                body: `Still in the trash: ${lost.join(', ')}.`,
+                variant: 'error',
+                duration: UNDO_MS,
+            })
         },
     })
     const trash = useMutation({
@@ -56,30 +73,22 @@ export function useItemActions() {
                         .when('settled'),
             })
         },
-        onSuccess: (_done, { items, canUndo, ownerName }) => {
-            // An own item is in the user's own trash
-            const others = items.filter(item => item.ownerId !== userId)
-            if (others.length === 0) return
-            const title = 'Moved to trash'
-            const isOne = others.length === 1
-            if (canUndo) {
-                const ids = others.map(item => item.id)
-                tell().addToast({
-                    title,
-                    body: `${namesOf(others)} ${isOne ? 'is in the trash of its owner' : 'are in the trash of their owners'}.`,
-                    variant: 'info',
-                    duration: UNDO_MS,
-                    action: { label: 'Undo', onPress: () => undoTrash.mutate(ids) },
-                })
-                return
+        onSuccess: (_done, { items, treeOwned, ownerName }) => {
+            const plan = planOf(items, treeOwned)
+            const isBack = plan.own.length > 0 || plan.tree.length > 0
+            // The message stays after its action, and a second Undo would report a failure
+            const takeBack = () => {
+                const { toasts, removeToast } = tell()
+                const own = toasts.find(toast => toast.action?.onPress === takeBack)
+                if (own) removeToast(own.id)
+                undo.mutate(plan)
             }
             tell().addToast({
-                title,
-                body: isOne
-                    ? `${ownerName || 'Its owner'} can restore it from the trash.`
-                    : 'Their owners can restore them from the trash.',
+                title: 'Moved to trash',
+                body: trashedText(items, plan, ownerName),
                 variant: 'info',
                 duration: UNDO_MS,
+                action: isBack ? { label: 'Undo', onPress: takeBack } : undefined,
             })
         },
     })
@@ -110,9 +119,25 @@ export function useItemActions() {
         },
     })
 
+    const trashNow = (items: readonly ActionItem[], options: TrashOptions) =>
+        trash.mutate({ items, ...options })
+
     return {
-        trash: (items: readonly ActionItem[], options: TrashOptions) =>
-            trash.mutate({ items, ...options }),
+        planOf,
+        trashNow,
+        /** Each way to the trash goes through here: it asks first when the person cannot take an item back. */
+        trash: (items: readonly ActionItem[], options: TrashOptions) => {
+            if (planOf(items, options.treeOwned).lost.length === 0) {
+                trashNow(items, options)
+                return
+            }
+            openDialog({
+                kind: 'trash',
+                items: [...items],
+                treeOwned: [...options.treeOwned],
+                ownerName: options.ownerName,
+            })
+        },
         restore: (ids: string[]) => restore.mutate(ids),
         leave: (shareIds: string[]) => leave.mutate(shareIds),
         deleteForever: (items: readonly ActionItem[]) => deleteForever.mutate(items),
