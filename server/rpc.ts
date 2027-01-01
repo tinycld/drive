@@ -1,12 +1,13 @@
 // The functions that a client calls for the documents, the versions of files and the trash
-import { files, log, type ReadDb, type RpcContext, reject, rpc } from 'ferrobase:server'
+import { files, log, type RpcContext, reject, rpc } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
-import { canWrite, SHARE_ROLES, type ShareRole } from '@tinycld/drive/shared/roles'
+import { SHARE_ROLES, type ShareRole } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
-import { roleOn } from './access'
+import { type CopyItem, copyItemOf } from './copy-item'
 import { type CountShared, countShared } from './count-shared'
 import { documentKindOf } from './document-kinds'
 import { inviteTo } from './invite'
+import { requireFolder } from './require-folder'
 import { changeLink, type LinkChange, makeLink } from './share/manage'
 import { strayItemsOf } from './stray'
 import { restoreItem, startDelete } from './trash'
@@ -43,18 +44,6 @@ async function blankOf(type: string, name: string) {
     }
 }
 
-/**
- * Before the kind makes a file. The create asks the same again (`access-rows.ts`), with the same answer: one for a folder
- * that does not exist and one that the user cannot write.
- */
-async function requireFolder(db: ReadDb, user: RpcContext['user'], folder: string) {
-    const role = await roleOn(db, user, folder)
-    const row = role && canWrite(role) ? await db.get('drive/items', folder) : null
-    if (!row?.is_folder) {
-        throw reject('no_such_folder', 'This folder does not exist.', { field: 'parent' })
-    }
-}
-
 export const newDocument = rpc.define(
     'drive.newDocument',
     async (args: { type: string; name: string; parent?: string }, ctx) => {
@@ -84,6 +73,17 @@ export const newDocument = rpc.define(
             return { item: id }
         })
     }
+)
+
+// A name that an item can have. The create gives a free one
+const copyArgs = z.object({
+    item: id,
+    name: z.string().trim().min(1).max(500),
+    parent: id.nullable(),
+})
+
+export const copyItem = rpc.define('drive.copyItem', async (args: CopyItem, ctx) =>
+    copyItemOf(ctx, parsed(copyArgs, args))
 )
 
 /** With full authority: each function of `version-calls.ts` checks the right of the caller first. */
