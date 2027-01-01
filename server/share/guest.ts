@@ -1,6 +1,6 @@
 // A visitor of a commentor or editor link signs in with a code by email and gets the role of the link on the item, by a
 // share. The close or the end of the link does not end that share. The code, the user and the session are of Ferrobase
-import { codes, type Db, kv, type RouteContext, routes } from 'ferrobase:server'
+import { codes, type Db, kv, log, type RouteContext, routes } from 'ferrobase:server'
 import { isDemoUser } from '@tinycld/core/server/demo'
 import { allowRequest, tooManyRequests } from '@tinycld/core/server/rate-limit'
 import { SHARE_LIMITS } from '@tinycld/core/server/sharing/downloads'
@@ -28,7 +28,38 @@ const invalidCode = () =>
 // Only the person who reads the mailbox sees this answer
 const fullSignIn = () => failed(403, 'full_sign_in', 'Sign in with your account to open this file.')
 
+const badName = () =>
+    failed(400, 'invalid_name', 'Write a name of 200 characters or less, with no hidden character.')
+
+// The message of the seat rule is for the people of the organization, so the visitor does not get it
+const noSeat = () =>
+    failed(
+        403,
+        'no_seat',
+        'This organization has no place for a new guest. Tell the person who sent the link.'
+    )
+
+const addressInUse = () =>
+    failed(
+        409,
+        'address_in_use',
+        'This email address cannot sign in here. Tell the person who sent the link.'
+    )
+
+const tooMany = () => tooManyRequests(SERVER_WINDOW_MS)
+
 const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? error.code : null)
+
+// A fault of the server. The code is used by then and nothing gives it back, so the visitor asks for a new one. The log
+// has no address
+function signInFailed(step: 'users.ensure' | 'sessions.start', error: unknown) {
+    log.error('drive.share', 'sign_in_failed', { step, code: codeOf(error), error: String(error) })
+    return failed(
+        503,
+        'sign_in_failed',
+        'The sign-in did not work. Ask for a new code and try again.'
+    )
+}
 
 // A code is for one link. A purpose takes no capitals, and the id of a link is a ULID, which does not tell them apart
 const purposeOf = (link: CheckedShareLink) => `share:${link.id.toLowerCase()}`
@@ -39,16 +70,14 @@ const roleToGive = (link: CheckedShareLink): ShareRole | null =>
 // In lower case and with no spaces, so that one address is one key of the limit and one user
 const email = z.string().trim().toLowerCase().pipe(z.email())
 const codeArgs = z.object({ email })
+// Ferrobase refuses a name with a control or a format character, and it does so after the code is used. So the route
+// refuses such a name first
+const NAME = /^[^\p{Cc}\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]*$/u
 const verifyArgs = z.object({
     id: z.string().min(1),
     code: z.string(),
     // The name of a new user. A user who is there keeps the own name
-    name: z
-        .string()
-        .trim()
-        .max(200)
-        .regex(/^\P{Cc}*$/u)
-        .optional(),
+    name: z.string().trim().max(200).regex(NAME).optional(),
 })
 
 /** The name of the item of the link, or null when a code must not go out. */
@@ -71,7 +100,9 @@ async function sendCode(link: CheckedShareLink, address: string, item: string) {
         })
         return Response.json({ id })
     } catch (error) {
-        if (codeOf(error) === 'rate_limited') return tooManyRequests(SERVER_WINDOW_MS)
+        if (codeOf(error) === 'rate_limited') return tooMany()
+        // The rules of Ferrobase for an address are stricter than those of zod, such as a label of at most 63 bytes
+        if (codeOf(error) === 'invalid_email') return badRequest()
         throw error
     }
 }
@@ -101,7 +132,7 @@ async function redeemed(link: CheckedShareLink, id: string, code: string) {
     } catch (error) {
         if (codeOf(error) === 'invalid_code') return invalidCode()
         // The wrong codes of one address of a network
-        if (codeOf(error) === 'rate_limited') return tooManyRequests(SERVER_WINDOW_MS)
+        if (codeOf(error) === 'rate_limited') return tooMany()
         throw error
     }
 }
@@ -123,20 +154,47 @@ async function giveShare(db: Db, item: string, user: string, role: ShareRole) {
     })
 }
 
+/** The new session, or the answer of a refusal. */
 async function startSession(ctx: RouteContext<true>, userId: string) {
     try {
-        const answer = await ctx.auth.sessions.start(userId, { reason: 'A code of a share link' })
-        return Response.json(answer)
+        return await ctx.auth.sessions.start(userId, { reason: 'A code of a share link' })
     } catch (error) {
         const code = codeOf(error)
-        // A second factor: a code by mail must not go around it
+        // A second factor: a code by mail must not go around it. With `requireMfa`, the account that `ensure` made
+        // stays: server code cannot read that setting, so it cannot refuse first (G234 of Ferrobase)
         if (code === 'mfa_enrolled' || code === 'mfa_required') return fullSignIn()
+        if (code === 'rate_limited') return tooMany()
+        if (code === 'server_error') return signInFailed('sessions.start', error)
+        throw error
+    }
+}
+
+/** The user of the address, a new guest when there is none, or the answer of a refusal. */
+async function userOf(ctx: RouteContext<true>, proven: { address: string; name?: string }) {
+    try {
+        const { user } = await ctx.auth.users.ensure({
+            email: proven.address,
+            role: 'guest',
+            ...(proven.name && { name: proven.name }),
+        })
+        return user
+    } catch (error) {
+        const code = codeOf(error)
+        if (code === 'rate_limited') return tooMany()
+        // A seat rule of a package of the server can refuse a guest
+        if (code === 'seat_refused') return noSeat()
+        // The server keeps the address for a sign-in that has no user
+        if (code === 'conflict') return addressInUse()
+        // A seat rule that fails gives this code too, and not `seat_check_failed` (G235 of Ferrobase)
+        if (code === 'server_error') return signInFailed('users.ensure', error)
         throw error
     }
 }
 
 /**
- * The guest of a proven address, with the share of the link. The share comes first: with no share there is no session.
+ * The guest of a proven address, with the share of the link. The session starts before the share, so that a start that
+ * is refused leaves no share. A share that fails is a throw: the route then answers 500, and Ferrobase ends the session.
+ * So each check with an answer below 500 comes before the start.
  * An owner, admin or member gets no share and no session here, because a code must not go around a password.
  */
 async function signInGuest(
@@ -147,18 +205,17 @@ async function signInGuest(
     const { db } = ctx.admin
     const role = roleToGive(link)
     if (role === null) return noSignIn()
-    const { user } = await ctx.auth.users.ensure({
-        email: proven.address,
-        role: 'guest',
-        ...(proven.name && { name: proven.name }),
-    })
+    const user = await userOf(ctx, proven)
+    if (user instanceof Response) return user
     if (user.role !== 'guest') return fullSignIn()
     const account = await db.get('users', user.id, { fields: ['disabled'] as const })
     if (account?.disabled !== false) return invalidCode()
     const item = await db.get('drive/items', link.target, { fields: ['owner'] as const })
     if (item === null) return notFound()
+    const session = await startSession(ctx, user.id)
+    if (session instanceof Response) return session
     await giveShare(db, link.target, user.id, role)
-    return startSession(ctx, user.id)
+    return Response.json(session)
 }
 
 routes.post(
@@ -166,7 +223,8 @@ routes.post(
     (request, ctx) =>
         withSession(request, ctx, async link => {
             if (roleToGive(link) === null) return noSignIn()
-            const { data } = verifyArgs.safeParse(await bodyOf(request))
+            const { data, error } = verifyArgs.safeParse(await bodyOf(request))
+            if (error?.issues.some(issue => issue.path[0] === 'name')) return badName()
             if (!data) return invalidCode()
             const proven = await redeemed(link, data.id, data.code)
             if (proven instanceof Response) return proven

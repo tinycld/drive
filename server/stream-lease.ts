@@ -1,34 +1,96 @@
 // The limit of the large streams of one link or of one user that run at one time. All stream answers of all packages
 // share the places of the server (`routes.streamCalls`, 16 with one shared thread; G232 of Ferrobase), so one link must
 // not take all of them. A stream holds a lease in `kv`. A lease of a stream that died ends at its time
-import { kv, newId } from 'ferrobase:server'
+import { type Db, kv, log, newId, type RouteContext } from 'ferrobase:server'
 
-const STREAMS_AT_MOST = 8
-// The longest time of a stream answer of Ferrobase
+const LINK_AT_MOST = 8
+// Of the places of a link, so that one visitor cannot close the link for all the others
+const NETWORK_AT_MOST = 4
+const USER_AT_MOST = 8
+// The longest time of a stream answer of Ferrobase, unless the server has a higher setting
 const LEASE_MS = 10 * 60_000
 
 export interface Lease {
     release(): Promise<void>
 }
 
-/**
- * A place for one stream of `holder`, or null when all are taken. Each place is one key, and `ifAbsent` checks and takes
- * it in one step.
- */
-export async function takeLease(holder: string): Promise<Lease | null> {
-    const taker = newId()
-    for (let place = 0; place < STREAMS_AT_MOST; place += 1) {
+/** The places of one holder: a link, one network in a link, or a user. */
+export interface Places {
+    holder: string
+    atMost: number
+    /** The link of the holder, for the log. */
+    link?: string
+}
+
+export const userPlaces = (user: string): Places[] => [
+    { holder: `user:${user}`, atMost: USER_AT_MOST },
+]
+
+/** A stream of a link takes a place of the link, and one of the network of the visitor in that link. */
+export function linkPlaces(link: string, client: RouteContext<true>['client']): Places[] {
+    const all = { holder: `link:${link}`, atMost: LINK_AT_MOST, link }
+    if (client === null) return [all]
+    // The key has the network while the lease lives, as a key of `kv.limit` does. So no log has a key
+    return [all, { holder: `link:${link}:net:${client.network}`, atMost: NETWORK_AT_MOST }]
+}
+
+/** The key of a free place that `taker` now holds, or null. `ifAbsent` checks and takes it in one step. */
+async function takeOne({ holder, atMost }: Places, taker: string) {
+    for (let place = 0; place < atMost; place += 1) {
         const key = `stream:${holder}:${place}`
-        if (await kv.set(key, taker, { ttl: LEASE_MS, ifAbsent: true })) {
-            return {
-                // After its time, another stream can hold the place
-                async release() {
-                    if ((await kv.get<string>(key)) === taker) await kv.delete(key)
-                },
-            }
-        }
+        if (await kv.set(key, taker, { ttl: LEASE_MS, ifAbsent: true })) return key
     }
     return null
+}
+
+async function free(keys: string[], taker: string) {
+    for (const key of keys) {
+        // After its time, another stream can hold the place
+        if ((await kv.get<string>(key)) === taker) await kv.delete(key)
+    }
+}
+
+const leaseOf = (keys: string[], taker: string, link?: string): Lease => ({
+    // A download that is complete must not fail for a place that stays: it is free at the end of its time
+    async release() {
+        try {
+            await free(keys, taker)
+        } catch (error) {
+            log.warn('drive.stream', 'place_not_freed', {
+                count: keys.length,
+                ...(link && { link }),
+                error: String(error),
+            })
+        }
+    },
+})
+
+/**
+ * One place of each of `places` for one stream, or null when one of them has none free. All are taken in one step: the
+ * throw of the transaction gives back the places that it took.
+ */
+export async function takeLease(
+    db: Pick<Db, 'transaction'>,
+    places: readonly Places[]
+): Promise<Lease | null> {
+    const taker = newId()
+    let isFull = false
+    try {
+        const keys = await db.transaction(async () => {
+            const taken: string[] = []
+            for (const wanted of places) {
+                const key = await takeOne(wanted, taker)
+                isFull = key === null
+                if (key === null) throw new Error('no place for a stream')
+                taken.push(key)
+            }
+            return taken
+        })
+        return leaseOf(keys, taker, places[0]?.link)
+    } catch (error) {
+        if (isFull) return null
+        throw error
+    }
 }
 
 export const tooManyStreams = () =>

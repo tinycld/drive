@@ -29,15 +29,19 @@ export let server: TestServer
 export let clients: ReturnType<typeof testClients>
 export let manager: SignedInClient
 
-/** Starts one server for the tests of the file, and stops it after them. */
-export function shareServer(settings: Record<string, string> = {}) {
+/**
+ * Starts one server for the tests of the file, and stops it after them. `start` is for a test that needs another app,
+ * or an environment of its own: a value that it stubs goes away after the start.
+ */
+export function shareServer(
+    settings: Record<string, string> = {},
+    start = (all: Record<string, string>) => startCoreServer('test', all)
+) {
     beforeAll(async () => {
         vi.stubEnv('TMPDIR', temporary)
         // Each visitor of these tests has an address of its own, so that the limits of one network do not add up
         const proxy = { 'http.trustedProxy': '127.0.0.1/32' }
-        server = await startCoreServer('test', { ...proxy, ...settings }).finally(() =>
-            vi.unstubAllEnvs()
-        )
+        server = await start({ ...proxy, ...settings }).finally(() => vi.unstubAllEnvs())
         clients = testClients(server)
         manager = await clients.signIn('owner')
     })

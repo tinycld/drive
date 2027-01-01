@@ -1,11 +1,11 @@
 // The GET of the address of a file: an `<img>` or a download sends no session
-import { files, routes, tokens } from 'ferrobase:server'
+import { files, type RouteContext, routes, tokens } from 'ferrobase:server'
 import { SHARE_LIMITS } from '@tinycld/core/server/sharing/downloads'
 import { checkShareFile } from '@tinycld/core/server/sharing/file-ticket'
 import type { CheckedShareLink } from '@tinycld/core/server/sharing/link'
 import { answerTicketRequest } from '@tinycld/core/server/sharing/request'
 import { sharedFileResponse } from '@tinycld/core/server/sharing/shared-file'
-import { leasedStream, takeLease, tooManyStreams } from '../stream-lease'
+import { leasedStream, linkPlaces, takeLease, tooManyStreams } from '../stream-lease'
 import { findFileIn, findLinkIn } from './find'
 import { SCOPE, serverOf } from './session'
 
@@ -14,6 +14,7 @@ const LARGE_BYTES = 1024 * 1024
 
 /** The answer of a shared file. A large one holds a place of its link while it runs. */
 async function fileResponse(
+    { admin, client }: Pick<RouteContext<true>, 'admin' | 'client'>,
     link: CheckedShareLink,
     fileId: string,
     options: Parameters<typeof sharedFileResponse>[2]
@@ -27,7 +28,7 @@ async function fileResponse(
     const response = await sharedFileResponse({ files: { ...files, get } }, fileId, options)
     const { body } = response
     if (options.request.method === 'HEAD' || size <= LARGE_BYTES || !body) return response
-    const lease = await takeLease(`link:${link.id}`)
+    const lease = await takeLease(admin.db, linkPlaces(link.id, client))
     if (lease === null) {
         await body.cancel()
         return tooManyStreams()
@@ -48,7 +49,7 @@ routes.get(
         return answerTicketRequest(serverOf(ctx), SHARE_LIMITS.ticket, check, checked => {
             const { link, file, use } = checked
             const options = { inline: use === 'view', name: file.name, request }
-            return fileResponse(link, file.id, options)
+            return fileResponse(ctx, link, file.id, options)
         })
     },
     // Without `stream`, a download that takes more than 10 s is cut
