@@ -1,6 +1,8 @@
 // `POST /api/drive/export`: a PDF or an SVG of a document
-import { readFileSync } from 'node:fs'
+import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { newId, type Row } from '@ferrobase/client'
 import {
     insert,
@@ -10,7 +12,7 @@ import {
     type TestServer,
     testClients,
 } from '@tinycld/core/server-test-helpers'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 const ITEMS = 'drive/items'
 // As a client sends them with an upload
@@ -18,7 +20,9 @@ const TYPES: Record<string, string> = {
     txt: 'text/plain',
     pdf: 'application/pdf',
     png: 'image/png',
+    csv: 'text/csv',
 }
+const temporary = mkdtempSync(join(tmpdir(), 'drive-export-'))
 
 const asset = (name: string) =>
     new Uint8Array(readFileSync(join(resolve(import.meta.dirname, '../seed-assets'), name)))
@@ -27,14 +31,27 @@ let server: TestServer
 let clients: ReturnType<typeof testClients>
 
 beforeAll(async () => {
-    server = await startCoreServer()
+    vi.stubEnv('TMPDIR', temporary)
+    server = await startCoreServer().finally(() => vi.unstubAllEnvs())
     clients = testClients(server)
 })
 
 afterAll(async () => {
     clients?.close()
     await server?.stop()
+    rmSync(temporary, { recursive: true, force: true })
 })
+
+/** The number of stored files of the server. No client can ask for it. */
+function storedFiles() {
+    const [path] = globSync('*/db/data.sqlite', { cwd: temporary })
+    const db = new DatabaseSync(join(temporary, String(path)), { readOnly: true })
+    try {
+        return Number(db.prepare('SELECT count(*) AS n FROM _files').get()?.n)
+    } finally {
+        db.close()
+    }
+}
 
 const member = () => clients.signIn('member')
 
@@ -106,6 +123,40 @@ describe('an export', () => {
         }
         expect((await exportAs(alice, pdf, 'svg')).status).toBe(200)
         expect(await exportAs(alice, pdf, 'png')).toMatchObject(refused(400, 'invalid_request'))
+    })
+
+    test('a user has 20 exports in 10 minutes', async () => {
+        const alice = await member()
+        const item = await fileItem(alice, 'Note.txt', 'hello')
+        for (let count = 0; count < 20; count += 1) {
+            expect((await exportAs(alice, item, 'pdf')).status).toBe(200)
+        }
+        expect(await exportAs(alice, item, 'pdf')).toEqual({
+            status: 429,
+            body: {
+                error: {
+                    code: 'too_many_requests',
+                    message: 'Too many requests. Try again later.',
+                },
+            },
+        })
+        const bob = await member()
+        const other = await fileItem(bob, 'Other.txt', 'hello')
+        expect((await exportAs(bob, other, 'pdf')).status).toBe(200)
+    })
+
+    test('an output above the cap is deleted and refused', async () => {
+        const alice = await member()
+        const line = 'alpha beta,gamma delta,epsilon zeta,eta theta,iota kappa,lambda mu\n'
+        // Its SVG has about 55 MB: the first page has each row
+        const item = await fileItem(alice, 'wide.csv', line.repeat(8000))
+        const files = storedFiles()
+
+        expect(await exportAs(alice, item, 'svg')).toEqual({
+            status: 422,
+            body: { error: { code: 'too_large', message: 'This file is too large to export.' } },
+        })
+        expect(storedFiles()).toBe(files)
     })
 
     test('a large file and a damaged file say so', async () => {

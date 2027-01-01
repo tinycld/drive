@@ -876,4 +876,78 @@ describe('the jobs of a file', () => {
 
         expect(await isStored()).toBe(false)
     })
+
+    const textRow = async (user: SignedInClient, item: { id: string }) =>
+        (await rows(user, 'drive/item_texts')).find(row => row.item === item.id)
+
+    const readJobs = async () =>
+        (await server.jobs.list()).jobs.filter(job => job.name === 'drive.read-file')
+
+    test('a kind whose text throws gives empty words after 2 tries', async () => {
+        const owner = await member()
+        const file = await upload(owner, 'boom', 'text/plain')
+        const item = await make(owner, { mime_type: TYPE, file })
+        await server.jobs.idle()
+        expect(await textRow(owner, item)).toBeUndefined()
+
+        await server.jobs.drain({ withinMs: 60 * 60 * 1000 })
+
+        expect(await textRow(owner, item)).toMatchObject({ body: '', file })
+        expect(await readJobs()).toEqual([])
+    })
+})
+
+describe('a run that cannot finish', () => {
+    let quick: TestServer
+    let quickClients: ReturnType<typeof testClients>
+
+    beforeAll(async () => {
+        const binary = process.env.FERROBASE_BIN ?? resolve(root, '../ferrobase/ferrobase')
+        // A call then ends after 3 s, so the test does not wait for the 30 s of each try
+        const settings = { 'serverCode.callLimitMs': '1000' }
+        quick = await startServer({ app: app.dir, env: 'test', binary, settings })
+        quickClients = testClients(quick)
+    })
+
+    afterAll(async () => {
+        quickClients?.close()
+        await quick?.stop()
+    })
+
+    test('a text that does not end gives empty words after 2 tries', async () => {
+        const owner = await quickClients.signIn('member')
+        const file = await upload(owner, 'hang', 'text/plain')
+        const item = await make(owner, { mime_type: TYPE, file })
+
+        await quick.jobs.drain({ withinMs: 60 * 60 * 1000 })
+
+        const text = (await rows(owner, 'drive/item_texts')).find(row => row.item === item.id)
+        expect(text).toMatchObject({ body: '', file })
+    }, 60_000)
+
+    test('the write of a new file takes the old words and picture away', async () => {
+        const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        const owner = await quickClients.signIn('member')
+        const answer = await owner.fetch('/api/files', {
+            method: 'POST',
+            headers: { 'content-type': DOCX },
+            body: readFileSync(join(drive, 'seed-assets/sample.docx')),
+        })
+        const { id: docx } = (await answer.json()) as { id: string }
+        const item = await make(owner, { mime_type: DOCX, file: docx })
+        const textNow = async () =>
+            (await rows(owner, 'drive/item_texts')).find(row => row.item === item.id)
+        await quick.jobs.idle()
+        expect((await itemNow(owner, item)).preview).toBeTruthy()
+        // The job of this item holds up the queue until its time limit
+        await make(owner, { mime_type: TYPE, file: await upload(owner, 'hang', 'text/plain') })
+
+        const file = await upload(owner, 'new words', 'text/plain')
+        await callAs(owner, 'drive.replaceFile', { item: item.id, file })
+
+        expect(await textNow()).toBeUndefined()
+        expect((await itemNow(owner, item)).preview).toBeFalsy()
+        await quick.jobs.drain({ withinMs: 60 * 60 * 1000 })
+        expect(await textNow()).toMatchObject({ body: 'new words', file })
+    }, 60_000)
 })

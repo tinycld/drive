@@ -27,9 +27,22 @@ async function gather(db: Tx, leaver: { id: string; name: string }, heir: string
     return count.n
 }
 
+/**
+ * The items of the leaver in a folder of a third person. They stay there: that person must not lose a file out of the
+ * own folder.
+ */
+async function countInFoldersOfOthers(db: Tx, leaver: string, heir: string) {
+    const [count] = await db.sql<{ n: number }>`SELECT count(*) AS n FROM drive_items AS i
+        JOIN drive_items AS p ON p.id = i.parent
+        WHERE i.owner = ${leaver} AND p.owner NOT IN (${leaver}, ${heir})`
+    return count?.n ?? 0
+}
+
+// The answer goes into the audit entry of the delete
 hooks.offboard.before(async ({ user, to, db }) => {
     if (to === null) return
-    return { filesMoved: await gather(db, user, to.id) }
+    const itemsInFoldersOfOthers = await countInFoldersOfOthers(db, user.id, to.id)
+    return { filesMoved: await gather(db, user, to.id), itemsInFoldersOfOthers }
 })
 
 /** The new owner is the owner of each tree of the leaver, and owns each item of the leaver. */
@@ -57,6 +70,10 @@ async function handOver(db: Tx, leaver: string, heir: string) {
     await db.sql`DELETE FROM drive_access WHERE share IN (SELECT value FROM json_each(${ids}))`
     // Raw SQL: the share gives nothing that the ownership does not give
     await db.sql`DELETE FROM drive_shares WHERE id IN (SELECT value FROM json_each(${ids}))`
+    // The new owner has a row as the owner of a tree for an item that is now an own one. It says nothing
+    await db.sql`DELETE FROM drive_access
+        WHERE user = ${heir} AND share IS NULL AND role = 'owner'
+            AND item IN (SELECT id FROM drive_items WHERE owner = ${heir})`
     await db.sql`DELETE FROM drive_access WHERE user = ${leaver}`
 }
 
