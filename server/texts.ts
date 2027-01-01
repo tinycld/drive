@@ -2,7 +2,7 @@
 import { convert, type Db, files, hooks, jobs, log } from 'ferrobase:server'
 import { z } from 'zod'
 import { documentKindOf } from './document-kinds'
-import { documentFormat, isText, isUnreadable, readToConvert } from './documents'
+import { documentFormat, isBusy, isText, isUnreadable, readToConvert } from './documents'
 
 const READ = 'drive.read-file'
 // As the schema of `item_texts.body` and of `items.preview`
@@ -13,6 +13,9 @@ const PICTURED = ['docx', 'xlsx', 'pptx', 'pdf']
 const IDS_AT_MOST = 5_000
 // The jobs that one run of the job of many items makes
 const JOBS_AT_ONCE = 50
+// Two tries of a file. The third run makes no conversion and stores no words
+const LAST_RUN = 3
+const BUSY_DELAY_MS = 60 * 1000
 
 const readArgs = z.object({ ids: z.array(z.string().min(1)).min(1) })
 
@@ -26,6 +29,15 @@ hooks.beforeCommit('drive/items', async ({ changes }) => {
     for (let at = 0; at < ids.length; at += IDS_AT_MOST) {
         await jobs.enqueue(READ, { ids: ids.slice(at, at + IDS_AT_MOST) })
     }
+})
+
+// A new file never shows the words or the picture of the old one: they go in its write, and not with the job, which
+// can wait for the conversions before it
+hooks.before('drive/items', 'update', async ({ record, old, db }) => {
+    if (record.file === old.file) return
+    if (record.preview === old.preview) record.preview = null
+    const row = await textRowOf(db, record.id)
+    if (row) await db.delete('drive/item_texts', row.id)
 })
 
 /** At most the first 1 MiB of these bytes as text, which ends at a full character. */
@@ -125,15 +137,19 @@ const textRowOf = async (db: Pick<Db, 'find'>, item: string) => {
     return row
 }
 
-async function readFile(db: Db, id: string) {
+/** The item with a file that has no words yet, else null. */
+async function toRead(db: Db, id: string) {
     const item = await db.get('drive/items', id, { fields: ['file', 'mime_type'] as const })
-    if (!item) return
+    if (!item) return null
     const row = await textRowOf(db, id)
     const file = item.file ?? ''
     // The file is read already, or there is no file and nothing to take away
-    if (row ? row.file === file : file === '') return
+    if (row ? row.file === file : file === '') return null
+    return { file, type: item.mime_type ?? '' }
+}
 
-    const content = file ? await contentOf(id, file, item.mime_type ?? '') : NOTHING
+/** Stores the words and the picture of `file`, when it is still the file of the item. */
+async function keep(db: Db, id: string, file: string, content: Content) {
     const isKept = await db.transaction(async tx => {
         const now = await tx.get('drive/items', id, { fields: ['file'] as const })
         // With a file that came after the read, the job of that write reads it
@@ -148,12 +164,33 @@ async function readFile(db: Db, id: string) {
     if (!isKept && content.preview) await files.delete(content.preview)
 }
 
+/**
+ * One try of one file. A run that ends in a throw or at a limit of time or memory cannot say so, and runs again. So the
+ * last run does not try: it stores no words, and the file does not run again.
+ */
+async function readFile(db: Db, id: string, attempt: number) {
+    const found = await toRead(db, id)
+    if (!found) return
+    const { file, type } = found
+    if (attempt >= LAST_RUN) {
+        log.warn('drive.read', 'a file could not be read', { item: id })
+        return keep(db, id, file, NOTHING)
+    }
+    try {
+        await keep(db, id, file, file ? await contentOf(id, file, type) : NOTHING)
+    } catch (error) {
+        if (!isBusy(error)) throw error
+        // A new job: a wait for a worker is no try of the file
+        await jobs.enqueue(READ, { ids: [id] }, { delay: BUSY_DELAY_MS })
+    }
+}
+
 jobs.define<z.infer<typeof readArgs>>(
     READ,
-    async ({ payload, db }) => {
+    async ({ payload, job, db }) => {
         const { ids } = readArgs.parse(payload)
         const [first] = ids
-        if (ids.length === 1 && first) return readFile(db, first)
+        if (ids.length === 1 && first) return readFile(db, first, job.attempt)
         // One job for each item, so a file that fails holds up no other
         for (const id of ids.slice(0, JOBS_AT_ONCE)) {
             await jobs.enqueue(READ, { ids: [id] }, { key: `read:${id}` })
@@ -161,6 +198,6 @@ jobs.define<z.infer<typeof readArgs>>(
         const rest = ids.slice(JOBS_AT_ONCE)
         if (rest.length > 0) await jobs.enqueue(READ, { ids: rest })
     },
-    // One conversion at one time. The retries of a busy server go over more than an hour
-    { concurrency: 1, attempts: 12 }
+    // One conversion at one time
+    { concurrency: 1, attempts: LAST_RUN }
 )

@@ -28,7 +28,11 @@ provideDocumentKind('drivestub', {
         return new Blob([`# ${name}`]).bytes()
     },
     async text({ file }) {
-        return `from the kind: ${await textOf(file)}`
+        const text = await textOf(file)
+        if (text === 'boom') throw new Error('no words')
+        // As a conversion that does not end: only the time limit of the call ends the run
+        if (text === 'hang') await new Promise<never>(() => undefined)
+        return `from the kind: ${text}`
     },
     async render(source) {
         const state = source.state ? `<i>${escaped(await textOf(source.state))}</i>` : ''
