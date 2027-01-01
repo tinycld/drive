@@ -10,6 +10,7 @@ import './export'
 import './retention'
 import './tree-jobs'
 import './trash'
+import './dav'
 import './rpc'
 import './versions-render'
 // Last: the log takes each change as the hooks before it left it

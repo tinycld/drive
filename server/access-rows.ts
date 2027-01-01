@@ -63,6 +63,9 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
     }
     // A size with no file would fill a storage limit with bytes that are not there
     if (!record.file) record.size = 0
+    // A file client gives no size, and the real one comes after the write (`sizes.ts`). One byte, so that a full storage
+    // refuses the file
+    else if (isOfServer(user) && !record.size) record.size = 1
     if (!record.owner || !record.name) return
     // One form of each accent, so that two names that look the same are the same
     record.name = record.name.normalize('NFC')
@@ -105,7 +108,7 @@ async function checkMove(db: Tx, change: Change) {
 
 /** The trash fields of a write, as the server keeps them. */
 async function giveMarks(db: Tx, change: Change) {
-    const { record, old, byUser } = change
+    const { record, old, user, byUser } = change
     if (isRestore(change)) {
         record.trashed_root = null
         if (record.parent && (await isInTrash(db, record.parent))) throw folderInTrash()
@@ -117,10 +120,16 @@ async function giveMarks(db: Tx, change: Change) {
             return
         }
         const above = old.attached_to || record.parent
-        if (byUser && above && (await isInTrash(db, above))) throw itemInTrash()
+        if (byUser && above && (await isInTrash(db, above))) {
+            if (!isOfServer(user)) throw itemInTrash()
+            // The walk of `dav` marks the items below a deleted folder, as the user. They are of that folder
+            record.trashed_root = (await placeOf(db, above, { viaDocument: true })).trashRoot
+            return
+        }
         record.trashed_root = null
-        // The time of the server. The value 1 is the mark of a WebDAV copy
-        if (byUser && record.trashed_at !== 1) record.trashed_at = Date.now()
+        // The time of the server, not that of a client. `dav` gives the time of the server already, and its walk stops when
+        // the folder has another one. The value 1 is the mark of a WebDAV copy
+        if (byUser && !isOfServer(user)) record.trashed_at = Date.now()
     } else if (isMove(change) && old.trashed_root) {
         // A mark that a job did not take off yet
         record.trashed_at = null
@@ -274,6 +283,8 @@ async function follow(db: Tx, item: Written, old: Written, isBounded: boolean) {
     const isMarked =
         Boolean(old.trashed_at) !== Boolean(item.trashed_at) || isOwnRoot(old) !== isOwnRoot(item)
     if (!isMoved && !isMarked) return
+    // A mark of the folder above (the walk of `dav`): the write of that folder did the rows of all below it
+    if (!isMoved && !old.trashed_at && item.trashed_root) return
 
     const place = await placeOfWritten(db, item)
     if (isMoved) {

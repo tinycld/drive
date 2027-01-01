@@ -6,7 +6,7 @@ This is a feature package. It lives in `packages/drive/` of a TinyCld clone. It 
 
 ## State
 
-The package is in a conversion to Ferrobase. It has the schema, the rules, the access of each item and the seed. It has no screen for files yet: one page with the heading "My Files". It has no WebDAV entry. The topics in `help/` describe the full feature set that the conversion must give.
+The package is in a conversion to Ferrobase. It has the schema, the rules, the access of each item and the seed. It has no screen for files yet: one page with the heading "My Files". The topics in `help/` describe the full feature set that the conversion must give.
 
 ## Who can do what
 
@@ -37,6 +37,18 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - One call copies at most 1 GiB, and a restore copies the old content two times. Above the limit, the write is refused. G158 of Ferrobase will remove the limit.
 - A job removes old automatic versions with no label each day. All of the last 7 days stay, then the newest of each day to 90 days, then the newest of each week.
 - A peer calls `keepVersion` and `autoVersionsOn` of `@tinycld/drive/server/versions`. They check no access.
+
+## WebDAV
+
+`server/dav.ts` gives the entry `dav.files` with the alias `/drive`, and the function `dav.hooks`. `dav` writes as the user with a session of the kind `server`.
+
+- The address of the files of a user is `/dav/files/<user id>/drive/`. A list of `/drive/` or `/dav/` does not show `files/`, and the app shows no user id yet.
+- A PUT over a file keeps the old content as a version. With no room, or above 1 GiB, it answers 507.
+- A new file has `size` 1 until the job reads the real size, so a full storage refuses it (403, no text).
+- A name that a trashed item has is refused (409). So a MOVE or a COPY onto an item that exists is refused too.
+- A DELETE writes `trashed_at`, and a walk of `dav` marks the items below.
+- The home has no item that is shared only with a group, until G161 of Ferrobase. It has the attached images of the user in its root.
+- `dav` does not make names NFC. A client that sends NFD names does not find its file by that name.
 
 ## Storage, notices and the log
 

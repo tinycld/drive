@@ -1,0 +1,490 @@
+// WebDAV: the entry `dav.files` of drive and its hooks. Each request signs in with HTTP Basic and an app password, as a
+// file client does
+import { execFileSync } from 'node:child_process'
+import { globSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { newId, type Row } from '@ferrobase/client'
+import {
+    insert,
+    rows,
+    type SignedInClient,
+    startCoreServer,
+    type TestServer,
+    testClients,
+    update,
+} from '@tinycld/core/server-test-helpers'
+import { afterAll, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+
+const ITEMS = 'drive/items'
+const VERSIONS = 'drive/versions'
+
+const temporary = mkdtempSync(join(tmpdir(), 'drive-dav-'))
+let server: TestServer
+let clients: ReturnType<typeof testClients>
+let manager: SignedInClient
+
+beforeAll(async () => {
+    vi.stubEnv('TMPDIR', temporary)
+    server = await startCoreServer().finally(() => vi.unstubAllEnvs())
+    clients = testClients(server)
+    manager = await clients.signIn('owner')
+})
+
+afterAll(async () => {
+    clients?.close()
+    await server?.stop()
+    rmSync(temporary, { recursive: true, force: true })
+})
+
+function database<T>(run: (db: DatabaseSync) => T): T {
+    const [path] = globSync('*/db/data.sqlite', { cwd: temporary })
+    const db = new DatabaseSync(join(temporary, String(path)))
+    try {
+        db.exec('PRAGMA busy_timeout = 20000')
+        return run(db)
+    } finally {
+        db.close()
+    }
+}
+
+async function basicOf(user: SignedInClient) {
+    const made = await user.fetch('/api/auth/app-passwords', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Computer', scopes: ['dav'] }),
+    })
+    const { password } = (await made.json()) as { password: string }
+    const email = String((await server.records.get('users', user.id))?.email)
+    return `Basic ${Buffer.from(`${email}:${password}`).toString('base64')}`
+}
+
+const encoded = (path: string) => path.split('/').map(encodeURIComponent).join('/')
+
+/** A user with a file client. A path is below the home of drive. */
+async function computer(role: 'member' | 'guest' = 'member') {
+    const user = await clients.signIn(role)
+    const authorization = await basicOf(user)
+    const home = `/dav/files/${user.id}/drive`
+    const url = (path: string) => `${home}/${encoded(path)}`
+    const send = async (
+        method: string,
+        path: string,
+        { headers, body }: { headers?: Record<string, string>; body?: string } = {}
+    ) => {
+        const answer = await server.fetch(url(path), {
+            method,
+            headers: { authorization, ...headers },
+            body,
+        })
+        return { status: answer.status, text: await answer.text(), headers: answer.headers }
+    }
+    return {
+        user,
+        authorization,
+        home,
+        send,
+        put: (path: string, body: string) =>
+            send('PUT', path, { body, headers: { 'content-type': 'text/plain' } }),
+        list: (path = '') => send('PROPFIND', path, { headers: { depth: '1' } }),
+        move: (from: string, to: string, method: 'MOVE' | 'COPY' = 'MOVE') =>
+            send(method, from, { headers: { destination: url(to) } }),
+    }
+}
+
+/** The names that a PROPFIND of a folder gives, with no name of the folder itself. */
+function namesOf({ text }: { text: string }) {
+    const found = text.matchAll(/response>\s*<[^>]*href>([^<]+)<\//g)
+    const hrefs = [...found].map(([, href]) => String(href))
+    return hrefs
+        .slice(1)
+        .map(href => decodeURIComponent(href.replace(/\/$/, '').split('/').at(-1) ?? ''))
+        .sort()
+}
+
+const itemOf = (owner: { id: string }, values: Row = {}): Row & { id: string } => ({
+    id: newId(),
+    name: `File ${newId()}`,
+    is_folder: false,
+    owner: owner.id,
+    ...values,
+})
+const make = (user: SignedInClient, values: Row = {}) => insert(user, ITEMS, itemOf(user, values))
+const makeFolder = (user: SignedInClient, values: Row = {}) =>
+    make(user, { is_folder: true, ...values })
+const share = (owner: SignedInClient, item: { id: string }, person: { id: string }, role: string) =>
+    insert(owner, 'drive/shares', { id: newId(), item: item.id, user: person.id, role })
+
+/** The items of one name that the user reads. */
+const named = async (user: SignedInClient, name: string) =>
+    (await rows(user, ITEMS)).filter(row => row.name === name)
+const one = async (user: SignedInClient, name: string) => {
+    const found = await named(user, name)
+    expect(found).toHaveLength(1)
+    return found[0] as Row & { id: string }
+}
+const versionsOf = async (user: SignedInClient, item: { id: string }) =>
+    (await rows(user, VERSIONS)).filter(row => row.item === item.id)
+
+const textOf = async (user: SignedInClient, file: unknown) =>
+    (await user.fetch(`/api/files/${file}`)).text()
+
+describe('the home', () => {
+    test('the home lists the root items and the shared items', async () => {
+        const alice = await computer()
+        const bob = await computer()
+        await make(alice.user, { name: 'Own.txt' })
+        const folder = await makeFolder(alice.user, { name: 'Plans' })
+        await make(alice.user, { name: 'Below.txt', parent: folder.id })
+        const shared = await make(bob.user, { name: 'Of Bob.txt' })
+        await share(bob.user, shared, alice.user, 'viewer')
+        const list = await alice.list()
+        expect(list.status).toBe(207)
+        expect(namesOf(list)).toEqual(['Of Bob.txt', 'Own.txt', 'Plans'])
+        expect(namesOf(await alice.list('Plans'))).toEqual(['Below.txt'])
+    })
+
+    test('the home of another user is refused, and no name is in the answer', async () => {
+        const alice = await computer()
+        const bob = await computer()
+        await make(alice.user, { name: 'Secret.txt' })
+        for (const path of [`${alice.home}`, `${alice.home}/Secret.txt`]) {
+            const answer = await server.fetch(path, {
+                method: 'PROPFIND',
+                headers: { authorization: bob.authorization, depth: '1' },
+            })
+            expect([403, 404]).toContain(answer.status)
+            expect(await answer.text()).not.toContain('Secret')
+        }
+    })
+})
+
+describe('a PUT', () => {
+    test('a PUT makes a file with its size, type and owner', async () => {
+        const { user, put, send } = await computer()
+        expect((await put('Notes.txt', 'twelve bytes')).status).toBe(201)
+        await server.jobs.idle()
+        expect(await one(user, 'Notes.txt')).toMatchObject({
+            size: 12,
+            mime_type: 'text/plain',
+            owner: user.id,
+            created_by: user.id,
+        })
+        expect((await send('GET', 'Notes.txt')).text).toBe('twelve bytes')
+    })
+
+    test('a PUT over a file keeps the old content as a version', async () => {
+        const { user, put, send } = await computer()
+        await put('Notes.txt', 'first')
+        expect((await put('Notes.txt', 'the second')).status).toBe(204)
+        await server.jobs.idle()
+        const item = await one(user, 'Notes.txt')
+        expect(item.size).toBe(10)
+        expect((await send('GET', 'Notes.txt')).text).toBe('the second')
+        const versions = await versionsOf(user, item)
+        expect(versions).toMatchObject([{ source: 'upload', size: 5, created_by: user.id }])
+        expect(await textOf(user, versions[0]?.file)).toBe('first')
+    })
+
+    test('a viewer cannot PUT, and an editor of the folder can', async () => {
+        const alice = await computer()
+        const bob = await computer()
+        const carol = await computer()
+        const folder = await makeFolder(alice.user, { name: 'Team' })
+        await share(alice.user, folder, bob.user, 'editor')
+        await share(alice.user, folder, carol.user, 'viewer')
+        expect((await bob.put('Team/Of Bob.txt', 'bob')).status).toBe(201)
+        expect((await carol.put('Team/Of Carol.txt', 'carol')).status).toBe(403)
+        expect((await carol.put('Team/Of Bob.txt', 'carol')).status).toBe(403)
+        await server.jobs.idle()
+        expect(namesOf(await alice.list('Team'))).toEqual(['Of Bob.txt'])
+        expect(await versionsOf(alice.user, await one(alice.user, 'Of Bob.txt'))).toEqual([])
+    })
+
+    test('read-only access refuses a PUT', async () => {
+        const { user, put } = await computer()
+        await put('Kept.txt', 'before')
+        await insert(manager, 'core/org_pkg_access', {
+            id: newId(),
+            user: user.id,
+            pkg: 'drive',
+            access: 'readonly',
+        })
+        expect((await put('Kept.txt', 'after')).status).toBe(403)
+        expect((await put('New.txt', 'after')).status).toBe(403)
+        await server.jobs.idle()
+        expect(await versionsOf(user, await one(user, 'Kept.txt'))).toEqual([])
+        expect(await named(user, 'New.txt')).toEqual([])
+    })
+
+    test('a full storage refuses a PUT', async () => {
+        const row = { id: newId(), app: 'core', name: 'storage_limit_bytes' }
+        await insert(manager, 'core/settings', { ...row, value: 0 })
+        const { user, put } = await computer()
+        await put('First.txt', 'x'.repeat(200))
+        await server.jobs.idle()
+        onTestFinished(async () => {
+            await update(manager, 'core/settings', row.id, { value: 0 })
+        })
+        await update(manager, 'core/settings', row.id, { value: 100 })
+        // A file client gives no size, and the server reads it only after the write
+        expect((await put('Second.txt', 'more')).status).toBe(403)
+        const over = await put('First.txt', 'less')
+        expect(over.status).toBe(507)
+        expect(over.text).toContain('storage is full')
+        expect(await named(user, 'Second.txt')).toEqual([])
+    })
+})
+
+describe('the tree', () => {
+    test('MKCOL, MOVE and COPY keep the names and the access', async () => {
+        const alice = await computer()
+        const bob = await computer()
+        const team = await makeFolder(alice.user, { name: 'Team' })
+        await share(alice.user, team, bob.user, 'editor')
+        expect((await alice.send('MKCOL', 'Team/Drafts')).status).toBe(201)
+        await alice.put('Plan.txt', 'plan')
+        expect((await alice.move('Plan.txt', 'Team/Drafts/Plan.txt')).status).toBe(201)
+        expect((await alice.move('Team/Drafts', 'Team/Copies', 'COPY')).status).toBe(201)
+        await server.jobs.idle()
+        expect(namesOf(await bob.list('Team'))).toEqual(['Copies', 'Drafts'])
+        expect(namesOf(await bob.list('Team/Copies'))).toEqual(['Plan.txt'])
+        expect((await bob.send('GET', 'Team/Copies/Plan.txt')).text).toBe('plan')
+        // Out of the shared folder: the access ends
+        expect((await alice.move('Team/Drafts', 'Drafts')).status).toBe(201)
+        expect(namesOf(await bob.list('Team'))).toEqual(['Copies'])
+        expect((await named(bob.user, 'Plan.txt')).map(row => row.size)).toHaveLength(1)
+    })
+
+    test('a MOVE follows the move rules of the caller', async () => {
+        const alice = await computer()
+        const bob = await computer()
+        const folder = await makeFolder(alice.user, { name: 'Team' })
+        await make(alice.user, { name: 'Hers.txt', parent: folder.id })
+        await share(alice.user, folder, bob.user, 'editor')
+        await server.jobs.idle()
+        // Only the owner of an item takes it to the tree of another person
+        expect((await bob.move('Team/Hers.txt', 'Taken.txt')).status).toBe(403)
+        await alice.send('MKCOL', 'Team/Inner')
+        expect((await alice.move('Team', 'Team/Inner/Team')).status).toBe(403)
+        await bob.send('MKCOL', 'Mine')
+        await bob.put('Mine/Of Bob.txt', 'bob')
+        expect((await bob.move('Mine', 'Team/Mine')).status).toBe(201)
+        await bob.send('MKCOL', 'Other')
+        // A folder with an item of another person does not leave its tree
+        await alice.put('Team/Mine/Of Alice.txt', 'alice')
+        expect((await bob.move('Team/Mine', 'Other/Mine')).status).toBe(403)
+    })
+
+    test('a copy that runs is in no list', async () => {
+        const alice = await computer()
+        const folder = await makeFolder(alice.user, { name: 'Source' })
+        await make(alice.user, { name: 'In it.txt', parent: folder.id })
+        // The mark of a copy that is not complete, which only the server sets
+        const copy = itemOf(alice.user, { name: 'Running', is_folder: true, trashed_at: 1 })
+        await server.records.create(ITEMS, copy)
+        expect(namesOf(await alice.list())).toEqual(['Source'])
+        await expect(update(alice.user, ITEMS, copy.id, { trashed_at: null })).rejects.toThrow()
+        // A copy that ends has no mark, and shows with its items
+        expect((await alice.move('Source', 'Copy', 'COPY')).status).toBe(201)
+        await server.jobs.idle()
+        expect(namesOf(await alice.list())).toEqual(['Copy', 'Source'])
+        expect(namesOf(await alice.list('Copy'))).toEqual(['In it.txt'])
+        expect((await one(alice.user, 'Copy')).trashed_at).toBeNull()
+        expect((await named(alice.user, 'In it.txt')).map(row => row.trashed_at)).toEqual([
+            null,
+            null,
+        ])
+    })
+
+    // A MOVE or a COPY never gets another name than the one that the client asks for
+    test('a name that an item in the trash has is refused', async () => {
+        const alice = await computer()
+        await alice.put('Taken.txt', 'old')
+        expect((await alice.send('DELETE', 'Taken.txt')).status).toBe(204)
+        await alice.put('Other.txt', 'other')
+        for (const answer of [
+            await alice.put('Taken.txt', 'new'),
+            await alice.move('Other.txt', 'Taken.txt'),
+            await alice.move('Other.txt', 'Taken.txt', 'COPY'),
+        ]) {
+            expect(answer.status).toBe(409)
+            expect(answer.text).toContain('in the trash')
+        }
+        expect(namesOf(await alice.list())).toEqual(['Other.txt'])
+    })
+
+    test('a MOVE or a COPY over an existing file is refused, and changes nothing', async () => {
+        const alice = await computer()
+        await alice.put('A.txt', 'a')
+        await alice.put('B.txt', 'b')
+        for (const method of ['MOVE', 'COPY'] as const) {
+            const answer = await alice.move('A.txt', 'B.txt', method)
+            expect(answer.status).toBe(409)
+        }
+        expect(namesOf(await alice.list())).toEqual(['A.txt', 'B.txt'])
+        expect((await alice.send('GET', 'B.txt')).text).toBe('b')
+    })
+
+    // The item is attached to a document and is in no folder, so it is in the root of its owner
+    test('an attached file with no folder is in the root of its owner', async () => {
+        const alice = await computer()
+        const document = await make(alice.user, { name: 'Text.txt' })
+        await make(alice.user, { name: 'Image.png', attached_to: document.id })
+        expect(namesOf(await alice.list())).toEqual(['Image.png', 'Text.txt'])
+    })
+})
+
+describe('a DELETE', () => {
+    async function treeOf(name: string) {
+        const alice = await computer()
+        const folder = await makeFolder(alice.user, { name })
+        const inner = await makeFolder(alice.user, { name: `${name} inner`, parent: folder.id })
+        await make(alice.user, { name: `${name} file`, parent: inner.id })
+        const marks = async () => {
+            const found = await rows(alice.user, ITEMS)
+            return Object.fromEntries(
+                found.map(row => [row.name, [row.trashed_at !== null, row.trashed_root]])
+            )
+        }
+        return { alice, folder, inner, marks }
+    }
+
+    test('a DELETE puts the tree in the trash, and the web restores it', async () => {
+        const { alice, folder, marks } = await treeOf('Old')
+        expect((await alice.send('DELETE', 'Old')).status).toBe(204)
+        await server.jobs.idle()
+        expect(await marks()).toEqual({
+            Old: [true, null],
+            'Old inner': [true, folder.id],
+            'Old file': [true, folder.id],
+        })
+        expect(namesOf(await alice.list())).toEqual([])
+        await update(alice.user, ITEMS, folder.id, { trashed_at: null })
+        await server.jobs.idle()
+        expect(await marks()).toEqual({
+            Old: [false, null],
+            'Old inner': [false, null],
+            'Old file': [false, null],
+        })
+        expect(namesOf(await alice.list('Old/Old inner'))).toEqual(['Old file'])
+    })
+
+    // The walk of `dav` marks the items below as the user. The job of drive does the same, so the test stops that job
+    test('the walk of dav marks the items below with their folder', async () => {
+        const { alice, folder, marks } = await treeOf('Walked')
+        await server.jobs.idle()
+        // The job waits for a time that the clock of the server does not reach
+        database(db =>
+            db.exec(`CREATE TRIGGER later AFTER INSERT ON _jobs WHEN NEW.name = 'drive.mark-tree'
+                BEGIN UPDATE _jobs SET run_at = run_at + 86400000 WHERE id = NEW.id; END`)
+        )
+        onTestFinished(() => database(db => db.exec('DROP TRIGGER later')))
+        expect((await alice.send('DELETE', 'Walked')).status).toBe(204)
+        await expect.poll(marks).toEqual({
+            Walked: [true, null],
+            'Walked inner': [true, folder.id],
+            'Walked file': [true, folder.id],
+        })
+    })
+
+    test('a DELETE of a tree that is shared too often is refused with the text', async () => {
+        const alice = await computer()
+        const bob = await computer()
+        const folder = await makeFolder(alice.user, { name: 'Large' })
+        const grant = await share(alice.user, folder, bob.user, 'editor')
+        await server.jobs.idle()
+        database(db => {
+            db.exec('BEGIN IMMEDIATE')
+            const item = db.prepare(
+                'INSERT INTO drive_items (id, name, is_folder, parent, owner, size) VALUES (?, ?, 0, ?, ?, 0)'
+            )
+            const right = db.prepare(
+                `INSERT INTO drive_access (id, item, share, user, role, can_write, hidden)
+                 VALUES (?, ?, ?, ?, 'editor', 1, 0)`
+            )
+            for (let at = 0; at < RIGHTS_AT_MOST; at += 1) {
+                const id = newId()
+                item.run(id, `File ${id}`, folder.id, alice.user.id)
+                right.run(newId(), id, String(grant.id), bob.user.id)
+            }
+            db.exec('COMMIT')
+        })
+        const answer = await alice.send('DELETE', 'Large')
+        expect(answer.status).toBe(403)
+        expect(answer.text).toContain(sharedTooOften('trash', { moreThan: RIGHTS_AT_MOST }))
+        expect((await server.records.get(ITEMS, folder.id))?.trashed_at).toBeNull()
+    })
+})
+
+describe('a GET and the alias', () => {
+    test('a range gives 206', async () => {
+        const { put, send } = await computer()
+        await put('Digits.txt', '0123456789')
+        const answer = await send('GET', 'Digits.txt', { headers: { range: 'bytes=2-4' } })
+        expect(answer.status).toBe(206)
+        expect(answer.text).toBe('234')
+    })
+
+    test('the address /drive works with Basic, and the page opens with no Basic', async () => {
+        const alice = await computer()
+        await make(alice.user, { name: 'Own.txt' })
+        const path = `/drive/files/${alice.user.id}/drive`
+        const list = await server.fetch(path, {
+            method: 'PROPFIND',
+            headers: { authorization: alice.authorization, depth: '1' },
+        })
+        expect(list.status).toBe(207)
+        expect(namesOf({ text: await list.text() })).toEqual(['Own.txt'])
+        // A method of WebDAV with no sign-in asks for Basic
+        const unsigned = await server.fetch('/drive', { method: 'PROPFIND' })
+        expect(unsigned.status).toBe(401)
+        expect(unsigned.headers.get('www-authenticate')).toContain('Basic')
+        // A browser gets the web shell, and no Basic dialog
+        const page = await server.fetch('/drive')
+        expect(page.status).toBe(200)
+        expect(page.headers.get('content-type')).toContain('text/html')
+        expect(page.headers.get('www-authenticate')).toBeNull()
+    })
+
+    // Below the default of `files.maxUploadMb`, which the test server does not change
+    test('an upload of 90 MB does not grow the memory of the server', async () => {
+        const { authorization, home } = await computer()
+        const memory = () =>
+            Number(execFileSync('ps', ['-o', 'rss=', '-p', String(server.pid)])) / 1024
+        const body = Buffer.alloc(90 * 1024 * 1024, 7)
+        const before = memory()
+        let peak = before
+        const timer = setInterval(() => {
+            peak = Math.max(peak, memory())
+        }, 20)
+        onTestFinished(() => clearInterval(timer))
+        const answer = await server.fetch(`${home}/Large.bin`, {
+            method: 'PUT',
+            headers: { authorization },
+            body,
+        })
+        expect(answer.status).toBe(201)
+        // A server that holds the upload in memory grows by all of it
+        expect(Math.max(peak, memory()) - before).toBeLessThan(45)
+    })
+
+    test('a share with a group is not reachable over WebDAV', async () => {
+        const alice = await computer()
+        const bob = await computer()
+        const group = await insert(manager, 'user_groups', { id: newId(), name: `Crew ${newId()}` })
+        const seat = { id: newId(), group_id: group.id, user: bob.user.id }
+        await insert(manager, 'group_members', seat)
+        const folder = await makeFolder(alice.user, { name: 'Crew files' })
+        await make(alice.user, { name: 'For the crew.txt', parent: folder.id })
+        const values = { id: newId(), item: folder.id, group_id: group.id, role: 'viewer' }
+        await insert(alice.user, 'drive/shares', values)
+        await server.jobs.idle()
+        expect((await named(bob.user, 'For the crew.txt')).length).toBe(1)
+        // G161: the home has only the items that a row gives to the person, and a path starts in the home
+        expect(namesOf(await bob.list())).toEqual([])
+        expect((await bob.send('GET', 'Crew files/For the crew.txt')).status).toBe(404)
+    })
+})
