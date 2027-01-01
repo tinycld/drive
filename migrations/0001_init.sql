@@ -4,6 +4,7 @@ CREATE TABLE "drive_access" (
     "id" TEXT PRIMARY KEY NOT NULL,
     "can_write" INTEGER NOT NULL DEFAULT 0 CONSTRAINT "ck_drive_access_can_write" CHECK ("can_write" IN (0, 1)),
     "group_id" TEXT REFERENCES "user_groups"("id") ON DELETE CASCADE,
+    "hidden" INTEGER NOT NULL DEFAULT 0 CONSTRAINT "ck_drive_access_hidden" CHECK ("hidden" IN (0, 1)),
     "item" TEXT NOT NULL REFERENCES "drive_items"("id") ON DELETE CASCADE,
     "role" TEXT NOT NULL CONSTRAINT "ck_drive_access_role" CHECK ("role" IN ('owner', 'editor', 'commentor', 'viewer')),
     "share" TEXT REFERENCES "drive_shares"("id") ON DELETE CASCADE,
@@ -12,7 +13,7 @@ CREATE TABLE "drive_access" (
     "_seq" INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX "ix_drive_access:user,item" ON "drive_access" ("user", "item");
-CREATE INDEX "ix_drive_access:item,share" ON "drive_access" ("item", "share");
+CREATE UNIQUE INDEX "ix_drive_access:item,share" ON "drive_access" ("item", "share");
 CREATE INDEX "ix_drive_access:share" ON "drive_access" ("share");
 CREATE INDEX "ix_drive_access:group_id" ON "drive_access" ("group_id");
 CREATE INDEX "ix_drive_access:_seq" ON "drive_access" ("_seq");
@@ -27,6 +28,7 @@ CREATE TABLE "drive_item_state" (
 ) STRICT;
 CREATE UNIQUE INDEX "ix_drive_item_state:user,item" ON "drive_item_state" ("user", "item");
 CREATE INDEX "ix_drive_item_state:item" ON "drive_item_state" ("item");
+CREATE INDEX "ix_drive_item_state:user,last_viewed_at" ON "drive_item_state" ("user", "last_viewed_at");
 CREATE INDEX "ix_drive_item_state:_seq" ON "drive_item_state" ("_seq");
 CREATE TABLE "drive_item_texts" (
     "id" TEXT NOT NULL UNIQUE,

@@ -8,3 +8,8 @@ rpc.define('drivestub.role', (item: string, ctx) =>
     // Full authority, as a job of a peer has. `roleOn` reads only rows of this user
     roleOn(ctx.admin.db, ctx.user, item)
 )
+
+// The role of another user, as a job reads it. A disabled user can call nothing
+rpc.define('drivestub.roleOfUser', (ask: { user: string; item: string }, ctx) =>
+    roleOn(ctx.admin.db, { id: ask.user }, ask.item)
+)

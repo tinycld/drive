@@ -12,7 +12,7 @@ const GRANTS_AT_ONCE = 200
 
 async function ownRoles(db: ReadDb, userId: string, itemId: string) {
     const rows = await db.find('drive/access', {
-        where: { item: { _eq: itemId }, user: { _eq: userId } },
+        where: { item: { _eq: itemId }, user: { _eq: userId }, hidden: { _eq: false } },
         fields: ['role'] as const,
         limit: GRANTS_AT_ONCE,
     })
@@ -34,6 +34,7 @@ async function groupRoles(db: ReadDb, userId: string, itemId: string) {
             where: {
                 item: { _eq: itemId },
                 group_id: { _in: seats.map(seat => seat.group_id) },
+                hidden: { _eq: false },
             },
             fields: ['role'] as const,
             limit: GRANTS_AT_ONCE,

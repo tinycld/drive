@@ -77,8 +77,10 @@ const items: CollectionDefinition<typeof itemFields, never> = collection({
         read: row =>
             or(
                 eq(row.owner, user.id),
-                exists(access, a => and(eq(a.item, row.id), eq(a.user, user.id))),
-                throughGroup(access, a => eq(a.item, row.id))
+                exists(access, a =>
+                    and(eq(a.item, row.id), eq(a.user, user.id), eq(a.hidden, false))
+                ),
+                throughGroup(access, a => and(eq(a.item, row.id), eq(a.hidden, false)))
             ),
         // `server/access-rows.ts` checks the right to write the parent and the document
         create: row => and(notGuest(), eq(row.owner, user.id)),
@@ -86,17 +88,18 @@ const items: CollectionDefinition<typeof itemFields, never> = collection({
             or(
                 eq(row.owner, user.id),
                 exists(access, a =>
-                    and(eq(a.item, row.id), eq(a.user, user.id), eq(a.can_write, true))
+                    and(
+                        eq(a.item, row.id),
+                        eq(a.user, user.id),
+                        eq(a.can_write, true),
+                        eq(a.hidden, false)
+                    )
                 ),
-                throughGroup(access, a => and(eq(a.item, row.id), eq(a.can_write, true)))
-            ),
-        delete: row =>
-            or(
-                eq(row.owner, user.id),
-                exists(access, a =>
-                    and(eq(a.item, row.id), eq(a.user, user.id), eq(a.role, 'owner'))
+                throughGroup(access, a =>
+                    and(eq(a.item, row.id), eq(a.can_write, true), eq(a.hidden, false))
                 )
             ),
+        // No `delete`: a delete takes all below the item with it, also the items of other people. The server deletes
     },
     // `owner` and `attached_to` come with the create, so `server/guards.ts` holds them after it
     fieldRules: { created_by: ofServer, trashed_root: ofServer, preview: ofServer },
@@ -104,6 +107,12 @@ const items: CollectionDefinition<typeof itemFields, never> = collection({
 
 const ownsItem = (item: FieldRef<'ordered' | 'equality', string>) =>
     exists(items, i => and(eq(i.id, item), eq(i.owner, user.id)))
+
+// The user owns the topmost folder above the item
+const ownsTree = (item: FieldRef<'ordered' | 'equality', string>) =>
+    exists(access, a =>
+        and(eq(a.item, item), eq(a.user, user.id), eq(a.role, 'owner'), eq(a.hidden, false))
+    )
 
 const shares = collection({
     fields: {
@@ -121,11 +130,11 @@ const shares = collection({
         { fields: ['group_id'] },
     ],
     rules: {
-        read: row => or(ownsItem(row.item), eq(row.user, user.id)),
+        read: row => or(ownsItem(row.item), ownsTree(row.item), eq(row.user, user.id)),
         create: row => and(notGuest(), ownsItem(row.item)),
-        update: row => and(notGuest(), ownsItem(row.item)),
+        update: row => and(notGuest(), or(ownsItem(row.item), ownsTree(row.item))),
         // The person of a share can leave
-        delete: row => or(ownsItem(row.item), eq(row.user, user.id)),
+        delete: row => or(ownsItem(row.item), ownsTree(row.item), eq(row.user, user.id)),
     },
     fieldRules: { created_by: ofServer },
 })
@@ -139,13 +148,15 @@ const accessFields = {
     group_id: relation('user_groups', { onDelete: 'cascade' }),
     role: enumOf(ITEM_ROLES, { required: true }),
     can_write: bool({ required: true, default: false }),
+    // The row gives nothing, such as for an item in the trash. The owner of the item needs no row
+    hidden: bool({ required: true, default: false }),
 }
 
 const access: CollectionDefinition<typeof accessFields, never> = collection({
     fields: accessFields,
     indexes: [
         { fields: ['user', 'item'] },
-        { fields: ['item', 'share'] },
+        { fields: ['item', 'share'], unique: true },
         { fields: ['share'] },
         { fields: ['group_id'] },
     ],
@@ -159,7 +170,11 @@ const item_state = collection({
         is_starred: bool({ required: true, default: false }),
         last_viewed_at: date(),
     },
-    indexes: [{ fields: ['user', 'item'], unique: true }, { fields: ['item'] }],
+    indexes: [
+        { fields: ['user', 'item'], unique: true },
+        { fields: ['item'] },
+        { fields: ['user', 'last_viewed_at'] },
+    ],
     rules: {
         read: row => eq(row.user, user.id),
         create: row => and(eq(row.user, user.id), canReadItem(row.item)),

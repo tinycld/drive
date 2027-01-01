@@ -82,6 +82,25 @@ test('the seed runs two times and gives the same rows', () => {
     }
 })
 
+// The token of a seed is not a secret, so a server that people reach gets no link
+test('an environment that is not a test gets no share link', () => {
+    const data = mkdtempSync(join(tmpdir(), 'drive-seed-'))
+    try {
+        const { status, stderr } = spawnSync(
+            binary,
+            ['seed', '--env', 'dev', '--data', data, '--app', root],
+            {
+                encoding: 'utf8',
+                env: { ...process.env, FERROBASE_HTTP_PUBLIC_URL: 'http://127.0.0.1' },
+            }
+        )
+        expect(status, stderr).toBe(0)
+        expect(counts(data)).toMatchObject({ drive_share_links: 0, drive_versions: 1 })
+    } finally {
+        rmSync(data, { recursive: true, force: true })
+    }
+})
+
 test('the collaborator reads the shared items and no other', async () => {
     const collaborator = await signInAs('collaborator@tinycld.org')
     const seen = await rows(collaborator, 'drive/items')

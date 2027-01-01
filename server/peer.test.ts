@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { newId, type Row } from '@ferrobase/client'
+import { createAuth, memoryStorage } from '@ferrobase/client/auth'
 import { startServer } from '@ferrobase/client/testing'
 import {
     denied,
@@ -122,6 +123,15 @@ const groupNow = () => insert(manager, 'user_groups', { id: newId(), name: `Crew
 const roleOf = async ({ connection }: SignedInClient, item: { id: string }) =>
     (await connection.call('drivestub.role' as never, item.id as never)) as unknown as string | null
 
+const roleOfUser = async (
+    { connection }: SignedInClient,
+    user: { id: string },
+    item: { id: string }
+) => {
+    const ask = { user: user.id, item: item.id }
+    return (await connection.call('drivestub.roleOfUser' as never, ask as never)) as unknown
+}
+
 const commentIds = async (user: SignedInClient) => (await rows(user, COMMENTS)).map(row => row.id)
 
 describe('a peer of drive', () => {
@@ -180,15 +190,68 @@ describe('a peer of drive', () => {
         expect(await roleOf(person, { id: newId() })).toBeNull()
     })
 
+    test('roleOn gives a disabled user nothing', async () => {
+        const owner = await member()
+        const person = await member()
+        const item = await make(owner)
+        await share(owner, item, { user: person.id, role: 'editor' })
+        const roles = async () => [
+            await roleOfUser(manager, owner, item),
+            await roleOfUser(manager, person, item),
+        ]
+        expect(await roles()).toEqual(['owner', 'editor'])
+
+        const auth = createAuth({
+            url: server.url,
+            storage: memoryStorage(),
+            plainStorage: memoryStorage(),
+        })
+        await auth.signIn('admin@tinycld.org', 'AdminPass1234!')
+        await auth.reauth({ password: 'AdminPass1234!' })
+        for (const user of [owner, person]) {
+            user.connection.close()
+            await auth.admin.update(user.id, { disabled: true })
+        }
+
+        expect(await roles()).toEqual([null, null])
+    })
+
+    test('a hidden row of access gives a peer nothing', async () => {
+        const owner = await member()
+        const person = await member()
+        const item = await make(owner)
+        const comment = await insert(owner, COMMENTS, commentOn(item))
+        await share(owner, item, { user: person.id, role: 'editor' })
+        expect(await commentIds(person)).toContain(comment.id)
+
+        for (const row of await rows(owner, 'drive/access')) {
+            if (row.item === item.id) {
+                await server.records.update('drive/access', String(row.id), { hidden: true })
+            }
+        }
+
+        expect(await commentIds(person)).not.toContain(comment.id)
+        await expect(insert(person, COMMENTS, commentOn(item))).rejects.toMatchObject(denied)
+        expect(await roleOf(person, item)).toBeNull()
+        expect(await commentIds(owner)).toContain(comment.id)
+        expect(await roleOf(owner, item)).toBe('owner')
+    })
+
     test('a group gives a guest nothing', async () => {
         const owner = await member()
         const guest = await clients.signIn('guest')
+        const inGroup = await member()
         const item = await make(owner, { is_folder: true })
         const group = await groupNow()
         await share(owner, item, { group_id: group.id, role: 'editor' })
         const comment = await insert(owner, COMMENTS, commentOn(item))
         const seat = newId()
         addSeat(seat, group.id, guest.id)
+        // The control: a member with the same membership row reads, so only the role of the guest stops the guest
+        addSeat(newId(), group.id, inGroup.id)
+        expect((await rows(inGroup, ITEMS)).map(row => row.id)).toContain(item.id)
+        expect(await commentIds(inGroup)).toContain(comment.id)
+        expect(await roleOf(inGroup, item)).toBe('editor')
         const seats = await rows(manager, 'group_members')
         expect(seats.map(row => row.id)).toContain(seat)
         // With full access to both packages, only the rules refuse

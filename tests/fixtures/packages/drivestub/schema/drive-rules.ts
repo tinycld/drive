@@ -14,7 +14,7 @@ import {
 import { throughGroup } from './through-group'
 
 const items = peerCollection('drive/items', ['owner'])
-const access = peerCollection('drive/access', ['item', 'user', 'group_id', 'can_write'])
+const access = peerCollection('drive/access', ['item', 'user', 'group_id', 'can_write', 'hidden'])
 
 /** A field of the row that has the id of an item, such as `row.item`. */
 type ItemRef = FieldRef<'ordered' | 'equality', string>
@@ -26,8 +26,8 @@ const isOwnedByUser = (item: ItemRef) =>
 export function canReadItem(item: ItemRef): RuleExpr {
     return or(
         isOwnedByUser(item),
-        exists(access, a => and(eq(a.item, item), eq(a.user, user.id))),
-        throughGroup(access, a => eq(a.item, item))
+        exists(access, a => and(eq(a.item, item), eq(a.user, user.id), eq(a.hidden, false))),
+        throughGroup(access, a => and(eq(a.item, item), eq(a.hidden, false)))
     )
 }
 
@@ -35,7 +35,9 @@ export function canReadItem(item: ItemRef): RuleExpr {
 export function canWriteItem(item: ItemRef): RuleExpr {
     return or(
         isOwnedByUser(item),
-        exists(access, a => and(eq(a.item, item), eq(a.user, user.id), eq(a.can_write, true))),
-        throughGroup(access, a => and(eq(a.item, item), eq(a.can_write, true)))
+        exists(access, a =>
+            and(eq(a.item, item), eq(a.user, user.id), eq(a.can_write, true), eq(a.hidden, false))
+        ),
+        throughGroup(access, a => and(eq(a.item, item), eq(a.can_write, true), eq(a.hidden, false)))
     )
 }

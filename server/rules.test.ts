@@ -136,7 +136,7 @@ async function groupWith(...users: { id: string }[]) {
 }
 
 describe('the owner', () => {
-    test('the owner makes, reads, changes and deletes an item', async () => {
+    test('the owner makes, reads and changes an item, and does not delete it', async () => {
         const owner = await member()
         const folder = await makeFolder(owner)
         const item = await make(owner, { parent: folder.id })
@@ -147,8 +147,8 @@ describe('the owner', () => {
         })
         await update(owner, ITEMS, item.id, { name: 'Renamed', description: 'A note' })
         expect(await stored(owner, ITEMS, item.id)).toMatchObject({ name: 'Renamed' })
-        await remove(owner, ITEMS, item.id)
-        expect(await stored(owner, ITEMS, item.id)).toBeUndefined()
+        await expect(remove(owner, ITEMS, item.id)).rejects.toMatchObject(denied)
+        expect(await stored(owner, ITEMS, item.id)).toBeDefined()
     })
 
     test('the file of an item has no limit of the package', () => {
@@ -413,8 +413,10 @@ describe('groups, guests and disabled users', () => {
 
         expect((await other.fetch('/api/auth/me')).status).toBe(401)
         expect((await other.fetch(`/api/files/${file}`)).status).toBe(401)
-        await expect(update(other, ITEMS, item.id, { name: 'No' })).rejects.toThrow()
-        await expect(remove(other, ITEMS, own.id)).rejects.toThrow()
+        // The server ends the session before a rule runs. `peer.test.ts` proves the disabled case of `roleOn`
+        const ended = { code: 'session_ended' }
+        await expect(update(other, ITEMS, item.id, { name: 'No' })).rejects.toMatchObject(ended)
+        await expect(update(other, ITEMS, own.id, { name: 'No' })).rejects.toMatchObject(ended)
     })
 })
 

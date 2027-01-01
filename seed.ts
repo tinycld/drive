@@ -14,7 +14,7 @@ import {
 const OWNER = 'user@tinycld.org'
 const OTHER = 'collaborator@tinycld.org'
 
-// Test data, not a secret: the seed of core refuses the environments that real people use
+// A fixed token for the specs. It is not a secret
 const LINK_TOKEN = 'SeedShareLinkOfTheJokes'.padEnd(64, '0')
 
 // The hooks of `server/access-rows.ts` give each item its rows of `drive/access`, so the order matters: a folder and its
@@ -146,7 +146,10 @@ async function storedBytes(ctx: SeedContext, asset: string) {
     return { file, size: bytes.byteLength }
 }
 
+// Only a test environment gets a link. A seed cannot make a secret: `crypto.getRandomValues` in a seed run gives the
+// same values at each run, so each person with the code would know the token
 async function putLink(ctx: SeedContext, owner: string) {
+    if (ctx.env !== 'test' && !ctx.env.startsWith('test-')) return
     await ctx.put('drive/share_links', {
         id: ctx.id(`link:${LINKED}`),
         token: LINK_TOKEN,

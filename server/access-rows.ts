@@ -5,6 +5,7 @@ import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 
 const ROWS_AT_ONCE = 200
+const DEPTH_AT_MOST = 256
 
 const noFolder = () => reject('no_such_folder', 'This folder does not exist.', { field: 'parent' })
 const noItem = () => reject('no_such_item', 'This file does not exist.', { field: 'attached_to' })
@@ -51,11 +52,11 @@ hooks.before('drive/shares', 'create', async ({ record, user, authority, db }) =
     if (record.user === item.owner) {
         throw reject('share_with_owner', 'This person owns the file already.', { field: 'user' })
     }
-    const person = await db.get('users', record.user, { fields: ['disabled'] as const })
-    if (person?.disabled !== false) {
-        throw reject('share_disabled_user', 'You cannot share with this person.', {
-            field: 'user',
-        })
+    const fields = ['disabled', 'deleted'] as const
+    const person = await db.get('users', record.user, { fields })
+    // One answer for an unknown, a deleted and a disabled person
+    if (person === null || person.disabled !== false || person.deleted !== false) {
+        throw reject('share_disabled_user', 'This person cannot get a share.', { field: 'user' })
     }
 })
 
@@ -64,7 +65,7 @@ async function grantsOf(db: Tx, itemId: string) {
     const read = (after: string) =>
         db.find('drive/access', {
             where: { item: { _eq: itemId }, id: { _gt: after } },
-            fields: ['share', 'user', 'group_id', 'role', 'can_write'] as const,
+            fields: ['share', 'user', 'group_id', 'role', 'can_write', 'hidden'] as const,
             orderBy: [{ field: 'id', direction: 'asc' }],
             limit: ROWS_AT_ONCE,
         })
@@ -77,9 +78,25 @@ async function grantsOf(db: Tx, itemId: string) {
     return grants
 }
 
+/** The owner of the topmost folder above the item, or of the item itself. */
+async function treeOwner(db: Tx, itemId: string) {
+    let id = itemId
+    for (let step = 0; step < DEPTH_AT_MOST; step += 1) {
+        const fields = ['owner', 'parent', 'attached_to'] as const
+        const item = await db.get('drive/items', id, { fields })
+        if (item === null) return null
+        const above = item.attached_to || item.parent
+        if (!above) return item.owner
+        id = above
+    }
+    // With no end found, nothing says who owns the tree
+    throw reject('folder_too_deep', 'The folders are too deep.', { field: 'parent' })
+}
+
 /**
- * Gives a new item the rows of its folder, or of its document for an attached file, which no row lets anybody write.
- * The owner of that folder or document reaches the item too.
+ * Gives a new item the shares of its folder, or of its document for an attached file, which no row lets anybody write.
+ * The owner of the topmost folder reaches the item too. The owner of a folder between gets nothing: that person reads
+ * through a share, which can end.
  */
 async function inherit(
     db: Tx,
@@ -87,25 +104,24 @@ async function inherit(
     sourceId: string,
     isAttached: boolean
 ) {
-    const source = await db.get('drive/items', sourceId, { fields: ['owner'] as const })
-    if (source === null) return
+    const owner = await treeOwner(db, sourceId)
     const grants = await grantsOf(db, sourceId)
-    const isOwnerRow = (grant: (typeof grants)[number]) => !grant.share && grant.role === 'owner'
+    // A row with no share is the row of the tree owner, which comes from `treeOwner`
+    const rows = grants.filter(grant => grant.share)
     // The owner of the item needs no row of their own
-    const rows = grants.filter(grant => !(isOwnerRow(grant) && grant.user === item.owner))
-    const hasSourceOwner = rows.some(grant => isOwnerRow(grant) && grant.user === source.owner)
-    if (source.owner && source.owner !== item.owner && !hasSourceOwner) {
+    if (owner && owner !== item.owner) {
         rows.push({
             id: '',
             _version: 0,
             share: null,
-            user: source.owner,
+            user: owner,
             group_id: null,
             role: 'owner',
             can_write: true,
+            hidden: false,
         })
     }
-    for (const { share, user, group_id, role, can_write } of rows) {
+    for (const { share, user, group_id, role, can_write, hidden } of rows) {
         await db.create('drive/access', {
             item: item.id,
             share,
@@ -113,16 +129,36 @@ async function inherit(
             group_id,
             role: isAttached ? 'viewer' : role,
             can_write: can_write && !isAttached,
+            hidden,
         })
     }
 }
 
+/**
+ * A person who moves the item of another person cannot take it from its owner: the owner has a right on the new folder.
+ * It runs before the commit, so a folder of the same write has its rows.
+ */
+async function requireOwnerReach(
+    db: Tx,
+    userId: string | undefined,
+    item: { owner?: string; parent?: string | null }
+) {
+    if (userId && userId === item.owner) return
+    // With no caller, nothing says who writes. The root is no folder of the owner's tree
+    if (!userId || !item.owner || !item.parent) throw noFolder()
+    if ((await roleOn(db, { id: item.owner }, item.parent)) === null) throw noFolder()
+}
+
 // In the order of the changes, so a folder has its rows before an item of the same write reads them
-hooks.beforeCommit('drive/items', async ({ changes, db }) => {
-    for (const { operation, record } of changes) {
-        if (operation !== 'create' || record === null) continue
-        const sourceId = record.attached_to || record.parent
-        if (sourceId) await inherit(db, record, sourceId, Boolean(record.attached_to))
+hooks.beforeCommit('drive/items', async ({ changes, db, user, authority }) => {
+    for (const { operation, record, old } of changes) {
+        if (record === null) continue
+        if (operation === 'create') {
+            const sourceId = record.attached_to || record.parent
+            if (sourceId) await inherit(db, record, sourceId, Boolean(record.attached_to))
+        } else if (authority === 'user' && (record.parent || null) !== (old?.parent || null)) {
+            await requireOwnerReach(db, user?.id, record)
+        }
     }
 })
 

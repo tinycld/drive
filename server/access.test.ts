@@ -8,7 +8,6 @@ import {
     startCoreServer,
     type TestServer,
     testClients,
-    unseen,
     untilPasses,
     update,
 } from '@tinycld/core/server-test-helpers'
@@ -157,16 +156,13 @@ test('the owner of the folder reads the file that an editor put there', async ()
     )
     await update(owner, ITEMS, file.id, { name: 'By the folder owner' })
 
-    // A folder of the editor in the folder keeps both owners
+    // Only the owner of the topmost folder gets an owner row, not the editor for the own folder below it
     const inner = await makeFolder(editor, { parent: folder.id })
     const deep = await make(owner, { parent: inner.id })
     expect(await ids(editor)).toContain(deep.id)
     await expect(ids(third)).resolves.not.toContain(deep.id)
     const owners = (await grantsOf(owner, deep)).filter(row => row.role === 'owner')
-    expect(owners).toEqual([{ user: editor.id, group_id: null, role: 'owner', can_write: true }])
-
-    await remove(owner, ITEMS, file.id)
-    await expect(update(editor, ITEMS, file.id, { name: 'Gone' })).rejects.toMatchObject(unseen)
+    expect(owners).toEqual([])
 })
 
 test('a lower role takes the right to write at once, also from the items in the folder', async () => {

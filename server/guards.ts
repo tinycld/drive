@@ -24,9 +24,15 @@ function keep(
     }
 }
 
-hooks.guard('drive/items', 'update', async ({ values, old }) =>
-    keep(values, old, ['owner', 'attached_to'])
-)
+const folderWithFile = () => reject('folder_with_file', 'A folder has no file.', { field: 'file' })
+
+hooks.guard('drive/items', 'create', async ({ values }) => {
+    if (values.is_folder && values.file) throw folderWithFile()
+})
+hooks.guard('drive/items', 'update', async ({ values, old }) => {
+    keep(values, old, ['owner', 'attached_to', 'is_folder'])
+    if (old?.is_folder && values.file) throw folderWithFile()
+})
 hooks.guard('drive/shares', 'update', async ({ values, old }) =>
     keep(values, old, ['item', 'user', 'group_id'])
 )
