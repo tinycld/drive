@@ -64,6 +64,7 @@ A download or a copy can miss the last seconds of typing in a document that is o
 
 - A move or a copy onto a file puts the old file in the trash. Some apps save in this way. The new file does not have the shares, links, stars and versions of the old one: restore the old file to get them.
 - The largest upload is the limit of the server (100 MB if your administrator did not change it).
+- When the storage is full, you cannot add a file, replace a file or copy a file. You can still move, rename and delete, and make folders.
 - A folder that is shared with very many people cannot go to the trash in one step.
 - Sharing, public links, version history and search in content are only in the web app.
 

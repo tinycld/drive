@@ -219,23 +219,97 @@ describe('a PUT', () => {
         expect(await versionsOf(user, await one(user, 'Kept.txt'))).toEqual([])
         expect(await named(user, 'New.txt')).toEqual([])
     })
+})
 
-    test('a full storage refuses a PUT', async () => {
-        const row = { id: newId(), app: 'core', name: 'storage_limit_bytes' }
-        await insert(manager, 'core/settings', { ...row, value: 0 })
-        const { user, put } = await computer()
-        await put('First.txt', 'x'.repeat(200))
+const number = (sql: string, ...values: string[]) =>
+    database(db => Number(db.prepare(sql).get(...values)?.n ?? 0))
+const usedBy = (user: { id: string }) =>
+    number('SELECT bytes AS n FROM core_storage_usage WHERE entry = ?', `drive:${user.id}`)
+const filesHeld = () => number('SELECT count(*) AS n FROM _file_refs')
+
+/** Room for `bytes` more for each user, counted from what `user` uses now. */
+async function room(user: { id: string }, bytes: number) {
+    const name = 'storage_limit_bytes'
+    const made = (await rows(manager, 'core/settings')).find(row => row.name === name)
+    const row =
+        made ??
+        (await insert(manager, 'core/settings', { id: newId(), app: 'core', name, value: 0 }))
+    const id = String(row.id)
+    const value = usedBy(user)
+    onTestFinished(async () => {
+        await update(manager, 'core/settings', id, { value: 0 })
+    })
+    await update(manager, 'core/settings', id, { value: value + bytes })
+}
+
+// A file client gives no size, so `dav` asks for room for one byte before the write
+describe('a full storage', () => {
+    const FULL = 'The storage is full. Nothing changed.'
+
+    async function filled() {
+        const alice = await computer()
+        await alice.send('MKCOL', 'Source')
+        await alice.put('Source/In it.txt', 'in it')
+        await alice.put('First.txt', 'first')
         await server.jobs.idle()
-        onTestFinished(async () => {
-            await update(manager, 'core/settings', row.id, { value: 0 })
-        })
-        await update(manager, 'core/settings', row.id, { value: 100 })
-        // A file client gives no size, and the server reads it only after the write
-        expect((await put('Second.txt', 'more')).status).toBe(403)
-        const over = await put('First.txt', 'less')
-        expect(over.status).toBe(507)
-        expect(over.text).toContain('storage is full')
-        expect(await named(user, 'Second.txt')).toEqual([])
+        await room(alice.user, 0)
+        return { alice, before: { used: usedBy(alice.user), files: filesHeld() } }
+    }
+
+    test.each([
+        ['a PUT of a new file', 'PUT', 'New.txt'],
+        ['a PUT over a file', 'PUT', 'First.txt'],
+        ['a COPY of a file', 'COPY', 'First.txt'],
+        ['a COPY of a folder with a file', 'COPY', 'Source'],
+    ])('%s gives 507 with the text, and leaves nothing', async (_, method, path) => {
+        const { alice, before } = await filled()
+        const answer =
+            method === 'PUT'
+                ? await alice.put(path, 'changed')
+                : await alice.move(path, 'Copy', 'COPY')
+        expect(answer.status).toBe(507)
+        expect(answer.text).toContain(FULL)
+        await server.jobs.idle()
+        expect(namesOf(await alice.list())).toEqual(['First.txt', 'Source'])
+        expect((await alice.send('GET', 'First.txt')).text).toBe('first')
+        expect(await versionsOf(alice.user, await one(alice.user, 'First.txt'))).toEqual([])
+        expect([usedBy(alice.user), filesHeld()]).toEqual([before.used, before.files])
+        expect(hiddenFaults(temporary)).toEqual([])
+    })
+
+    test('a MKCOL, a MOVE, a rename and a COPY of empty folders work', async () => {
+        const { alice } = await filled()
+        expect((await alice.send('MKCOL', 'Made')).status).toBe(201)
+        expect((await alice.move('First.txt', 'Made/First.txt')).status).toBe(201)
+        expect((await alice.move('Made/First.txt', 'Made/Renamed.txt')).status).toBe(201)
+        await alice.send('MKCOL', 'Made/Empty')
+        await alice.move('Made/Renamed.txt', 'Renamed.txt')
+        expect((await alice.move('Made', 'Folders', 'COPY')).status).toBe(201)
+        await server.jobs.idle()
+        expect(namesOf(await alice.list('Folders'))).toEqual(['Empty'])
+    })
+
+    test('a PUT over a file asks for the storage of its owner', async () => {
+        const alice = await computer()
+        const bob = await computer()
+        const team = await makeFolder(alice.user, { name: 'Team' })
+        await share(alice.user, team, bob.user, 'editor')
+        await alice.put('Team/Of Alice.txt', 'x'.repeat(200))
+        await bob.put('Of Bob.txt', 'x'.repeat(600))
+        await server.jobs.idle()
+        // Bob is over this limit. Alice has room, also for the version of the old content
+        await room(alice.user, 250)
+        expect((await bob.put('New of Bob.txt', 'new')).status).toBe(507)
+        expect((await bob.put('Team/Of Alice.txt', 'changed')).status).toBe(204)
+    })
+
+    test('read-only access is refused before the question about room', async () => {
+        const { alice } = await filled()
+        const row = { id: newId(), user: alice.user.id, pkg: 'drive', access: 'readonly' }
+        await insert(manager, 'core/org_pkg_access', row)
+        for (const path of ['First.txt', 'New.txt']) {
+            expect((await alice.put(path, 'changed')).status).toBe(403)
+        }
     })
 })
 
@@ -504,28 +578,8 @@ describe('the tree', () => {
 describe('a COPY that fails', () => {
     const FIRST = 'a'.repeat(200)
 
-    const number = (sql: string, ...values: string[]) =>
-        database(db => Number(db.prepare(sql).get(...values)?.n ?? 0))
-    const usedBy = (user: { id: string }) =>
-        number('SELECT bytes AS n FROM core_storage_usage WHERE entry = ?', `drive:${user.id}`)
     const marked = (user: { id: string }) =>
         number('SELECT count(*) AS n FROM drive_items WHERE owner = ? AND trashed_at = 1', user.id)
-    const filesHeld = () => number('SELECT count(*) AS n FROM _file_refs')
-
-    /** Room for `bytes` more for each user, counted from what `user` uses now. */
-    async function room(user: { id: string }, bytes: number) {
-        const name = 'storage_limit_bytes'
-        const made = (await rows(manager, 'core/settings')).find(row => row.name === name)
-        const row =
-            made ??
-            (await insert(manager, 'core/settings', { id: newId(), app: 'core', name, value: 0 }))
-        const id = String(row.id)
-        const value = usedBy(user)
-        onTestFinished(async () => {
-            await update(manager, 'core/settings', id, { value: 0 })
-        })
-        await update(manager, 'core/settings', id, { value: value + bytes })
-    }
 
     /** `Source` with a file, and a folder with a second file below: two steps of the COPY. */
     async function source() {
@@ -556,7 +610,7 @@ describe('a COPY that fails', () => {
     ])('at the %s file leaves no row, no file and a free name', async (_, bytes) => {
         const { alice, before } = await source()
         await room(alice.user, bytes)
-        expect((await alice.move('Source', 'Copy', 'COPY')).status).toBe(403)
+        expect((await alice.move('Source', 'Copy', 'COPY')).status).toBe(507)
         await expectNothingLeft(alice, before)
         expect((await alice.send('MKCOL', 'Copy')).status).toBe(201)
     })
@@ -569,7 +623,7 @@ describe('a COPY that fails', () => {
         await server.jobs.idle()
         const before = { used: usedBy(alice.user), files: filesHeld() }
         await room(alice.user, 1)
-        expect((await alice.move('Source', 'Team/Copy', 'COPY')).status).toBe(403)
+        expect((await alice.move('Source', 'Team/Copy', 'COPY')).status).toBe(507)
         await expectNothingLeft(alice, before)
         expect(namesOf(await bob.list('Team'))).toEqual([])
     })

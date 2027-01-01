@@ -45,7 +45,7 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 
 - The address of the files of a user is `/dav/files/<user id>/drive/`. A list of `/drive/` or `/dav/` does not show `files/`, and the app shows no user id yet.
 - A PUT over a file keeps the old content as a version. With no room, or above 1 GiB, it answers 507.
-- A new file has `size` 1 until the job reads the real size, so a full storage refuses it (403, no text).
+- A file client gives no size. So before a new file, a PUT over a file and each file of a COPY, the hook asks for room for one byte: a full storage answers 507 with a text. The write refuses a file that is larger than the rest (403, no text). A folder, a MOVE and a rename ask nothing.
 - A MOVE or a COPY onto an item puts that item in the trash. The shares, links, stars and versions stay with it.
 - A DELETE writes `trashed_at`, and a walk of `dav` marks the items below.
 - The home has no item that is shared only with a group, until G161 of Ferrobase. It has the attached images of the user in its root.

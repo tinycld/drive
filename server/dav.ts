@@ -3,6 +3,7 @@
 // checks that it makes before a write.
 import { db, files, registries } from 'ferrobase:server'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
+import { type RoomDb, storageRoom } from '@tinycld/core/server/quota/storage-room'
 import { RIGHTS_AT_MOST, sharedTooOften } from '@tinycld/drive/shared/limits'
 import { countShown } from './tree'
 import { keepVersion, newestHolds } from './versions'
@@ -52,17 +53,30 @@ interface Write {
     set: Readonly<Record<string, unknown>>
 }
 
-async function beforeWrite({ user, resource, create, set }: Write) {
+/**
+ * A full storage gets a text before the bytes come. A file client gives no size, so this asks for one byte, and the write
+ * still refuses a file that is larger than the rest.
+ */
+async function askRoom(roomDb: RoomDb, owner: string) {
+    const room = await storageRoom(roomDb, { package: 'drive', user: owner, bytes: 1 })
+    return room.hasRoom ? ok : refuse(507, STORAGE_FULL)
+}
+
+async function beforeWrite(roomDb: RoomDb, { user, resource, create, set }: Write) {
     // With no full access, the write itself is refused, and no version comes first
     if ((await packageAccessOf(db, { id: user }, 'drive')) !== 'full') return ok
-    // With `create`, `resource` is the folder of the new item
-    if (create || !resource) return ok
+    // With `create`, `resource` is the folder of the new item. A COPY asks for each of its files
+    if (create || !resource) return set.is_folder ? ok : askRoom(roomDb, user)
     const old = await db.get('drive/items', resource, {
-        fields: ['name', 'parent', 'file'] as const,
+        fields: ['name', 'parent', 'file', 'owner'] as const,
     })
     // A MOVE changes the name or the folder, and keeps the content
     const isReplaced = old?.name === set.name && (old?.parent || null) === textOf(set.parent)
-    return isReplaced && old?.file ? keepOld(resource, old.file, user) : ok
+    if (!old || !isReplaced) return ok
+    // The owner of the item pays for its file and its versions
+    const room = await askRoom(roomDb, old.owner)
+    if (room !== ok || !old.file) return room
+    return keepOld(resource, old.file, user)
 }
 
 /** The write refuses such a tree too (`server/tree.ts`), but a file client then gets no text. */
@@ -72,11 +86,11 @@ async function beforeDelete(item: string) {
     return refuse(403, sharedTooOften('trash', { moreThan: RIGHTS_AT_MOST }))
 }
 
-registries.provide('dav.hooks', async input => {
+registries.provide('dav.hooks', async (input, ctx) => {
     if (input.kind !== 'files') return ok
     if (input.event === 'beforeDelete') return beforeDelete(String(input.resource))
     if (input.event !== 'beforeWrite') return ok
-    return beforeWrite({
+    return beforeWrite(ctx.db, {
         user: input.user,
         resource: input.resource ?? null,
         create: input.create === true,
