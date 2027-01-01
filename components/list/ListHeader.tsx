@@ -11,6 +11,7 @@ import { View } from 'react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import { folderHref, sectionHref } from '../../lib/drive-hrefs'
 import { Breadcrumb } from './Breadcrumb'
+import { UploadButton } from './UploadButton'
 import { SortMenu, ViewToggle } from './ViewControls'
 
 export function ListHeader({ page }: { page: DrivePage }) {
@@ -48,6 +49,7 @@ export function ListHeader({ page }: { page: DrivePage }) {
                         isVisible={isPhone || page.view.mode === 'grid' || page.isError}
                     />
                     <ViewToggle page={page} />
+                    <UploadButton folder={page.folder} isVisible={page.canUpload} />
                 </View>
             </View>
         </View>

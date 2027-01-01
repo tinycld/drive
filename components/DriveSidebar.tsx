@@ -1,27 +1,43 @@
 import {
+    SidebarActionButton,
     SidebarDivider,
     SidebarItem,
     SidebarNav,
 } from '@tinycld/core/client/components/sidebar-primitives'
 import { openHelp, openHelpPackage } from '@tinycld/core/client/lib/help/open-help'
 import { useUrl } from '@tinycld/core/client/lib/use-url'
+import { Menu } from '@tinycld/core/client/ui/menu'
 import {
     Clock,
     HardDrive,
     HelpCircle,
     Laptop,
     type LucideIcon,
+    Plus,
     Star,
     Trash2,
+    Upload,
     UserPlus,
 } from 'lucide-react-native'
+import { useDriveRights } from '../hooks/use-drive-rights'
 import { openSection, SECTION_TITLES, type Section, sectionHref } from '../lib/drive-hrefs'
 import { useDriveUIStore } from '../stores/drive-ui-store'
 import { FolderTree } from './FolderTree'
+import { usePickUpload } from './list/UploadButton'
+
+/** The folder of the address, or null. The menu "New" puts into it. */
+function useShownFolder() {
+    const { pathname } = useUrl()
+    const start = `${sectionHref('files')}/folder/`
+    return pathname.startsWith(start) ? pathname.slice(start.length) : null
+}
 
 export function DriveSidebar() {
+    const folder = useShownFolder()
+    const { canWriteFolder } = useDriveRights(folder)
     return (
         <SidebarNav>
+            <NewMenu folder={folder} isVisible={canWriteFolder} />
             <SectionItem section="files" icon={HardDrive} />
             <FolderTree parent={null} depth={0} />
             <SidebarDivider />
@@ -44,6 +60,21 @@ export function DriveSidebar() {
                 onPress={() => openHelpPackage('drive')}
             />
         </SidebarNav>
+    )
+}
+
+function NewMenu({ folder, isVisible }: { folder: string | null; isVisible: boolean }) {
+    const upload = usePickUpload(folder)
+    if (!isVisible) return null
+    return (
+        <Menu
+            trigger={<SidebarActionButton label="New" icon={Plus} />}
+            placement="bottom-start"
+            presentation="popover"
+            title="New"
+        >
+            <Menu.Item label="Upload" icon={Upload} onSelect={upload} />
+        </Menu>
     )
 }
 

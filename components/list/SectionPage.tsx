@@ -6,11 +6,14 @@ import { useDrivePage } from '../../hooks/use-drive-page'
 import { type Section, sectionHref } from '../../lib/drive-hrefs'
 import { ItemsBody } from './ItemsBody'
 import { ListHeader } from './ListHeader'
+import { TreeDropZone } from './TreeDropZone'
+import { UploadRows } from './UploadRows'
 
 /** One page of the list: a section, or a folder of My Files. */
 export function SectionPage({ section, folder }: { section: Section; folder: string | null }) {
     const page = useDrivePage(section, folder)
     if (page.isGone) return <GoneFolder />
+    const shownIds = page.items.map(item => item.id)
     return (
         <View className="flex-1 bg-background">
             <DocumentTitle
@@ -18,7 +21,10 @@ export function SectionPage({ section, folder }: { section: Section; folder: str
                 title={section === 'files' && !folder ? undefined : page.title}
             />
             <ListHeader page={page} />
-            <ItemsBody page={page} />
+            <TreeDropZone folder={folder} isEnabled={page.canUpload}>
+                <UploadRows folder={folder} shownIds={shownIds} />
+                <ItemsBody page={page} />
+            </TreeDropZone>
         </View>
     )
 }
