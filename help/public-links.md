@@ -50,6 +50,19 @@ Opening a public link takes the recipient to a minimal viewer page at `/p/drive/
 
 Recipients can't see who else has access or any of your other files.
 
+## Commenting or editing with a code
+
+On a link with the commenter or editor role, a person with no account can sign in with a code:
+
+1. Enter your email address on the page of the link.
+2. Enter the code from the email. The code is good for 15 minutes.
+
+You then have a guest account, and the file is shared with you with the role of the link. A guest gets nothing else: not the folder that holds the file, and no other file.
+
+If you have an account of the organization, sign in with it. A code does not sign you in.
+
+The owner of the file should know that revoking or expiry of the link does **not** remove the guest. Remove the guest in the share dialog. While the link is open, a guest who signs in with a code again gets at least the role of the link.
+
 ## Sharing a folder by link
 
 You make a link to a folder the same way as a link to a file. A folder link is always view-only.

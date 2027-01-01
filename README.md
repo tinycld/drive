@@ -83,6 +83,18 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - A link of a person who is disabled is closed. It opens again when the account is enabled again.
 - A folder link: `children`, `thumb` and `zip` (`server/share/folder.ts`, `server/zip.ts`). A small picture has a ticket of the scope `drive-thumb`, so `/share/file` does not take it, and it counts nothing. A list has no owner, no person and no folder above the link.
 
+## A guest by code
+
+`POST /api/drive/share/code` (`email`) and `POST /api/drive/share/verify` (`id`, `code`, `name`), both with the session of a commentor or editor link (`server/share/guest.ts`). A viewer link gets `no_sign_in`, and so does a link of a demo user.
+
+- The code, the user and the session are those of Ferrobase: `codes.issue` with `proof: 'email'`, `codes.redeem`, `auth.users.ensure` with the role `guest`, and `auth.sessions.start`. A code is for one link, lives 15 minutes and ends after 5 wrong tries.
+- The guest gets a share of the item with the role of the link. A stronger share stays. A weaker one gets the role of the link, also when the owner made it weaker before.
+- The close or the end of a link does not end that share, and a change of the role of the link changes no share.
+- An owner, admin or member, and a guest with a second factor, get `full_sign_in`. A disabled user gets the answer of a wrong code.
+- The server keeps no address of a deleted user. So the address of a removed person makes a new guest, with this share only.
+- A guest has no write of the collections of drive: the level of a guest with no row is `none` for writes. A guest with a row of the level `none` in drive gets the share and a session, and reads nothing of drive.
+- A package that has the text of a document (text, calc) decides what its own collections give a guest.
+
 ## The zip
 
 - `POST /api/drive/zip` (`item`, a user) and `POST /api/drive/share/zip` (`folder`, a visitor) give an address. It is good for 60 s and one time. `GET /api/drive/zip?token=` is a `stream` route: it makes the tree of that time again and sends the zip while it reads the files, with no compression.

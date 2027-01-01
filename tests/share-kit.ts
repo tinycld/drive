@@ -177,7 +177,7 @@ export async function addressOf(session: Session, record: string): Promise<strin
     return address ?? null
 }
 
-export async function adminChange(user: SignedInClient, change: Row) {
+export async function adminChange(user: { id: string }, change: Row) {
     const answer = await manager.fetch(`/api/auth/admin/users/${user.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },

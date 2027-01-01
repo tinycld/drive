@@ -31,12 +31,15 @@ const ENTITIES: Record<string, string> = {
 const escaped = (text: string) =>
     text.replace(/[&<>"']/g, character => ENTITIES[character] ?? character)
 
+/** A line that has text of a user, as a subject that `mail.send` takes. */
+export const subjectOf = (line: string) =>
+    cutToBytes(line.toWellFormed().replace(HIDDEN, ' '), SUBJECT_BYTES)
+
 export function inviteMail({ sender, item, message, link }: InviteMail) {
-    const line = `${sender} shared "${item}" with you`.toWellFormed().replace(HIDDEN, ' ')
     const quoted = message ? `${message}\n\n` : ''
     const note = message ? `<p style="white-space: pre-wrap">${escaped(message)}</p>` : ''
     return {
-        subject: cutToBytes(line, SUBJECT_BYTES),
+        subject: subjectOf(`${sender} shared "${item}" with you`),
         text: `${sender} shared "${item}" with you.\n\n${quoted}Open: ${link}\n`,
         html:
             `<p><strong>${escaped(sender)}</strong> shared &quot;${escaped(item)}&quot; with you.</p>` +
