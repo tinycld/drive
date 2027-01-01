@@ -50,10 +50,12 @@ function cut(name: string) {
 }
 
 // Control characters, half characters, separators, the characters that Windows refuses in a name, and the characters
-// that turn the text or that nobody sees, which can show another extension than the file has
-const UNSAFE = /[\p{Cc}\p{Cs}/\\:<>?*|"\u200b-\u200f\u202a-\u202e\u2066-\u2069]/gu
+// that turn the text or that nobody sees, which can show another extension than the file has. U+200C and U+200D stay:
+// Persian, Indic scripts and joined emoji need them
+const UNSAFE =
+    /[\p{Cc}\p{Cs}/\\:<>?*|"\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/gu
 // Windows opens a device for such a name, also with an extension
-const DEVICE = /^(con|prn|aux|nul|(com|lpt)[0-9\u00b9\u00b2\u00b3]) *(\.|$)/i
+const DEVICE = /^(con|conin\$|conout\$|prn|aux|nul|(com|lpt)[0-9\u00b9\u00b2\u00b3]) *(\.|$)/i
 
 /** One part of a path: no separator, no drive letter, no device name, no control character, and never `.` or `..`. */
 export function safeSegment(name: string) {

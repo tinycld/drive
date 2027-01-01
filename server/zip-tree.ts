@@ -63,10 +63,15 @@ async function rowsIn(db: Pick<Tx, 'sql'>, root: string): Promise<Found[] | null
 // reads of at most `ZIP_ENTRIES_AT_MOST` rows
 const rowsBelow = (db: TreeDb, root: string) => db.transaction(tx => rowsIn(tx, root))
 
-const planned = (root: string, rows: Found[]) =>
-    planZip(root, rows.map(toZipRow), row =>
-        log.error('drive.zip', 'row_without_folder', { item: row.id, folder: row.parent })
-    )
+/** The entries of the rows. One line of the log for all rows with no folder: a tree can have thousands of them. */
+function planned(root: string, rows: Found[]) {
+    let count = 0
+    const entries = planZip(root, rows.map(toZipRow), () => {
+        count += 1
+    })
+    if (count > 0) log.error('drive.zip', 'rows_without_folder', { count, folder: root })
+    return entries
+}
 
 /** The rows that `reads` gives, without all below a row that it does not give. */
 async function readableOnly(root: string, rows: Found[], reads: ReadableIds) {

@@ -37,7 +37,16 @@ describe('safeSegment', () => {
         ['a\u202etxt.exe', 'a_txt.exe'],
         ['\u202a\u202b\u202c\u202d', '____'],
         ['\u2066\u2067\u2068\u2069', '____'],
-        ['a\u200bb\u200cc\u200dd\u200ee\u200ff', 'a_b_c_d_e_f'],
+        ['a\u200bb\u200ec\u200fd', 'a_b_c_d'],
+        ['a\u061cb\u2060c\ufeffd', 'a_b_c_d'],
+        ['CONIN$', '_CONIN$'],
+        ['conout$.txt', '_conout$.txt'],
+        // A joined emoji and a Persian word need U+200D and U+200C
+        ['\u{1f469}\u200d\u{1f4bb}.png', '\u{1f469}\u200d\u{1f4bb}.png'],
+        [
+            '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.txt',
+            '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645.txt',
+        ],
     ])('%j is %j', (name, safe) => {
         expect(safeSegment(name)).toBe(safe)
     })
