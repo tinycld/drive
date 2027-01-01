@@ -6,15 +6,28 @@ This is a feature package. It lives in `packages/drive/` of a TinyCld clone. It 
 
 ## State
 
-The package is in a conversion to Ferrobase. It has the schema, the rules, the access of each item and the seed. It has no screen for files yet: one page with the heading "My Files". It has no WebDAV entry. A move does not change the access of the item yet, and a new share does not yet reach the items that are already in a folder. The topics in `help/` describe the full feature set that the conversion must give.
+The package is in a conversion to Ferrobase. It has the schema, the rules, the access of each item and the seed. It has no screen for files yet: one page with the heading "My Files". It has no WebDAV entry. The topics in `help/` describe the full feature set that the conversion must give.
 
 ## Who can do what
 
-- No client deletes an item. A server function will do it.
+- No client deletes an item. `drive.deleteForever` does it.
 - A person who does not own an item moves it only inside the folders of the same tree owner, never to the root. The tree owner is the owner of the top folder.
 - A folder with items of other people does not leave its tree, also when its owner moves it.
 - Only the owner of the top folder gets access to each item below it. So the end of a share ends the access to all that the person does not own.
 - A person loses a hidden (trashed) item. Its owner does not.
+
+## The tree and the trash
+
+- The rows of `drive/access` that a write takes away go in that write. Jobs only add rows: `drive.spread-tree` gives the items below a new share or a moved folder their rows. `shares.spread_at` is null until it is done.
+- `trashed_at` with no `trashed_root` says that a person put this item in the trash. The items below are in the trash from that write on. `drive.mark-tree` gives them `trashed_at` and `trashed_root` later, for the lists only.
+- A restore shows only the top item in its write. `drive.mark-tree` shows the rows of the items below, in parts. The owner of an item reads it at once.
+- The owner of a document deletes an attached image with no trash.
+- A client trashes and restores with a write of `trashed_at`. The owner of the top folder does not see a trashed item of another person, and restores it with `drive.restore`.
+- `drive.deleteForever` starts the job `drive.delete-tree`.
+- A move or a move to the trash that changes more rows of `drive/access` than `RIGHTS_AT_MOST` (`shared/limits.ts`) is refused, until G199 of Ferrobase.
+- Within that bound, such a write can end in `hook_timeout`. A screen then calls `drive.countShared` and shows `treeTimeoutText` (`lib/tree-write-timeout.ts`).
+- Each walk down names the index with `INDEXED BY` (G215).
+- `migrations/0001_init.sql` changed in place (`drive_shares.spread_at`).
 
 ## Versions
 

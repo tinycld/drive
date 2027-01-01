@@ -1,5 +1,8 @@
 // A file stays with its owner: no client deletes an item, a move keeps the right of the owner, and the owner of a tree
 // keeps the right on all that is below it
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { newId, type Row } from '@ferrobase/client'
 import { type Auth, createAuth, memoryStorage } from '@ferrobase/client/auth'
 import {
@@ -14,8 +17,9 @@ import {
     unseen,
     update,
 } from '@tinycld/core/server-test-helpers'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import schema from '../schema'
+import { hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
 const SHARES = 'drive/shares'
@@ -27,12 +31,14 @@ const STATES = 'drive/item_state'
 const refused = (reason: string) => ({ code: 'rejected', reason })
 const noFolder = refused('no_such_folder')
 
+const temporary = mkdtempSync(join(tmpdir(), 'drive-tree-'))
 let server: TestServer
 let clients: ReturnType<typeof testClients>
 let admin: Auth['admin']
 
 beforeAll(async () => {
-    server = await startCoreServer()
+    vi.stubEnv('TMPDIR', temporary)
+    server = await startCoreServer().finally(() => vi.unstubAllEnvs())
     clients = testClients(server)
     const auth = createAuth({
         url: server.url,
@@ -47,7 +53,14 @@ beforeAll(async () => {
 afterAll(async () => {
     clients?.close()
     await server?.stop()
+    rmSync(temporary, { recursive: true, force: true })
 })
+
+/** For each group of move tests: the rows agree with the tree after each one. */
+async function rowsAgree() {
+    await server.jobs.idle()
+    expect(hiddenFaults(temporary)).toEqual([])
+}
 
 const member = () => clients.signIn('member')
 
@@ -106,6 +119,8 @@ describe('no client deletes an item', () => {
 })
 
 describe('a move by a person who is not the owner', () => {
+    afterEach(rowsAgree)
+
     test('an editor moves a file neither to an own folder nor to the root', async () => {
         const { alice, bob, folder, file } = await sharedFolder()
         const own = await makeFolder(bob)
@@ -170,6 +185,8 @@ async function attack() {
 }
 
 describe('a move that takes a folder from the owner of the tree', () => {
+    afterEach(rowsAgree)
+
     test('is refused, also when that person has a right on the new parent', async () => {
         const { alice, mallory, folder, grant, mine, back } = await attack()
         await insert(mallory, ITEMS, mine)
@@ -209,6 +226,8 @@ describe('a move that takes a folder from the owner of the tree', () => {
 const hasOthers = refused('folder_has_others_items')
 
 describe('a folder that leaves its tree with its owner', () => {
+    afterEach(rowsAgree)
+
     test('goes with the items of its owner only', async () => {
         const { bob, folder } = await sharedFolder()
         const ofBob = await makeFolder(bob, { parent: folder.id })
@@ -263,6 +282,8 @@ describe('a folder that leaves its tree with its owner', () => {
 const cycle = refused('folder_cycle')
 
 describe('a folder does not go into itself', () => {
+    afterEach(rowsAgree)
+
     /** A chain of folders of Alice, the top first. Bob edits the top one. */
     async function chain() {
         const { alice, bob, folder } = await sharedFolder()
@@ -492,6 +513,75 @@ describe('a share with a person who cannot get one', () => {
             message: 'This person cannot get a share.',
         }
         expect(answers).toEqual([expected, expected, expected])
+    })
+})
+
+describe('the names', () => {
+    const nameOf = async (user: SignedInClient, item: { id: string }) =>
+        (await rows(user, ITEMS)).find(row => row.id === item.id)?.name
+
+    const namesAtOnce = async (user: SignedInClient, values: Row) => {
+        const made = await Promise.all(
+            [1, 2, 3].map(() => make(user, { name: 'a.txt', ...values }))
+        )
+        const names = await Promise.all(made.map(item => nameOf(user, item)))
+        return names.sort()
+    }
+    const numbered = ['a (1).txt', 'a (2).txt', 'a.txt']
+
+    test('creates at one time get different names, in a folder and in the root', async () => {
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(alice)
+        expect(await namesAtOnce(alice, { parent: folder.id })).toEqual(numbered)
+        expect(await namesAtOnce(alice, {})).toEqual(numbered)
+        // The root has one name space for each owner
+        const own = await make(bob, { name: 'a.txt' })
+        expect(await nameOf(bob, own)).toBe('a.txt')
+    })
+
+    test('a rename and a move to a taken name get a number', async () => {
+        const alice = await member()
+        const folder = await makeFolder(alice)
+        await make(alice, { name: 'A.TXT', parent: folder.id })
+        const other = await make(alice, { name: 'b.txt', parent: folder.id })
+        await update(alice, ITEMS, other.id, { name: 'A.TXT' })
+        expect(await nameOf(alice, other)).toBe('A (1).TXT')
+        // A change of the case only is not a name that is taken
+        await update(alice, ITEMS, other.id, { name: 'A (1).txt' })
+        expect(await nameOf(alice, other)).toBe('A (1).txt')
+
+        const moved = await make(alice, { name: 'A.TXT' })
+        await update(alice, ITEMS, moved.id, { parent: folder.id })
+        expect(await nameOf(alice, moved)).toBe('A (1).TXT')
+    })
+
+    test('the two forms of an accent are one name, stored composed', async () => {
+        const alice = await member()
+        const composed = 'caf\u00e9.txt'
+        const parts = 'cafe\u0301.txt'
+        const first = await make(alice, { name: parts })
+        const second = await make(alice, { name: composed })
+        expect([await nameOf(alice, first), await nameOf(alice, second)]).toEqual([
+            composed,
+            'caf\u00e9 (1).txt',
+        ])
+        const third = await make(alice)
+        await update(alice, ITEMS, third.id, { name: parts })
+        expect(await nameOf(alice, third)).toBe('caf\u00e9 (2).txt')
+    })
+
+    test('the server gives the times, the writer and the type', async () => {
+        const alice = await member()
+        const before = Date.now()
+        const item = await make(alice, { name: 'a.docx', created_at: 5, updated: 5 })
+        const row = (await rows(alice, ITEMS)).find(found => found.id === item.id)
+        expect(row?.created_by).toBe(alice.id)
+        expect(Number(row?.created_at)).toBeGreaterThanOrEqual(before)
+        expect(row?.updated).toBe(row?.created_at)
+        expect(row?.mime_type).toBe(
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        )
     })
 })
 

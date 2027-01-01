@@ -242,6 +242,23 @@ describe('a peer of drive', () => {
         expect(await roleOf(owner, item)).toBe('owner')
     })
 
+    test("a peer's rule refuses a trashed item at once", async () => {
+        const owner = await member()
+        const person = await member()
+        const folder = await make(owner, { is_folder: true })
+        await share(owner, folder, { user: person.id, role: 'editor' })
+        const file = await make(owner, { parent: folder.id })
+        const comment = await insert(owner, COMMENTS, commentOn(file))
+        expect(await commentIds(person)).toContain(comment.id)
+
+        await update(owner, ITEMS, folder.id, { trashed_at: Date.now() })
+
+        expect(await commentIds(person)).not.toContain(comment.id)
+        await expect(insert(person, COMMENTS, commentOn(file))).rejects.toMatchObject(denied)
+        expect(await roleOf(person, file)).toBeNull()
+        expect(await commentIds(owner)).toContain(comment.id)
+    })
+
     test('a move of server code as the caller has the checks of a move', async () => {
         const alice = await member()
         const mallory = await member()

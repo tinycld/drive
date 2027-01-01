@@ -26,8 +26,15 @@ function keep(
 
 const folderWithFile = () => reject('folder_with_file', 'A folder has no file.', { field: 'file' })
 
-hooks.guard('drive/items', 'create', async ({ values }) => {
+const fixed = (field: string) => reject('field_fixed', 'You cannot change this.', { field })
+
+// Only server code (WebDAV) marks a running copy with this time, and takes the mark off
+const COPY_MARK = 1
+
+hooks.guard('drive/items', 'create', async ({ values, user }) => {
     if (values.is_folder && values.file) throw folderWithFile()
+    // A new item is not in the trash
+    if (values.trashed_at && user.session.kind !== 'server') throw fixed('trashed_at')
 })
 // The content of an item. A person gives it with the create, and `drive.replaceFile` changes it, which keeps the old
 // content as a version. A direct write would lose that content
@@ -39,6 +46,8 @@ hooks.guard('drive/items', 'update', async ({ values, old, user }) => {
     const isOfServer = user.session.kind === 'server'
     keep(values, old, ['owner', 'attached_to', 'is_folder', ...(isOfServer ? [] : CONTENT)])
     if (old?.is_folder && values.file) throw folderWithFile()
+    const ofCopy = values.trashed_at === COPY_MARK || old?.trashed_at === COPY_MARK
+    if (!isOfServer && 'trashed_at' in values && ofCopy) throw fixed('trashed_at')
 })
 hooks.guard('drive/shares', 'update', async ({ values, old }) =>
     keep(values, old, ['item', 'user', 'group_id'])

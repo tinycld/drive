@@ -129,6 +129,7 @@ CREATE TABLE "drive_shares" (
     "group_id" TEXT REFERENCES "user_groups"("id") ON DELETE CASCADE,
     "item" TEXT NOT NULL REFERENCES "drive_items"("id") ON DELETE CASCADE,
     "role" TEXT NOT NULL CONSTRAINT "ck_drive_shares_role" CHECK ("role" IN ('editor', 'commentor', 'viewer')),
+    "spread_at" INTEGER CONSTRAINT "ck_drive_shares_spread_at" CHECK ("spread_at" BETWEEN -8640000000000000 AND 8640000000000000),
     "user" TEXT REFERENCES "users"("id") ON DELETE CASCADE,
     "_version" INTEGER NOT NULL DEFAULT 1,
     "_seq" INTEGER NOT NULL DEFAULT 0

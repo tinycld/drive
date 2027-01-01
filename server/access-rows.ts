@@ -1,14 +1,37 @@
-// The rows of `drive/access`, and the checks of a write that a rule cannot make. A rule for "can write the parent, also
-// through a group" needs two join steps.
+// The writes of the tree: the checks that a rule cannot make, the fields that the server gives, and the rows of
+// `drive/access` that a write changes. A rule for "can write the parent, also through a group" needs two join steps.
 import { hooks, reject, type Tx } from 'ferrobase:server'
+import { mimeOf } from '@tinycld/drive/shared/mime'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
-
-const ROWS_AT_ONCE = 200
-const DEPTH_AT_MOST = 256
+import { freeNameOf } from './names'
+import {
+    giveRights,
+    grantsOf,
+    hasChildren,
+    hideTree,
+    insertRights,
+    isInTrash,
+    type Place,
+    placeOf,
+    placeOfWritten,
+    type Right,
+    type Row,
+    rightsFor,
+    roleRow,
+    showItem,
+    takeRights,
+} from './tree'
+import { enqueueMarks, enqueueSpread } from './tree-jobs'
 
 const noFolder = () => reject('no_such_folder', 'This folder does not exist.', { field: 'parent' })
 const noItem = () => reject('no_such_item', 'This file does not exist.', { field: 'attached_to' })
+const folderInTrash = () =>
+    reject('parent_in_trash', 'This folder is in the trash.', { field: 'parent' })
+const itemInTrash = () => reject('item_in_trash', 'This is in the trash. Restore it first.')
+
+// WebDAV writes as the user, and a COPY makes its items below a folder that it marks
+const isOfServer = (user: { session: { kind: string } } | null) => user?.session.kind === 'server'
 
 // One answer for an item that does not exist and one that the user cannot write
 async function requireFolder(db: Tx, userId: string, folderId: string) {
@@ -24,38 +47,117 @@ async function requireDocument(db: Tx, userId: string, itemId: string) {
 }
 
 hooks.before('drive/items', 'create', async ({ record, user, authority, db }) => {
-    if (authority !== 'user') return
-    // With no caller (`db.as` in a job), the create rule holds `owner` to the user of the write
-    const writer = user?.id ?? record.owner
-    // With no owner, the validation refuses the record
-    if (!writer) return
-    record.created_by = writer
-    if (record.parent) await requireFolder(db, writer, record.parent)
-    if (record.attached_to) await requireDocument(db, writer, record.attached_to)
+    if (authority === 'user') {
+        // With no caller (`db.as` in a job), the create rule holds `owner` to the user of the write
+        const writer = user?.id ?? record.owner
+        // With no owner, the validation refuses the record
+        if (!writer) return
+        record.created_by = writer
+        record.created_at = Date.now()
+        record.updated = record.created_at
+        if (record.parent) await requireFolder(db, writer, record.parent)
+        if (record.attached_to) await requireDocument(db, writer, record.attached_to)
+        for (const above of [record.parent, record.attached_to]) {
+            if (above && !isOfServer(user) && (await isInTrash(db, above))) throw folderInTrash()
+        }
+    }
+    if (!record.owner || !record.name) return
+    // One form of each accent, so that two names that look the same are the same
+    record.name = record.name.normalize('NFC')
+    record.name = await freeNameOf(db, record)
+    if (record.is_folder) {
+        record.mime_type = ''
+        record.size = 0
+    } else record.mime_type = mimeOf(record.name, record.mime_type ?? '')
 })
 
-// A `before` hook and not `beforeCommit`: it sees the tree as it is before this move, also after other moves of the same
-// write. At the end of a write, two moves can each look correct
-hooks.before('drive/items', 'update', async ({ record, old, user, authority, db }) => {
-    if ((record.parent || null) === (old.parent || null)) return
-    if (authority === 'user') {
+const CHANGES_UPDATED = ['name', 'parent', 'file', 'description'] as const
+
+interface Change {
+    record: Written & { name: string }
+    old: Written & { is_folder?: boolean }
+    user: { id: string; session: { kind: string } } | null
+    byUser: boolean
+}
+
+const isMove = ({ record, old }: Change) => (record.parent || null) !== (old.parent || null)
+const isRestore = ({ record, old }: Change) => Boolean(old.trashed_at) && !record.trashed_at
+
+async function checkMove(db: Tx, change: Change) {
+    const { record, old, user, byUser } = change
+    if (byUser) {
         // With no caller, nothing says who writes
         if (user === null) throw noFolder()
         if (record.parent) await requireFolder(db, user.id, record.parent)
     }
     // For each authority: no code may detach a tree
-    if (record.parent) await treeOwner(db, record.parent, { moved: record.id })
-    if (authority === 'user' && user) await keepInTree(db, user.id, record, old)
+    if (record.parent) await placeOf(db, record.parent, { moved: record.id })
+    if (!byUser || user === null) return
+    await keepInTree(db, user.id, record, old)
+    if (isOfServer(user)) return
+    if (record.parent && (await isInTrash(db, record.parent))) throw folderInTrash()
+    // The owner takes an item out of a folder in the trash only with a restore
+    if (isRestore(change) || isOwnRoot(old) || !old.parent) return
+    if (await isInTrash(db, old.parent)) throw itemInTrash()
+}
+
+/** The trash fields of a write, as the server keeps them. */
+async function giveMarks(db: Tx, change: Change) {
+    const { record, old, byUser } = change
+    if (isRestore(change)) {
+        record.trashed_root = null
+        if (record.parent && (await isInTrash(db, record.parent))) throw folderInTrash()
+        // Also for server code: `drive.restore` writes with full authority
+        if (old.attached_to && (await isInTrash(db, old.attached_to))) throw folderInTrash()
+    } else if (record.trashed_at && record.trashed_at !== old.trashed_at) {
+        if (isOwnRoot(old)) {
+            record.trashed_at = old.trashed_at
+            return
+        }
+        const above = old.attached_to || record.parent
+        if (byUser && above && (await isInTrash(db, above))) throw itemInTrash()
+        record.trashed_root = null
+        // The time of the server. The value 1 is the mark of a WebDAV copy
+        if (byUser && record.trashed_at !== 1) record.trashed_at = Date.now()
+    } else if (isMove(change) && old.trashed_root) {
+        // A mark that a job did not take off yet
+        record.trashed_at = null
+        record.trashed_root = null
+    }
+}
+
+// A `before` hook and not `beforeCommit`: it sees the tree as it is before this move, also after other moves of the same
+// write. At the end of a write, two moves can each look correct
+hooks.before('drive/items', 'update', async ({ record, old, user, authority, db }) => {
+    const byUser = authority === 'user'
+    const change = { record, old, user, byUser }
+    const isMoved = isMove(change)
+    if (isMoved) await checkMove(db, change)
+    await giveMarks(db, change)
+
+    if (record.name !== old.name) record.name = record.name.normalize('NFC')
+    if (isMoved || record.name !== old.name) record.name = await freeNameOf(db, record)
+    if (byUser) {
+        const changed = CHANGES_UPDATED.some(field => (record[field] ?? '') !== (old[field] ?? ''))
+        record.created_at = old.created_at
+        record.updated = changed ? Date.now() : old.updated
+    }
 })
 
 // Here and not in a guard: a guard reads as the user, who cannot see that another user is disabled
 hooks.before('drive/shares', 'create', async ({ record, user, authority, db }) => {
+    // A share of an item with nothing below it is done at once. Else `drive.spread-tree` says when it is
+    record.spread_at = (await hasChildren(db, record.item)) ? null : Date.now()
     if (authority !== 'user') return
     const item = await db.get('drive/items', record.item, { fields: ['owner'] as const })
     const writer = user?.id ?? item?.owner
     record.created_by = writer ?? null
     // The create rule refuses each other writer. A refusal here would tell them about the item
-    if (item === null || item.owner !== writer || !record.user) return
+    if (item === null || item.owner !== writer) return
+    if (!isOfServer(user) && (await isInTrash(db, record.item))) {
+        throw reject('item_in_trash', 'You cannot share a file that is in the trash.')
+    }
+    if (!record.user) return
     if (record.user === item.owner) {
         throw reject('share_with_owner', 'This person owns the file already.', { field: 'user' })
     }
@@ -67,97 +169,13 @@ hooks.before('drive/shares', 'create', async ({ record, user, authority, db }) =
     }
 })
 
-/** The rows of one item, in pages: a limit would leave a person out. */
-async function grantsOf(db: Tx, itemId: string) {
-    const read = (after: string) =>
-        db.find('drive/access', {
-            where: { item: { _eq: itemId }, id: { _gt: after } },
-            fields: ['share', 'user', 'group_id', 'role', 'can_write', 'hidden'] as const,
-            orderBy: [{ field: 'id', direction: 'asc' }],
-            limit: ROWS_AT_ONCE,
-        })
-    const grants = await read('')
-    let page = grants
-    while (page.length === ROWS_AT_ONCE) {
-        page = await read(String(page.at(-1)?.id))
-        grants.push(...page)
-    }
-    return grants
-}
-
-/**
- * The owner of the topmost folder above the item, or of the item itself. With `viaDocument`, the walk goes from an
- * attached file to its document. A walk that meets `moved` refuses: the move would make a loop.
- */
-async function treeOwner(db: Tx, itemId: string, { viaDocument = false, moved = '' } = {}) {
-    let id = itemId
-    for (let step = 0; step < DEPTH_AT_MOST; step += 1) {
-        if (id === moved) {
-            throw reject(
-                'folder_cycle',
-                'You cannot move a folder into itself or into a folder inside it.',
-                { field: 'parent' }
-            )
-        }
-        const fields = ['owner', 'parent', 'attached_to'] as const
-        const item = await db.get('drive/items', id, { fields })
-        if (item === null) return null
-        const above = (viaDocument && item.attached_to) || item.parent
-        if (!above) return item.owner
-        id = above
-    }
-    // With no end found, nothing says who owns the tree
-    throw reject('folder_too_deep', 'The folders are too deep.', { field: 'parent' })
-}
-
-/**
- * Gives a new item the shares of its folder, or of its document for an attached file, which no row lets anybody write.
- * The owner of the topmost folder reaches the item too. The owner of a folder between gets nothing: that person reads
- * through a share, which can end.
- */
-async function inherit(
-    db: Tx,
-    item: { id: string; owner?: string },
-    sourceId: string,
-    isAttached: boolean
-) {
-    const owner = await treeOwner(db, sourceId, { viaDocument: true })
-    const grants = await grantsOf(db, sourceId)
-    // A row with no share is the row of the tree owner, which comes from `treeOwner`
-    const rows = grants.filter(grant => grant.share)
-    // The owner of the item needs no row of their own
-    if (owner && owner !== item.owner) {
-        rows.push({
-            id: '',
-            _version: 0,
-            share: null,
-            user: owner,
-            group_id: null,
-            role: 'owner',
-            can_write: true,
-            hidden: false,
-        })
-    }
-    for (const { share, user, group_id, role, can_write, hidden } of rows) {
-        await db.create('drive/access', {
-            item: item.id,
-            share,
-            user,
-            group_id,
-            role: isAttached ? 'viewer' : role,
-            can_write: can_write && !isAttached,
-            hidden,
-        })
-    }
-}
-
 /** An item below the folder, at any depth, has another owner. The walk stops at the first one. */
 async function holdsOthers(db: Tx, folderId: string, ownerId: string) {
-    // `UNION`, so the walk also ends in a loop of folders
+    // Raw SQL: it only reads. `UNION`, so the walk also ends in a loop of folders
     const found = await db.sql`WITH RECURSIVE below(id, owner) AS (
             SELECT id, owner FROM drive_items WHERE parent = ${folderId}
             UNION
-            SELECT i.id, i.owner FROM drive_items AS i JOIN below ON i.parent = below.id
+            SELECT i.id, i.owner FROM below CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:parent,name" ON i.parent = below.id
         )
         SELECT 1 AS found FROM below WHERE owner != ${ownerId} LIMIT 1`
     return found.length > 0
@@ -174,8 +192,8 @@ async function keepInTree(
     old: { owner?: string; parent?: string | null; is_folder?: boolean }
 ) {
     // An item in the root is the top of its own tree
-    const ownerAt = (parent: string | null | undefined) =>
-        parent ? treeOwner(db, parent) : Promise.resolve(old.owner)
+    const ownerAt = async (parent: string | null | undefined) =>
+        parent ? (await placeOf(db, parent, {})).owner : old.owner
     const before = await ownerAt(old.parent)
     const after = await ownerAt(item.parent)
     if (userId !== old.owner) {
@@ -190,31 +208,125 @@ async function keepInTree(
     }
 }
 
-// In the order of the changes, so a folder has its rows before an item of the same write reads them
-hooks.beforeCommit('drive/items', async ({ changes, db }) => {
-    for (const { operation, record } of changes) {
-        if (operation !== 'create' || record === null) continue
-        const sourceId = record.attached_to || record.parent
-        if (sourceId) await inherit(db, record, sourceId, Boolean(record.attached_to))
+interface Written {
+    id: string
+    owner: string
+    parent?: string | null
+    attached_to?: string | null
+    trashed_at?: number | null
+    trashed_root?: string | null
+}
+
+const isOwnRoot = (item: Written) => Boolean(item.trashed_at) && !item.trashed_root
+
+/** What the new items of one write take from the item above them, read one time for all of them. */
+type Sources = Map<string, { place: Place; rights: readonly Right[] }>
+
+/**
+ * The rows of a new item: those of its folder, or of its document for an attached file, which no row lets anybody write.
+ * The items of this write that are below it take them from `sources`, before they are in the database.
+ */
+async function inherit(db: Tx, item: Written, sources: Sources): Promise<Row[]> {
+    const source = item.attached_to || item.parent
+    if (!source) return []
+    const above = sources.get(source) ?? {
+        place: await placeOf(db, source, { viaDocument: true }),
+        rights: await grantsOf(db, source),
     }
+    sources.set(source, above)
+    // Server code can make an item that is in the trash by itself (the mark of a WebDAV copy)
+    const place = isOwnRoot(item) ? { ...above.place, trashRoot: item.id } : above.place
+    const rows = rightsFor(item, place, above.rights, [])
+    sources.set(item.id, { place, rights: rows })
+    return rows
+}
+
+const isFixed = () => reject('field_fixed', 'You cannot change this.', { field: 'trashed_at' })
+
+/**
+ * Refuses a move or a move to the trash as the write itself does, and changes nothing. For `drive.countShared`, which
+ * says a number only for a write that this person may do.
+ */
+export async function checkWrite(
+    db: Tx,
+    userId: string,
+    old: Written & { name: string; is_folder?: boolean },
+    parent: string | null | undefined
+) {
+    // With `parent` left out, the write is a move to the trash
+    if (parent === undefined) {
+        const above = old.attached_to || old.parent
+        if (above && (await isInTrash(db, above))) throw itemInTrash()
+        if (old.trashed_at === 1) throw isFixed()
+        return
+    }
+    const record = { ...old, parent }
+    // The owner of the session does not matter here: a screen is not server code
+    await checkMove(db, { record, old, byUser: true, user: { id: userId, session: { kind: '' } } })
+}
+
+/** The rows and the jobs of a move, a move to the trash or a restore. A person is the writer when `isBounded`. */
+async function follow(db: Tx, item: Written, old: Written, isBounded: boolean) {
+    // The rights of an attached file come from its document, and a move does not change them
+    const isMoved = !old.attached_to && (item.parent || null) !== (old.parent || null)
+    const isMarked =
+        Boolean(old.trashed_at) !== Boolean(item.trashed_at) || isOwnRoot(old) !== isOwnRoot(item)
+    if (!isMoved && !isMarked) return
+
+    const place = await placeOfWritten(db, item)
+    if (isMoved) {
+        await takeRights(db, item.id, item.parent ?? '', place.owner ?? item.owner, isBounded)
+        const above = item.parent ? await grantsOf(db, item.parent) : []
+        await giveRights(db, item, place, above)
+    }
+    // Also for each move: a restore above may not have reached this item yet, and its job does not find it after the
+    // move. The job below shows the items under it
+    if (place.trashRoot) await hideTree(db, item.id, isBounded && isMarked)
+    else await showItem(db, item.id)
+
+    if (!(await hasChildren(db, item.id))) return
+    await enqueueMarks(item.id)
+    if (isMoved && (await grantsOf(db, item.id)).length > 0) await enqueueSpread(item.id)
+}
+
+// In the order of the changes, so a folder has its rows before an item of the same write reads them
+hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
+    const sources: Sources = new Map()
+    let added: Row[] = []
+    for (const { record, old } of changes) {
+        if (record === null) continue
+        if (old === null) added.push(...(await inherit(db, record, sources)))
+        else {
+            // The move reads the rows of the new items before it
+            await insertRights(db, added)
+            added = []
+            await follow(db, record, old, user !== null)
+            // The move or the trash of one item changes what the items below take
+            sources.clear()
+        }
+    }
+    await insertRights(db, added)
 })
 
 hooks.beforeCommit('drive/shares', async ({ changes, db }) => {
     for (const { operation, record, old } of changes) {
         // A delete needs nothing: the rows of the share go with it
         if (record === null) continue
-        const { id, item, user, group_id, role } = record
-        const can_write = canWrite(role)
+        const { id, item, user, group_id, role, spread_at } = record
         if (operation === 'create') {
+            const hidden = await isInTrash(db, item)
             await db.create('drive/access', {
                 item,
                 share: id,
                 user,
                 group_id,
-                role,
-                can_write,
+                hidden,
+                ...roleRow(role),
             })
+            // The items below get their rows in parts
+            if (!spread_at) await enqueueSpread(item, id)
         } else if (role !== old?.role) {
+            const { can_write } = roleRow(role)
             // Raw SQL: the share can have a row for each item of a large folder. It skips the checks and the hooks of
             // `drive/access`. This is safe: the two values come from the share, which was validated, and
             // `drive/access` has no hook. A row of an attached file never changes
