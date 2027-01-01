@@ -2,6 +2,7 @@
 import { newId, type Row } from '@ferrobase/client'
 import {
     insert,
+    remove,
     rows,
     type SignedInClient,
     settleJobs,
@@ -30,12 +31,16 @@ afterAll(async () => {
 
 const member = () => clients.signIn('member')
 
-async function makeRule(client: SignedInClient, trigger: string) {
+async function makeRule(
+    client: SignedInClient,
+    trigger: string,
+    scope: 'personal' | 'org' = 'personal'
+) {
     const id = newId()
     await insert(client, 'core/rules', {
         id,
         name: 'rule',
-        scope: 'personal',
+        scope,
         owner: client.id,
         trigger_ref: `drive:${trigger}`,
         conditions: { match: 'all', groups: [] },
@@ -138,6 +143,36 @@ describe('a share', () => {
             'role',
         ])
         expect(JSON.stringify(runs)).not.toContain('a-secret-token')
+    })
+})
+
+describe('a rule of the organization', () => {
+    // The run holds the name of the file, also of a private one
+    test('gives its runs only to owners and admins, and nothing to the people of a shared folder', async () => {
+        const manager = await clients.signIn('owner')
+        const admin = await clients.signIn('admin')
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(alice)
+        await share(alice, folder, { user: bob.id })
+        const rule = await makeRule(manager, 'file-added', 'org')
+        const name = `Private ${newId()}.txt`
+        const file = await make(bob, { parent: folder.id, name })
+        for (const reader of [manager, admin]) {
+            const runs = await runsOf(reader, rule)
+            const ofFile = runs.filter(run => run.record_id === file.id)
+            expect(ofFile).toMatchObject([{ trigger_summary: { name } }])
+        }
+        // The person who owns the shared folder and manages it, and an editor
+        for (const person of [alice, bob]) {
+            expect(await runsOf(person, rule)).toEqual([])
+            const told = JSON.stringify(await rows(person, 'core/notifications'))
+            expect(told).not.toContain(name)
+            expect(told).not.toContain('About a file')
+        }
+        expect(JSON.stringify(await rows(manager, 'core/notifications'))).toContain('About a file')
+        // The other tests make many files, and this rule runs on each
+        await remove(manager, 'core/rules', rule)
     })
 })
 
