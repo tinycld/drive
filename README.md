@@ -48,22 +48,26 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 
 ## Invite
 
-`drive.invite` (`item`, `emails`, `role`, `message`) is for the owner of the item. An address of an active user makes a share. Each other address makes a share link and sends it by mail, from a job. The answer is the same for both. At most 50 addresses, and 30 calls in 10 minutes for a user. A demo user sends no mail.
+`drive.invite` (`item`, `emails`, `role`, `message`) is for the owner of the item. An address of an active user makes a share. Each other address makes a share link and sends it by mail, from a job. The answer is the same for both. At most 50 addresses in one call, and 300 addresses in 10 minutes for a user: the mail limit of a package (30 a minute) sends them all in that time. A mail over that limit waits, and no mail is lost. A demo user sends no mail.
 
 ## A person who leaves
 
 - With a new owner, the items of the root of the leaver go into one folder `Files of <name>` of that person. Then core gives the new owner each item, version and link.
+- An item of the leaver in the folder of a third person stays there, and the new owner owns it. Its count is `itemsInFoldersOfOthers` in the audit entry of the delete. The screens must show it in "My Files" (task 15): that list has each own item whose parent the user cannot read. WebDAV shows such roots.
 - The shares and rights of the leaver go. The links of the leaver close when there is no new owner, and when the new owner is a guest.
 - All of it is in the transaction of the delete, as one statement for each step. All hooks of a delete have 5 s together. Measured 2027-01-01 (Apple Silicon, load about 30): with 22,000 items and 30,000 rows of rights, the hooks of drive took 170 ms. With five times as many, 900 ms.
 
 ## Words, pictures and export
 
-- A write with a new file starts the job `drive.read-file` (`server/texts.ts`), one conversion at one time. A write cannot convert.
+- A write with a new file takes the words and the picture of the old one away, and starts the job `drive.read-file` (`server/texts.ts`), one file at one time. A write cannot convert.
 - Words: docx, xlsx, pptx, rtf, epub, pdf and html are converted. Other text types give their bytes. `drive/item_texts` keeps the first 1 MiB.
 - Picture (`items.preview`): a PNG of the first page of a docx, xlsx, pptx or pdf.
 - `POST /api/drive/export` (`item`, `to`: `pdf` or `svg`) answers `{ file, url }`. The address is good for 10 minutes. The file belongs to no record, and a job deletes it after one day.
-- A file above 5 MiB has no words, no picture and no export, until G160 of Ferrobase. A file that the converter cannot read has no words and no picture, and does not run again. A sheet that is too large for the converter can have no picture.
-- With a busy converter, the job runs again, at most 12 times. An export answers `server_busy`.
+- A file above 5 MiB has no words, no picture and no export, until G160 of Ferrobase. A file that the converter cannot read has no words and no picture, and does not run again.
+- The converter draws a whole sheet in one picture, so a large sheet has no picture.
+- A run that ends in a throw or at a limit of time or memory runs one more time. Then the file has empty words and no picture.
+- A user has 20 exports in 10 minutes. An export above 32 MiB is deleted and answers `too_large`.
+- With a busy converter, the job starts again after 1 minute, and an export answers `server_busy`. Both need `convert.waitMs` well below the wall limit of a call (30 s): the default of `convert.waitMs` is 30 s, and then the call ends at its limit first.
 
 ## Kinds of documents
 
