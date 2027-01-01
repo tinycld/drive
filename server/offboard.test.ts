@@ -11,6 +11,7 @@ import {
     startCoreServer,
     type TestServer,
     testClients,
+    update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
@@ -151,7 +152,12 @@ describe('a person who leaves with a new owner', () => {
         const t = await tree()
         const name = await nameOf(t.leaver)
         const bytes = await counted(t.leaver)
-        expect(await remove(t.leaver, t.heir)).toEqual({ filesMoved: 2, linksClosed: 0 })
+        // The count of items in folders of other people goes into the audit entry of the delete
+        expect(await remove(t.leaver, t.heir)).toEqual({
+            filesMoved: 2,
+            itemsInFoldersOfOthers: 1,
+            linksClosed: 0,
+        })
 
         // The files of a removed person are in one folder of the new owner
         const all = await items(t.heir)
@@ -176,6 +182,43 @@ describe('a person who leaves with a new owner', () => {
         expect(await counted(t.heir)).toBe(bytes)
         const versions = (await rows(t.heir, VERSIONS)).filter(row => row.item === t.own.id)
         expect(versions.map(row => row.owner)).toEqual([t.heir.id])
+    })
+
+    test('the new owner reads, moves and deletes an item in the folder of a third person', async () => {
+        const t = await tree()
+        await remove(t.leaver, t.heir)
+        expect(await read(t.heir, t.inTheirs)).toBe('in-theirs.txt')
+
+        await update(t.heir, ITEMS, t.inTheirs.id, { parent: null })
+        const moved = (await items(t.heir)).find(row => row.id === t.inTheirs.id)
+        expect(moved?.parent).toBe(null)
+
+        await update(t.heir, ITEMS, t.inTheirs.id, { trashed_at: Date.now() })
+        await call(t.heir, 'drive.deleteForever', { item: t.inTheirs.id })
+        await server.jobs.idle()
+        expect((await items(t.heir)).map(row => row.id)).not.toContain(t.inTheirs.id)
+        expect((await items(t.third)).map(row => row.id)).not.toContain(t.inTheirs.id)
+    })
+
+    test('the new owner has no row of rights for an item that is now an own one', async () => {
+        const [leaver, heir] = [await member(), await member()]
+        const mine = await folder(heir, 'Mine')
+        await share(heir, mine, { user: leaver.id })
+        await server.jobs.idle()
+        const theirFile = await textFile(leaver, 'in-mine.txt', { parent: mine.id })
+        await server.jobs.idle()
+        const rowsOfHeir = () =>
+            database(db =>
+                db
+                    .prepare('SELECT item FROM drive_access WHERE user = ? AND item = ?')
+                    .all(heir.id, theirFile.id)
+            )
+        expect(rowsOfHeir()).toHaveLength(1)
+
+        await remove(leaver, heir)
+
+        expect(rowsOfHeir()).toEqual([])
+        expect(await read(heir, theirFile)).toBe('in-mine.txt')
     })
 
     test('the removed person is in no share, and the links go to the new owner', async () => {
@@ -229,7 +272,11 @@ describe('a person who leaves with a new owner', () => {
         await invite(leaver, file)
         await server.jobs.idle()
 
-        expect(await remove(leaver, guest)).toEqual({ filesMoved: 1, linksClosed: 1 })
+        expect(await remove(leaver, guest)).toEqual({
+            filesMoved: 1,
+            itemsInFoldersOfOthers: 0,
+            linksClosed: 1,
+        })
         expect(await read(guest, file)).toBe('plan.txt')
         const open = database(db =>
             db.prepare('SELECT is_active, owner FROM drive_share_links WHERE item = ?').all(file.id)
@@ -305,7 +352,7 @@ test('a person with more than 10,000 items can leave', async () => {
     })
 
     const start = performance.now()
-    expect(await remove(leaver, heir)).toEqual({ filesMoved: 12_001, linksClosed: 0 })
+    expect(await remove(leaver, heir)).toMatchObject({ filesMoved: 12_001, linksClosed: 0 })
     process.stdout.write(`offboard of 22,000 items: ${Math.round(performance.now() - start)} ms\n`)
     const left = database(db => ({
         root: db
