@@ -67,7 +67,7 @@ function ShareRow({
     if (!user) return null
     return (
         <PersonLine user={user} testID={`share-row-${user.email}`}>
-            <Applying isVisible={person.isApplying} />
+            <Progress text={person.progress} />
             <RoleControl
                 person={person}
                 email={user.email ?? user.name}
@@ -78,10 +78,9 @@ function ShareRow({
     )
 }
 
-// The share did not reach all items below its item yet
-function Applying({ isVisible }: { isVisible: boolean }) {
-    if (!isVisible) return null
-    return <Text className="text-xs text-muted-foreground">Applying…</Text>
+function Progress({ text }: { text: string | null }) {
+    if (text === null) return null
+    return <Text className="text-xs text-muted-foreground">{text}</Text>
 }
 
 interface RoleControlProps {

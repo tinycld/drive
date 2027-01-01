@@ -1,12 +1,11 @@
-import { useFerrobase } from '@ferrobase/client/react'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
 import { ChevronDown, ChevronRight, Folder, type LucideIcon } from 'lucide-react-native'
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import type { useChooseFolder } from '../../hooks/use-choose-folder'
-import { useRowRight } from '../../hooks/use-drive-rights'
 import { useChildFolders } from '../../hooks/use-folder-tree'
+import { useItemsAccess } from '../../hooks/use-items-access'
 import { useSharedItems } from '../../hooks/use-shared-items'
 
 interface TreeProps {
@@ -32,18 +31,28 @@ export function PickerTree({
 
 /** The folders of other people that are shared with the user with the right to write. */
 export function SharedRoots(tree: TreeProps) {
-    const { userId } = useFerrobase()
     const { rows } = useSharedItems(true)
-    const nodes = rows
-        .filter(row => row.isFolder && row.id !== tree.excluded && row.ownerId !== userId)
-        .map(row => <WritableRoot key={row.id} id={row.id} name={row.name} {...tree} />)
-    return <View>{nodes}</View>
+    const folders = rows.filter(row => row.isFolder && row.id !== tree.excluded)
+    // One set of queries for all roots: a query of each folder uses up the queries of the connection
+    const { writable, isCut } = useItemsAccess(folders.map(folder => folder.id))
+    const nodes = folders
+        .filter(folder => writable.has(folder.id))
+        .map(({ id, name }) => <PickerNode key={id} id={id} name={name} depth={0} {...tree} />)
+    return (
+        <View>
+            {nodes}
+            <CutNotice isVisible={isCut} />
+        </View>
+    )
 }
 
-function WritableRoot({ id, name, ...tree }: TreeProps & { id: string; name: string }) {
-    const { canWrite } = useRowRight(id)
-    if (!canWrite) return null
-    return <PickerNode id={id} name={name} depth={0} {...tree} />
+function CutNotice({ isVisible }: { isVisible: boolean }) {
+    if (!isVisible) return null
+    return (
+        <Text className="px-3 py-2 text-xs text-muted-foreground">
+            Too many folders are shared with you. This list shows only some of them.
+        </Text>
+    )
 }
 
 function PickerNode({

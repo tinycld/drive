@@ -2,6 +2,7 @@ import { usePackage } from '@ferrobase/client/react'
 import { and, eq } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
+import { shareProgressText } from '../lib/share-progress'
 import schema from '../schema'
 import type { ShareRole } from '../shared/roles'
 
@@ -34,7 +35,7 @@ export function useShares(itemId: string) {
     return {
         /** The shares with a person. A group has its own part. */
         people: rows.flatMap(({ id, user, role, spread_at }) =>
-            user ? [{ id, user, role, isApplying: spread_at == null }] : []
+            user ? [{ id, user, role, progress: shareProgressText(spread_at) }] : []
         ),
         /** A row of access that a share of this item did not give. */
         inherited: (reach.data ?? []).flatMap(grant =>
