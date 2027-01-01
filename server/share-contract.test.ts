@@ -312,6 +312,29 @@ describe('a visitor', () => {
         })
         expect([401, 403]).toContain(anonymous.status)
     })
+
+    test('with the level none, has no own role, and reads a public link as all do', async () => {
+        const [alice, bob] = [await member(), await member()]
+        const file = await textFile(alice, 'plan.txt')
+        await share(alice, file, { user: bob.id, role: 'editor' })
+        const { token } = await makeLink(alice, file)
+        await packageLevel(bob, 'none')
+        const ofBob = await bob.fetch(`${SHARE}/visitor`, {
+            method: 'POST',
+            body: JSON.stringify({ token }),
+        })
+        expect(await ofBob.json()).toEqual({ kind: 'visitor', role: null })
+
+        // The level is of the app. A link needs no account, so it opens also for this person
+        const session = await open(token)
+        const asBob = await bob.fetch(`${SHARE}/open`, {
+            method: 'POST',
+            body: JSON.stringify({ token }),
+        })
+        expect([session.status, asBob.status]).toEqual([200, 200])
+        const address = String(await addressOf(session, file.id))
+        expect(await (await session.get(address)).text()).toBe('plan.txt')
+    })
 })
 
 const LINK_ANSWER = {

@@ -13,8 +13,9 @@
 export const RIGHTS_AT_MOST = 10_000
 
 // The limits of one zip, until G159 of Ferrobase: each byte goes through JavaScript in one call. An entry is a file or a
-// folder. The number of entries is small because each opened file stays in the 16 MiB of the call until its end:
-// measured 2027-01-01, 3,500 small files pass and 4,000 end with "out of memory"
+// folder. The number of entries is small because each opened file stays in the 16 MiB of the call until its end, so
+// many `files.get` in one call end with "out of memory" (G231 of Ferrobase): measured 2027-01-01, 3,500 small files
+// pass and 4,000 end that way
 export const ZIP_ENTRIES_AT_MOST = 2_000
 export const ZIP_BYTES_AT_MOST = 500 * 1024 * 1024
 export const ZIP_DEPTH_AT_MOST = 64

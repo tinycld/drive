@@ -87,7 +87,7 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 
 - `POST /api/drive/zip` (`item`, a user) and `POST /api/drive/share/zip` (`folder`, a visitor) give an address. It is good for 60 s and one time. `GET /api/drive/zip?token=` is a `stream` route: it makes the tree of that time again and sends the zip while it reads the files, with no compression.
 - A user gets what that user can read. A zip of a link counts one download, at the POST.
-- One zip has at most 2,000 files and folders, 500 MB and 64 levels (`shared/limits.ts`), until G159 of Ferrobase. The plan says 10,000. Each file that `files.get` opened stays in the memory of the call until its end: measured 2027-01-01, 3,500 files of 1 kB pass and 4,000 end with "out of memory".
+- One zip has at most 2,000 files and folders, 500 MB and 64 levels (`shared/limits.ts`), until G159 of Ferrobase. The plan says 10,000. Each file that `files.get` opened stays in the memory of the call until its end (G231 of Ferrobase): measured 2027-01-01, 3,500 files of 1 kB pass and 4,000 end with "out of memory".
 - The bytes do not stay in the memory: with 500 MB in five files, the server had 278 MiB before and 279 MiB at the most. On a Mac with a load above 60, that zip took 85 s.
 - A file that is replaced or removed while the zip runs does not open any more. `_download_errors.txt` names it.
 

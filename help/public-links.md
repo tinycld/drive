@@ -67,6 +67,8 @@ Each file downloaded through a folder link counts as one download. A zip also co
 
 One zip can have at most 2,000 files and folders, 500 MB, and folders 64 levels deep. For a larger folder, download its subfolders one by one.
 
+One link gives at most 8 large downloads at one time, to all recipients together: zips, and files above 1 MB. If you see "Too many downloads run at this time", wait until one of them ends, then try again.
+
 ## Best practices
 
 - For sensitive files, prefer [direct shares](help://drive:sharing) over public links — direct shares require a sign-in, leave an audit trail, and can't be forwarded.
