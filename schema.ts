@@ -20,6 +20,7 @@ import {
 } from '@ferrobase/client/schema'
 import { canReadItem, canWriteItem } from './schema/drive-rules'
 import { throughGroup } from './schema/through-group'
+import type { VersionEditor } from './shared/retention'
 import { ITEM_ROLES, SHARE_ROLES } from './shared/roles'
 
 // No client writes the field. A field rule looks only at a value that a client sends: a hook can give one
@@ -197,8 +198,10 @@ const versions = collection({
         // Who pays the storage
         owner: relation('users', { required: true, offboard: 'reassign' }),
         created_by: relation('users', { onDelete: 'setNull' }),
-        editors: json<string[]>(),
+        editors: json<VersionEditor[]>(),
         created_at: date({ required: true }),
+        // The id of the file that the content came from, so that a job that runs again makes no second version
+        source_file: text(),
     },
     indexes: [{ fields: ['item', 'number'], unique: true }, { fields: ['owner', 'size'] }],
     rules: {
@@ -219,6 +222,7 @@ const versions = collection({
         created_by: ofServer,
         editors: ofServer,
         created_at: ofServer,
+        source_file: ofServer,
     },
 })
 

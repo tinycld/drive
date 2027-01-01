@@ -7,6 +7,10 @@
     "exports": {
         "./schema": "./schema.ts",
         "./server/access": "./server/access.ts",
+        "./server/document-kinds": "./server/document-kinds.ts",
+        "./server/thin": "./server/thin.ts",
+        "./server/version-calls": "./server/version-calls.ts",
+        "./server/versions": "./server/versions.ts",
         "./client/*": "./client/*",
         "./shared/*": "./shared/*.ts"
     }

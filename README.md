@@ -16,6 +16,28 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - Only the owner of the top folder gets access to each item below it. So the end of a share ends the access to all that the person does not own.
 - A person loses a hidden (trashed) item. Its owner does not.
 
+## Versions
+
+- A client calls `drive.replaceFile`, `drive.snapshot`, `drive.restoreVersion` and `drive.currentFile`. A viewer can call only `drive.currentFile`.
+- A client gives `file`, `size` and `mime_type` only when it makes an item. `drive.replaceFile` changes them later. A write of a session of the kind `server` can change them, and it must keep the old content itself.
+- An overwrite keeps the old content as a version first. The owner of the item pays for its versions. With no room, the write is refused.
+- One call copies at most 1 GiB, and a restore copies the old content two times. Above the limit, the write is refused. G158 of Ferrobase will remove the limit.
+- A job removes old automatic versions with no label each day. All of the last 7 days stay, then the newest of each day to 90 days, then the newest of each week.
+- A peer calls `keepVersion` and `autoVersionsOn` of `@tinycld/drive/server/versions`. They check no access.
+
+## Kinds of documents
+
+A package that knows a type of file gives its kind at the top of its server entry: `provideDocumentKind` of `@tinycld/drive/server/document-kinds`. Two kinds for one type stop the load.
+
+- `blank`: the bytes of a new document, for the function `drive.newDocument` (`type`, `name`, `parent`). The user needs the right to write the folder. The server must read the bytes as one of the types of the kind.
+- `render`: the fragment for `GET /api/drive/versions/render?version=`.
+- `compare`: the fragment for `GET /api/drive/versions/compare?version=&with=`. `with` is a version or `current`. With no `with`, it is the version before.
+- A version that the user cannot read, and a type with no kind, give 404. A fragment above 2 MiB gives 422.
+- Drive does not clean the HTML. The kind cleans it, and a client shows it only in `HtmlSurface`.
+- Drive calls a kind in its own function or route. There the imported `db` of the package of the kind does not work: a function of a kind uses `files` and `kv`.
+- A compare of two contents of different types is `compare_unsupported`.
+- **Open editors (G214).** Drive cannot ask a kind to write the open changes. So a version, a copy or a download can miss the last seconds of typing in a document that is open in an editor. `with=current` is the saved file.
+
 ## Use the rules in another package
 
 1. Copy `schema/drive-rules.ts` and `schema/through-group.ts` to `schema/` of the package, with no change. Use `canReadItem` and `canWriteItem` in its rules, and `relation('drive/items')` for the field.
@@ -28,7 +50,7 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 |---|---|
 | `manifest.ts` | Name, version, peers, navigation entry and client slots |
 | `schema.ts`, `schema/` | The collections and their rules. `schema/` has the files that a peer copies |
-| `server/` | The hooks, the guards, `roleOn` and the server tests |
+| `server/` | The hooks, the guards, the functions, the routes, the jobs, `roleOn`, the versions, the kinds of documents and the server tests |
 | `shared/` | Code for both sides: the roles and the data of the seed |
 | `migrations/` | The database migrations |
 | `seed.ts` | The seed |
@@ -49,4 +71,4 @@ pnpm run e2e packages/drive/tests/drive-browse.spec.ts
 
 ## License
 
-AGPL-3.0-only, as `package.json` says.
+AGPL-3.0-only. See `LICENSE`.
