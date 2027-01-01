@@ -3,5 +3,11 @@
     "version": "1.0.0",
     "private": true,
     "license": "AGPL-3.0-only",
-    "type": "module"
+    "type": "module",
+    "exports": {
+        "./schema": "./schema.ts",
+        "./server/access": "./server/access.ts",
+        "./client/*": "./client/*",
+        "./shared/*": "./shared/*.ts"
+    }
 }
