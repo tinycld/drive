@@ -22,6 +22,7 @@ import {
     type TreeWrite,
 } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
+import { hasOwnerRows } from './owner-rows'
 
 // A row with this `trashed_at` is not in the trash, and only server code gives and takes the mark
 export { COPY_MARK }
@@ -219,52 +220,6 @@ export async function ownerOfTree(
 export interface Owners {
     before: string
     after: string
-}
-
-/** Above this number of rows of the owner of a tree, the walk starts at the folder and not at the rows. */
-const FEW_OWNER_ROWS = 1_000
-
-/**
- * An item at or below `top` has a row as an item of the tree of `user`. A person with few such rows is asked from the
- * rows up, so the size of `top` does not count. Each editor of a folder adds such rows, so a person can have very many:
- * then the walk goes down from `top`, and other folders do not count.
- */
-export async function hasOwnerRows(
-    db: Pick<Tx, 'sql'>,
-    user: string,
-    top: string,
-    { attachedToo }: { attachedToo: boolean }
-) {
-    const all = attachedToo ? 1 : 0
-    // Raw SQL, here and below: it only reads
-    const [held] = await db.sql<{ n: number }>`SELECT count(*) AS n FROM (
-            SELECT 1 FROM drive_access WHERE user = ${user} AND share IS NULL LIMIT ${FEW_OWNER_ROWS + 1}
-        )`
-    if (Number(held?.n) > FEW_OWNER_ROWS) {
-        const below = await db.sql`WITH RECURSIVE tree(id) AS (
-                SELECT ${top}
-                UNION
-                SELECT i.id FROM tree CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:parent,name" ON i.parent = tree.id
-                    WHERE ${all} OR COALESCE(i.attached_to, '') = ''
-                UNION
-                SELECT i.id FROM tree CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:attached_to" ON i.attached_to = tree.id
-                    WHERE ${all}
-            )
-            SELECT 1 AS found FROM tree
-                CROSS JOIN drive_access AS a INDEXED BY "ix_drive_access:item,share" ON a.item = tree.id
-                WHERE a.share IS NULL AND a.user = ${user} LIMIT 1`
-        return below.length > 0
-    }
-    // `UNION`, so a folder above many items is walked one time
-    const found = await db.sql`WITH RECURSIVE up(id) AS (
-            SELECT a.item FROM drive_access AS a CROSS JOIN drive_items AS i ON i.id = a.item
-                WHERE a.user = ${user} AND a.share IS NULL AND (${all} OR COALESCE(i.attached_to, '') = '')
-            UNION
-            SELECT COALESCE(NULLIF(i.attached_to, ''), i.parent) FROM up CROSS JOIN drive_items AS i ON i.id = up.id
-                WHERE COALESCE(NULLIF(i.attached_to, ''), i.parent) IS NOT NULL
-        )
-        SELECT 1 AS found FROM up WHERE id = ${top} LIMIT 1`
-    return found.length > 0
 }
 
 /**

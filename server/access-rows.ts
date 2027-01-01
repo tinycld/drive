@@ -10,12 +10,12 @@ import { mimeOf } from '@tinycld/drive/shared/mime'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { freeNameOf } from './names'
+import { hasOwnerRows } from './owner-rows'
 import {
     type Changed,
     giveRights,
     grantsOf,
     hasChildren,
-    hasOwnerRows,
     hideTree,
     insertRights,
     isInTrash,

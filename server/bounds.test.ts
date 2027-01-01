@@ -352,3 +352,30 @@ describe('an own folder leaves its tree when the tree has very many files of oth
         })
     })
 })
+
+describe('a file of another person below an attached folder', () => {
+    test.each([
+        ['few', 5],
+        ['very many', 5_000],
+    ])('keeps its folder in the tree, with %s rows of the owner', async (_name, others) => {
+        const alice = await clients.signIn('member')
+        const bob = await clients.signIn('member')
+        const carol = await clients.signIn('member')
+        const team = await make(alice)
+        await insert(alice, SHARES, { id: newId(), item: team.id, user: bob.id, role: 'editor' })
+        const theirs = await make(bob, { parent: team.id })
+        const folder = await make(alice)
+        const document = await make(alice, { parent: folder.id })
+        const attached = await make(alice, { attached_to: document.id })
+        await server.jobs.idle()
+        await update(alice, ITEMS, theirs.id, { parent: attached.id })
+        const target = await make(carol)
+        await insert(carol, SHARES, { id: newId(), item: target.id, user: alice.id, role: 'editor' })
+        await server.jobs.idle()
+        fill({ folder: team, count: others, owner: bob, grant: null, reader: alice })
+
+        await expect(
+            update(alice, ITEMS, folder.id, { parent: target.id })
+        ).rejects.toMatchObject({ code: 'rejected', reason: 'folder_has_others_items' })
+    })
+})
