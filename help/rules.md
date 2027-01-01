@@ -51,6 +51,18 @@ rights of the owner of the rule, and the same rules as a move by hand apply:
 
 A rule of the organization has the rights of the admin who owns it.
 
+## What the history of an organization rule shows
+
+An organization rule with **A file is added** runs for each new file of each
+person, also for private files. Its run history shows the name, type, size and
+folder of each file to its author and to each owner and admin of the
+organization. This includes files that they cannot open.
+
+## Files that come over WebDAV
+
+The size of a file that comes over [WebDAV](help://drive:webdav) is not known
+when the rule runs. Do not use a size filter for these files.
+
 ## Recipes
 
 **Auto-file invoices.** When a file is added, if the folder is Inbox and the

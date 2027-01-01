@@ -19,7 +19,7 @@ https://{{server-host}}/dav/files/<your user ID>/drive/
 
 The app does not show your user ID yet, and a shorter address does not open your files.
 
-The root of the folder has the items that you own and the items that a person shared with you by name. A folder that is shared only with a group is not there. Images that are attached to your documents are in the root too.
+The root of the folder has the items that you own and the items that a person shared with you by name. A folder that is shared only with a group is not there. An image that is attached to a document is also in the root, for each person who has the document and not only for its owner.
 
 ## Signing in
 
