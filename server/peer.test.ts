@@ -360,3 +360,193 @@ describe('a peer of drive', () => {
         await expect(insert(guest, COMMENTS, commentOn(item))).rejects.toMatchObject(denied)
     })
 })
+
+const TYPE = 'application/x-drivestub'
+
+const upload = async (user: SignedInClient, text: string, type = TYPE) => {
+    const answer = await user.fetch('/api/files', {
+        method: 'POST',
+        headers: { 'content-type': type, 'x-file-name': 'a.txt' },
+        body: text,
+    })
+    return ((await answer.json()) as { id: string }).id
+}
+
+const document = async (owner: SignedInClient, text: string, type = TYPE) =>
+    make(owner, { file: await upload(owner, text, type), size: text.length, mime_type: type })
+
+const callAs = async ({ connection }: SignedInClient, name: string, args: Row) =>
+    (await connection.call(name as never, args as never)) as unknown as Row
+
+const textOfFile = async (user: SignedInClient, file: unknown) =>
+    (await user.fetch(`/api/files/${String(file)}`)).text()
+
+const itemNow = async (user: SignedInClient, item: { id: string }) => {
+    const row = (await rows(user, ITEMS)).find(({ id }) => id === item.id)
+    if (!row) throw new Error('no item')
+    return row
+}
+
+const versionsOf = async (user: SignedInClient, item: { id: string }) =>
+    (await rows(user, 'drive/versions'))
+        .filter(row => row.item === item.id)
+        .sort((a, b) => Number(a.number) - Number(b.number))
+
+/** One version for each text, and the last text is the content of now. */
+async function history(owner: SignedInClient, ...texts: string[]) {
+    const item = await document(owner, texts[0] ?? '')
+    for (const text of texts.slice(1)) {
+        await callAs(owner, 'drive.replaceFile', { item: item.id, file: await upload(owner, text) })
+    }
+    await callAs(owner, 'drive.snapshot', { item: item.id })
+    return { item, ids: (await versionsOf(owner, item)).map(({ id }) => String(id)) }
+}
+
+const ask = async (user: SignedInClient, path: string) => {
+    const response = await user.fetch(`/api/drive/versions/${path}`)
+    return { status: response.status, headers: response.headers, text: await response.text() }
+}
+
+const notFound = {
+    status: 404,
+    text: JSON.stringify({
+        error: { code: 'not_found', message: 'This preview does not exist.' },
+    }),
+}
+
+// Drive loads before the stub, so each test here also shows that drive sees a kind of a package that loads after it
+describe('the kinds of documents of a peer', () => {
+    test('a package gives a kind, and drive makes a new document with it', async () => {
+        const owner = await member()
+        const folder = await make(owner, { is_folder: true })
+        const args = { type: TYPE, name: 'Plan', parent: folder.id }
+
+        const { item } = await callAs(owner, 'drive.newDocument', args)
+
+        const made = await itemNow(owner, { id: String(item) })
+        expect(made).toMatchObject({
+            name: 'Plan',
+            parent: folder.id,
+            owner: owner.id,
+            created_by: owner.id,
+            is_folder: false,
+            mime_type: TYPE,
+            size: 6,
+        })
+        expect(await textOfFile(owner, made.file)).toBe('# Plan')
+        const top = await callAs(owner, 'drive.newDocument', { type: TYPE, name: 'Top' })
+        expect((await itemNow(owner, { id: String(top.item) })).parent).toBeFalsy()
+    })
+
+    test('a new document needs the right to write the folder', async () => {
+        const owner = await member()
+        const viewer = await member()
+        const stranger = await member()
+        const folder = await make(owner, { is_folder: true })
+        await share(owner, folder, { user: viewer.id })
+        const noFolder = { code: 'rejected', reason: 'no_such_folder' }
+        const into = (parent: string) => ({ type: TYPE, name: 'No', parent })
+
+        for (const user of [viewer, stranger]) {
+            await expect(callAs(user, 'drive.newDocument', into(folder.id))).rejects.toMatchObject(
+                noFolder
+            )
+        }
+        await expect(callAs(stranger, 'drive.newDocument', into(newId()))).rejects.toMatchObject(
+            noFolder
+        )
+        expect((await rows(owner, ITEMS)).filter(row => row.parent === folder.id)).toEqual([])
+        await expect(
+            callAs(owner, 'drive.newDocument', { type: 'text/plain', name: 'No' })
+        ).rejects.toMatchObject({ reason: 'no_document_kind' })
+        await expect(
+            callAs(owner, 'drive.newDocument', { type: TYPE, name: 'broken' })
+        ).rejects.toMatchObject({ reason: 'document_not_made' })
+    })
+
+    test('a version shows with the render of its kind', async () => {
+        const owner = await member()
+        const viewer = await member()
+        const { item, ids } = await history(owner, 'one <two>')
+        await share(owner, item, { user: viewer.id })
+
+        const answer = await ask(viewer, `render?version=${ids[0]}`)
+
+        expect(answer).toMatchObject({ status: 200, text: '<p>one &lt;two&gt;</p>' })
+        expect(Object.fromEntries(answer.headers)).toMatchObject({
+            'content-type': 'text/html; charset=utf-8',
+            'content-security-policy': 'sandbox',
+            'x-content-type-options': 'nosniff',
+            'cache-control': 'private, no-store',
+            'referrer-policy': 'no-referrer',
+            'cross-origin-resource-policy': 'same-origin',
+        })
+    })
+
+    test('a compare takes the version before when none is named', async () => {
+        const owner = await member()
+        const { item, ids } = await history(owner, 'one', 'two', 'three')
+        const [first, second, third] = ids
+        const html = async (query: string) => (await ask(owner, `compare?${query}`)).text
+
+        expect(await html(`version=${third}`)).toBe('<del>two</del><ins>three</ins>')
+        expect(await html(`version=${first}`)).toBe('<del></del><ins>one</ins>')
+        // The older one is first, in each order of the two
+        expect(await html(`version=${third}&with=${first}`)).toBe('<del>one</del><ins>three</ins>')
+        expect(await html(`version=${first}&with=${third}`)).toBe('<del>one</del><ins>three</ins>')
+        const next = await upload(owner, 'four')
+        await callAs(owner, 'drive.replaceFile', { item: item.id, file: next })
+        expect(await html(`version=${second}&with=current`)).toBe('<del>two</del><ins>four</ins>')
+    })
+
+    test('a stranger gets 404 for a render', async () => {
+        const owner = await member()
+        const stranger = await member()
+        const hidden = await member()
+        const { item, ids } = await history(owner, 'one')
+        const other = await history(owner, 'other')
+        const plain = await document(owner, 'plain', 'text/plain')
+        await callAs(owner, 'drive.snapshot', { item: plain.id })
+        const [noKind] = await versionsOf(owner, plain)
+        await share(owner, item, { user: hidden.id })
+        for (const row of await rows(owner, 'drive/access')) {
+            if (row.item === item.id) {
+                await server.records.update('drive/access', String(row.id), { hidden: true })
+            }
+        }
+
+        for (const path of ['render', 'compare']) {
+            for (const user of [stranger, hidden]) {
+                expect(await ask(user, `${path}?version=${ids[0]}`)).toMatchObject(notFound)
+            }
+            expect(await ask(owner, `${path}?version=${newId()}`)).toMatchObject(notFound)
+            expect(await ask(owner, `${path}?version=${noKind?.id}`)).toMatchObject(notFound)
+            expect(await ask(owner, path)).toMatchObject(notFound)
+        }
+        for (const wanted of [other.ids[0], newId()]) {
+            const query = `compare?version=${ids[0]}&with=${wanted}`
+            expect(await ask(owner, query)).toMatchObject(notFound)
+        }
+    })
+
+    test('a fragment that is too large or that fails gives a message', async () => {
+        const owner = await member()
+        const answerOf = async (text: string, path: string) => {
+            const { ids } = await history(owner, text)
+            const { status, text: body } = await ask(owner, `${path}?version=${ids[0]}`)
+            return { status, code: (JSON.parse(body) as { error: { code: string } }).error.code }
+        }
+
+        for (const path of ['render', 'compare']) {
+            expect(await answerOf('large', path)).toEqual({
+                status: 422,
+                code: 'preview_too_large',
+            })
+            expect(await answerOf('boom', path)).toEqual({ status: 500, code: 'preview_failed' })
+        }
+        expect(await answerOf('binary', 'compare')).toEqual({
+            status: 422,
+            code: 'compare_unsupported',
+        })
+    })
+})

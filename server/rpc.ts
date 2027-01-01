@@ -1,9 +1,10 @@
-// The functions that a client calls for the versions of a file
-import { files, type ReadDb, type RpcContext, reject, rpc } from 'ferrobase:server'
+// The functions that a client calls for the documents and the versions of files
+import { files, log, type ReadDb, type RpcContext, reject, rpc } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
 import { roleOn } from './access'
+import { documentKindOf } from './document-kinds'
 import { addVersion, keepContent, type NotCopied, writeWithCopies } from './versions'
 
 const LABEL_CHARS = 500
@@ -13,6 +14,14 @@ const replaceArgs = z.object({ item: id, file: id })
 const snapshotArgs = z.object({ item: id, label: z.string().max(LABEL_CHARS).optional() })
 const restoreArgs = z.object({ item: id, version: id })
 const itemArgs = z.object({ item: id })
+
+// A stored file takes a name of at most 255 bytes, with no control character
+const name = z
+    .string()
+    .trim()
+    .min(1)
+    .refine(text => new Blob([text]).size <= 255 && !/\p{Cc}/u.test(text))
+const newArgs = z.object({ type: z.string().min(1), name, parent: id.optional() })
 
 function parsed<T>(schema: z.ZodType<T>, args: unknown): T {
     const result = schema.safeParse(args)
@@ -57,6 +66,47 @@ async function storedFile(file: string) {
         throw error
     }
 }
+
+async function blankOf(type: string, name: string) {
+    const kind = documentKindOf(type)
+    if (!kind?.blank) throw reject('no_document_kind', 'This type of document cannot be made.')
+    try {
+        return { kind, bytes: await kind.blank(name) }
+    } catch (error) {
+        log.warn('drive.documents', 'kind_failed', { step: 'blank', type, error: String(error) })
+        throw reject('document_not_made', 'The new document could not be made.')
+    }
+}
+
+export const newDocument = rpc.define(
+    'drive.newDocument',
+    async (args: { type: string; name: string; parent?: string }, ctx) => {
+        const { type, name, parent } = parsed(newArgs, args)
+        await requirePackageWrite({ db: ctx.admin.db, reject }, ctx.user, 'drive')
+        const { kind, bytes } = await blankOf(type, name)
+        const stored = await files.put(bytes, { name, type })
+        // The server takes the type from the bytes. A version of the document must find the same kind
+        if (documentKindOf(stored.type) !== kind) {
+            throw new Error(`the blank of the kind of ${type} is read as ${stored.type}`)
+        }
+        return ctx.admin.db.transaction(async tx => {
+            // As the caller: the rules, and the check of the right to write the folder, are those of an upload
+            const { id } = await tx.as(ctx.user).create('drive/items', {
+                name,
+                is_folder: false,
+                owner: ctx.user.id,
+                parent: parent ?? null,
+            })
+            // With full authority, because the file has no owner
+            await tx.update('drive/items', id, {
+                file: stored.id,
+                size: stored.size,
+                mime_type: stored.type,
+            })
+            return { item: id }
+        })
+    }
+)
 
 export const replaceFile = rpc.define(
     'drive.replaceFile',

@@ -4,6 +4,7 @@ import './access-rows'
 import './storage'
 import './retention'
 import './rpc'
+import './versions-render'
 
 export const unguardedCollections = {
     'drive/access': 'No client writes it',
