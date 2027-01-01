@@ -18,6 +18,8 @@ export interface Lease {
 export interface Places {
     holder: string
     atMost: number
+    /** The link of the holder, for the log. */
+    link?: string
 }
 
 export const userPlaces = (user: string): Places[] => [
@@ -26,8 +28,9 @@ export const userPlaces = (user: string): Places[] => [
 
 /** A stream of a link takes a place of the link, and one of the network of the visitor in that link. */
 export function linkPlaces(link: string, client: RouteContext<true>['client']): Places[] {
-    const all = { holder: `link:${link}`, atMost: LINK_AT_MOST }
+    const all = { holder: `link:${link}`, atMost: LINK_AT_MOST, link }
     if (client === null) return [all]
+    // The key has the network while the lease lives, as a key of `kv.limit` does. So no log has a key
     return [all, { holder: `link:${link}:net:${client.network}`, atMost: NETWORK_AT_MOST }]
 }
 
@@ -47,13 +50,17 @@ async function free(keys: string[], taker: string) {
     }
 }
 
-const leaseOf = (keys: string[], taker: string): Lease => ({
+const leaseOf = (keys: string[], taker: string, link?: string): Lease => ({
     // A download that is complete must not fail for a place that stays: it is free at the end of its time
     async release() {
         try {
             await free(keys, taker)
         } catch (error) {
-            log.warn('drive.stream', 'place_not_freed', { keys, error: String(error) })
+            log.warn('drive.stream', 'place_not_freed', {
+                count: keys.length,
+                ...(link && { link }),
+                error: String(error),
+            })
         }
     },
 })
@@ -79,7 +86,7 @@ export async function takeLease(
             }
             return taken
         })
-        return leaseOf(keys, taker)
+        return leaseOf(keys, taker, places[0]?.link)
     } catch (error) {
         if (isFull) return null
         throw error
