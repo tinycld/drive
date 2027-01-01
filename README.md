@@ -6,18 +6,37 @@ This is a feature package. It lives in `packages/drive/` of a TinyCld clone. It 
 
 ## State
 
-The package is in a conversion to Ferrobase. It has one page with the heading "My Files". It does not store, show or share files yet, and it has no WebDAV entry. The topics in `help/` describe the full feature set that the conversion must give.
+The package is in a conversion to Ferrobase. It has the schema, the rules, the access of each item and the seed. It has no screen for files yet: one page with the heading "My Files". It has no WebDAV entry. A move does not change the access of the item yet, and a new share does not yet reach the items that are already in a folder. The topics in `help/` describe the full feature set that the conversion must give.
+
+## Who can do what
+
+- No client deletes an item. A server function will do it.
+- A person who does not own an item moves it only inside the folders of the same tree owner, never to the root. The tree owner is the owner of the top folder.
+- A folder with items of other people does not leave its tree, also when its owner moves it.
+- Only the owner of the top folder gets access to each item below it. So the end of a share ends the access to all that the person does not own.
+- A person loses a hidden (trashed) item. Its owner does not.
+
+## Use the rules in another package
+
+1. Copy `schema/drive-rules.ts` and `schema/through-group.ts` to `schema/` of the package, with no change. Use `canReadItem` and `canWriteItem` in its rules, and `relation('drive/items')` for the field.
+2. Name `drive` in `peerVersions` of its manifest.
+3. In server code, get the role of a user on an item with `roleOn` of `@tinycld/drive/server/access`.
 
 ## Files
 
 | Path | Content |
 |---|---|
 | `manifest.ts` | Name, version, peers, navigation entry and client slots |
+| `schema.ts`, `schema/` | The collections and their rules. `schema/` has the files that a peer copies |
+| `server/` | The hooks, the guards, `roleOn` and the server tests |
+| `shared/` | Code for both sides: the roles and the data of the seed |
+| `migrations/` | The database migrations |
+| `seed.ts` | The seed |
 | `routes/` | The pages |
 | `client/` | The entry of the key that opens the package (`t` then `d`) |
 | `help/` | The help topics in the app |
 | `seed-assets/` | Sample files for the seed |
-| `tests/` | The e2e specs |
+| `tests/` | The e2e specs, and in `tests/fixtures/` a fixture package that is a peer of drive |
 
 ## Checks
 
@@ -30,4 +49,4 @@ pnpm run e2e packages/drive/tests/drive-browse.spec.ts
 
 ## License
 
-See `LICENSE`.
+AGPL-3.0-only, as `package.json` says.

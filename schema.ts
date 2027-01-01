@@ -1,0 +1,272 @@
+import {
+    and,
+    bool,
+    type CollectionDefinition,
+    collection,
+    date,
+    defineSchema,
+    enumOf,
+    eq,
+    exists,
+    type FieldRef,
+    file,
+    inList,
+    int,
+    json,
+    or,
+    relation,
+    text,
+    user,
+} from '@ferrobase/client/schema'
+import { canReadItem, canWriteItem } from './schema/drive-rules'
+import { throughGroup } from './schema/through-group'
+import { ITEM_ROLES, SHARE_ROLES } from './shared/roles'
+
+// No client writes the field. A field rule looks only at a value that a client sends: a hook can give one
+const ofServer = { write: () => or() }
+
+const notGuest = () => inList(user.role, ['owner', 'admin', 'member'])
+
+const THUMBS = ['400x0', '96x96']
+const PREVIEW_BYTES = 5 * 1024 * 1024
+const BODY_BYTES = 1024 * 1024
+const LABEL_BYTES = 2_000
+const NAME_BYTES = 2_000
+
+const itemFields = {
+    name: text({ required: true, maxBytes: NAME_BYTES }),
+    is_folder: bool({ required: true, default: false }),
+    mime_type: text(),
+    parent: relation('items', { onDelete: 'cascade' }),
+    // The document that holds this file, such as an image in a text
+    attached_to: relation('items', { onDelete: 'cascade' }),
+    // Who pays the storage and decides the access
+    owner: relation('users', { required: true, offboard: 'reassign' }),
+    // Who made the item. It never changes
+    created_by: relation('users', { onDelete: 'setNull' }),
+    // No `maxBytes`: the size of an upload is the setting of the server admin
+    file: file({ thumbs: THUMBS }),
+    // The picture of the first page, which the server makes from the content of a user
+    preview: file({ thumbs: THUMBS, maxBytes: PREVIEW_BYTES }),
+    size: int({ required: true, default: 0 }),
+    description: text(),
+    // Empty: the setting of the organization
+    auto_versions: enumOf(['on', 'off']),
+    trashed_at: date(),
+    // The folder that took this item to the trash
+    trashed_root: relation('items', { onDelete: 'setNull' }),
+    created_at: date(),
+    updated: date(),
+}
+
+// `never`: no field has a read rule. With the default, each field of a row is optional
+const items: CollectionDefinition<typeof itemFields, never> = collection({
+    fields: itemFields,
+    // Not unique: an item in the trash keeps its name
+    indexes: [
+        { fields: ['owner', 'size'] },
+        { fields: ['parent', 'name'] },
+        { fields: ['owner', 'parent', 'name'] },
+        { fields: ['attached_to'] },
+        { fields: ['trashed_root'] },
+        { fields: ['owner', 'trashed_at'] },
+        { fields: ['updated'] },
+    ],
+    search: { fields: ['name', 'description'], analyzer: 'words' },
+    rules: {
+        read: row =>
+            or(
+                eq(row.owner, user.id),
+                exists(access, a =>
+                    and(eq(a.item, row.id), eq(a.user, user.id), eq(a.hidden, false))
+                ),
+                throughGroup(access, a => and(eq(a.item, row.id), eq(a.hidden, false)))
+            ),
+        // `server/access-rows.ts` checks the right to write the parent and the document
+        create: row => and(notGuest(), eq(row.owner, user.id)),
+        update: row =>
+            or(
+                eq(row.owner, user.id),
+                exists(access, a =>
+                    and(
+                        eq(a.item, row.id),
+                        eq(a.user, user.id),
+                        eq(a.can_write, true),
+                        eq(a.hidden, false)
+                    )
+                ),
+                throughGroup(access, a =>
+                    and(eq(a.item, row.id), eq(a.can_write, true), eq(a.hidden, false))
+                )
+            ),
+        // No `delete`: a delete takes all below the item with it, also the items of other people. The server deletes
+    },
+    // `owner` and `attached_to` come with the create, so `server/guards.ts` holds them after it
+    fieldRules: { created_by: ofServer, trashed_root: ofServer, preview: ofServer },
+})
+
+const ownsItem = (item: FieldRef<'ordered' | 'equality', string>) =>
+    exists(items, i => and(eq(i.id, item), eq(i.owner, user.id)))
+
+// The user owns the topmost folder above the item
+const ownsTree = (item: FieldRef<'ordered' | 'equality', string>) =>
+    exists(access, a =>
+        and(eq(a.item, item), eq(a.user, user.id), eq(a.role, 'owner'), eq(a.hidden, false))
+    )
+
+const shares = collection({
+    fields: {
+        item: relation('items', { required: true, onDelete: 'cascade' }),
+        // One of `user` and `group_id` (`server/guards.ts`)
+        user: relation('users', { onDelete: 'cascade' }),
+        group_id: relation('user_groups', { onDelete: 'cascade' }),
+        role: enumOf(SHARE_ROLES, { required: true }),
+        created_by: relation('users', { onDelete: 'setNull' }),
+    },
+    indexes: [
+        { fields: ['item', 'user'], unique: true },
+        { fields: ['item', 'group_id'], unique: true },
+        { fields: ['user'] },
+        { fields: ['group_id'] },
+    ],
+    rules: {
+        read: row => or(ownsItem(row.item), ownsTree(row.item), eq(row.user, user.id)),
+        create: row => and(notGuest(), ownsItem(row.item)),
+        update: row => and(notGuest(), or(ownsItem(row.item), ownsTree(row.item))),
+        // The person of a share can leave
+        delete: row => or(ownsItem(row.item), ownsTree(row.item), eq(row.user, user.id)),
+    },
+    fieldRules: { created_by: ofServer },
+})
+
+// Who can reach each item. Only the server writes it (`server/access-rows.ts`)
+const accessFields = {
+    item: relation('items', { required: true, onDelete: 'cascade' }),
+    // The share that gave the row. The end of the share ends the row
+    share: relation('shares', { onDelete: 'cascade' }),
+    user: relation('users', { onDelete: 'cascade' }),
+    group_id: relation('user_groups', { onDelete: 'cascade' }),
+    role: enumOf(ITEM_ROLES, { required: true }),
+    can_write: bool({ required: true, default: false }),
+    // The row gives nothing, such as for an item in the trash. The owner of the item needs no row
+    hidden: bool({ required: true, default: false }),
+}
+
+const access: CollectionDefinition<typeof accessFields, never> = collection({
+    fields: accessFields,
+    indexes: [
+        { fields: ['user', 'item'] },
+        { fields: ['item', 'share'], unique: true },
+        { fields: ['share'] },
+        { fields: ['group_id'] },
+    ],
+    rules: { read: row => or(eq(row.user, user.id), ownsItem(row.item)) },
+})
+
+const item_state = collection({
+    fields: {
+        item: relation('items', { required: true, onDelete: 'cascade' }),
+        user: relation('users', { required: true, onDelete: 'cascade' }),
+        is_starred: bool({ required: true, default: false }),
+        last_viewed_at: date(),
+    },
+    indexes: [
+        { fields: ['user', 'item'], unique: true },
+        { fields: ['item'] },
+        { fields: ['user', 'last_viewed_at'] },
+    ],
+    rules: {
+        read: row => eq(row.user, user.id),
+        create: row => and(eq(row.user, user.id), canReadItem(row.item)),
+        update: row => eq(row.user, user.id),
+        delete: row => eq(row.user, user.id),
+    },
+})
+
+const versions = collection({
+    fields: {
+        item: relation('items', { required: true, onDelete: 'cascade' }),
+        number: int({ required: true }),
+        file: file({ required: true }),
+        // The editor state of a document, beside its file
+        state: file(),
+        size: int({ required: true, default: 0 }),
+        mime_type: text(),
+        source: enumOf(['upload', 'user', 'auto'], { required: true }),
+        label: text({ maxBytes: LABEL_BYTES }),
+        // Who pays the storage
+        owner: relation('users', { required: true, offboard: 'reassign' }),
+        created_by: relation('users', { onDelete: 'setNull' }),
+        editors: json<string[]>(),
+        created_at: date({ required: true }),
+    },
+    indexes: [{ fields: ['item', 'number'], unique: true }, { fields: ['owner', 'size'] }],
+    rules: {
+        read: row => canReadItem(row.item),
+        update: row => canWriteItem(row.item),
+        delete: row => ownsItem(row.item),
+    },
+    // A client changes only `label`
+    fieldRules: {
+        item: ofServer,
+        number: ofServer,
+        file: ofServer,
+        state: ofServer,
+        size: ofServer,
+        mime_type: ofServer,
+        source: ofServer,
+        owner: ofServer,
+        created_by: ofServer,
+        editors: ofServer,
+        created_at: ofServer,
+    },
+})
+
+const share_links = collection({
+    fields: {
+        // The secret of the link. The read rule of the row protects it: a field of a unique index cannot have one
+        token: text({ required: true }),
+        role: enumOf(SHARE_ROLES, { required: true }),
+        is_active: bool({ required: true }),
+        expires_at: date(),
+        item: relation('items', { required: true, onDelete: 'cascade' }),
+        // Who made the link. It never changes
+        created_by: relation('users', { required: true, onDelete: 'restrict' }),
+        // Who holds the access and can close the link. It goes to the new owner when this person leaves
+        owner: relation('users', { onDelete: 'setNull', offboard: 'reassign' }),
+        downloads: int({ required: true, default: 0 }),
+        day_downloads: int({ required: true, default: 0 }),
+        download_day: text(),
+    },
+    indexes: [
+        { fields: ['token'], unique: true },
+        { fields: ['item'] },
+        { fields: ['created_by'] },
+        { fields: ['owner'] },
+    ],
+    // No client writes a link: it could choose a token that others know
+    rules: { read: row => and(notGuest(), ownsItem(row.item)) },
+})
+
+// The text of a document, for the search. Not a field of the item: sync sends each field of a row
+const item_texts = collection({
+    fields: {
+        item: relation('items', { required: true, onDelete: 'cascade' }),
+        body: text({ maxBytes: BODY_BYTES }),
+        // The id of the file that the text came from
+        file: text(),
+    },
+    indexes: [{ fields: ['item'], unique: true }],
+    search: { fields: ['body'], analyzer: 'words' },
+    rules: { read: row => canReadItem(row.item) },
+})
+
+export default defineSchema({
+    items,
+    shares,
+    access,
+    item_state,
+    versions,
+    share_links,
+    item_texts,
+})

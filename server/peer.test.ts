@@ -1,0 +1,294 @@
+// A peer of drive, as text and calc are. The test starts a copy of the app with core, drive and the fixture package
+// `drivestub`.
+import {
+    cpSync,
+    globSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { newId, type Row } from '@ferrobase/client'
+import { createAuth, memoryStorage } from '@ferrobase/client/auth'
+import { startServer } from '@ferrobase/client/testing'
+import {
+    denied,
+    insert,
+    rows,
+    type SignedInClient,
+    type TestServer,
+    testClients,
+    unseen,
+    update,
+} from '@tinycld/core/server-test-helpers'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+
+const root = resolve(import.meta.dirname, '../../..')
+const drive = resolve(import.meta.dirname, '..')
+const ITEMS = 'drive/items'
+const COMMENTS = 'drivestub/comments'
+const COPIES = ['schema/drive-rules.ts', 'schema/through-group.ts']
+
+function appWithStub() {
+    const scratch = mkdtempSync(join(tmpdir(), 'drive-peer-'))
+    const app = join(scratch, 'app')
+    const appParts = ['package.json', 'tsconfig.json', 'users.ts', 'migrations', 'packages/core']
+    for (const path of appParts) cpSync(join(root, path), join(app, path), { recursive: true })
+    const copy = join(app, 'packages/drive')
+    const parts = ['manifest.ts', 'package.json', 'tsconfig.json', 'schema.ts', 'schema']
+    for (const part of [...parts, 'server', 'shared', 'migrations']) {
+        cpSync(join(drive, part), join(copy, part), { recursive: true })
+    }
+    const stub = join(app, 'packages/drivestub')
+    cpSync(join(drive, 'tests/fixtures/packages/drivestub'), stub, { recursive: true })
+    // `tsconfig.json` of a package extends this generated file
+    for (const pkg of [copy, stub]) writeFileSync(join(pkg, 'tsconfig.ferrobase.json'), '{}')
+    symlinkSync(join(root, 'node_modules'), join(app, 'node_modules'))
+    // `@ferrobase/client` is `link:../ferrobase/client`
+    symlinkSync(resolve(root, '../ferrobase'), join(scratch, 'ferrobase'))
+    // The copy has no web part, and `uniwind` asks for a style sheet
+    const packageFile = join(app, 'package.json')
+    const { dependencies, ...rest } = JSON.parse(readFileSync(packageFile, 'utf8'))
+    delete dependencies.uniwind
+    writeFileSync(packageFile, JSON.stringify({ ...rest, dependencies }))
+    mkdirSync(join(app, 'app'))
+    writeFileSync(join(app, 'app/index.tsx'), 'export default () => null\n')
+    return { dir: app, remove: () => rmSync(scratch, { recursive: true, force: true }) }
+}
+
+let app: ReturnType<typeof appWithStub>
+let server: TestServer
+let clients: ReturnType<typeof testClients>
+let manager: SignedInClient
+const temporary = mkdtempSync(join(tmpdir(), 'drive-peer-data-'))
+
+beforeAll(async () => {
+    app = appWithStub()
+    const binary = process.env.FERROBASE_BIN ?? resolve(root, '../ferrobase/ferrobase')
+    // The server makes its data directory below it, for `addSeat`
+    vi.stubEnv('TMPDIR', temporary)
+    server = await startServer({ app: app.dir, env: 'test', binary }).finally(() =>
+        vi.unstubAllEnvs()
+    )
+    clients = testClients(server)
+    manager = await clients.signIn('owner')
+})
+
+afterAll(async () => {
+    clients?.close()
+    await server?.stop()
+    app?.remove()
+    rmSync(temporary, { recursive: true, force: true })
+})
+
+/**
+ * Writes a membership to the database file, past the server. Core refuses a guest as a new member of a group, and deletes
+ * a membership after a change to guest, so only a raw write gives the state that the rules must still refuse.
+ */
+function addSeat(id: string, group: string, user: string) {
+    const [path] = globSync('*/db/data.sqlite', { cwd: temporary })
+    const database = new DatabaseSync(join(temporary, String(path)))
+    try {
+        database.exec('PRAGMA busy_timeout = 20000')
+        const insertSeat = 'INSERT INTO group_members (id, group_id, user) VALUES (?, ?, ?)'
+        database.prepare(insertSeat).run(id, group, user)
+    } finally {
+        database.close()
+    }
+}
+
+const member = () => clients.signIn('member')
+
+const make = (user: SignedInClient, values: Row = {}) =>
+    insert(user, ITEMS, {
+        id: newId(),
+        name: `File ${newId()}`,
+        is_folder: false,
+        owner: user.id,
+        ...values,
+    })
+
+const share = (owner: SignedInClient, item: { id: string }, values: Row) =>
+    insert(owner, 'drive/shares', { id: newId(), item: item.id, role: 'viewer', ...values })
+
+const commentOn = (item: { id: string }) => ({ id: newId(), item: item.id, body: 'Hello' })
+
+const groupNow = () => insert(manager, 'user_groups', { id: newId(), name: `Crew ${newId()}` })
+
+const roleOf = async ({ connection }: SignedInClient, item: { id: string }) =>
+    (await connection.call('drivestub.role' as never, item.id as never)) as unknown as string | null
+
+const roleOfUser = async (
+    { connection }: SignedInClient,
+    user: { id: string },
+    item: { id: string }
+) => {
+    const ask = { user: user.id, item: item.id }
+    return (await connection.call('drivestub.roleOfUser' as never, ask as never)) as unknown
+}
+
+const moveAs = ({ connection }: SignedInClient, item: { id: string }, parent: { id: string }) => {
+    const ask = { item: item.id, parent: parent.id }
+    return connection.call('drivestub.move' as never, ask as never)
+}
+
+const commentIds = async (user: SignedInClient) => (await rows(user, COMMENTS)).map(row => row.id)
+
+describe('a peer of drive', () => {
+    test('the fixture has the rule files of drive with no change', () => {
+        for (const file of COPIES) {
+            const copy = join(drive, 'tests/fixtures/packages/drivestub', file)
+            expect(readFileSync(copy, 'utf8'), file).toBe(readFileSync(join(drive, file), 'utf8'))
+        }
+    })
+
+    test('a peer names the items of drive and uses its rules', async () => {
+        const owner = await member()
+        const viewer = await member()
+        const person = await member()
+        const stranger = await member()
+        const item = await make(owner)
+        const byOwner = await insert(owner, COMMENTS, commentOn(item))
+        await share(owner, item, { user: viewer.id })
+        const group = await groupNow()
+        const seat = { id: newId(), group_id: group.id, user: person.id }
+        await insert(manager, 'group_members', seat)
+        await share(owner, item, { group_id: group.id, role: 'editor' })
+
+        for (const reader of [owner, viewer, person]) {
+            expect(await commentIds(reader)).toContain(byOwner.id)
+        }
+        expect(await commentIds(stranger)).not.toContain(byOwner.id)
+
+        for (const writer of [owner, person]) await insert(writer, COMMENTS, commentOn(item))
+        await expect(insert(viewer, COMMENTS, commentOn(item))).rejects.toMatchObject(denied)
+        await expect(insert(stranger, COMMENTS, commentOn(item))).rejects.toMatchObject(denied)
+        await expect(update(viewer, COMMENTS, byOwner.id, { body: 'No' })).rejects.toMatchObject(
+            denied
+        )
+        await expect(update(stranger, COMMENTS, byOwner.id, { body: 'No' })).rejects.toMatchObject(
+            unseen
+        )
+        await update(person, COMMENTS, byOwner.id, { body: 'Yes' })
+    })
+
+    test('roleOn gives the strongest role of two shares', async () => {
+        const owner = await member()
+        const person = await member()
+        const stranger = await member()
+        const item = await make(owner)
+        const group = await groupNow()
+        const seat = { id: newId(), group_id: group.id, user: person.id }
+        await insert(manager, 'group_members', seat)
+        const direct = await share(owner, item, { user: person.id })
+        await share(owner, item, { group_id: group.id, role: 'commentor' })
+        expect(await roleOf(person, item)).toBe('commentor')
+        await update(owner, 'drive/shares', direct.id, { role: 'editor' })
+        expect(await roleOf(person, item)).toBe('editor')
+        expect(await roleOf(owner, item)).toBe('owner')
+        expect(await roleOf(stranger, item)).toBeNull()
+        expect(await roleOf(person, { id: newId() })).toBeNull()
+    })
+
+    test('roleOn gives a disabled user nothing', async () => {
+        const owner = await member()
+        const person = await member()
+        const item = await make(owner)
+        await share(owner, item, { user: person.id, role: 'editor' })
+        const roles = async () => [
+            await roleOfUser(manager, owner, item),
+            await roleOfUser(manager, person, item),
+        ]
+        expect(await roles()).toEqual(['owner', 'editor'])
+
+        const auth = createAuth({
+            url: server.url,
+            storage: memoryStorage(),
+            plainStorage: memoryStorage(),
+        })
+        await auth.signIn('admin@tinycld.org', 'AdminPass1234!')
+        await auth.reauth({ password: 'AdminPass1234!' })
+        for (const user of [owner, person]) {
+            user.connection.close()
+            await auth.admin.update(user.id, { disabled: true })
+        }
+
+        expect(await roles()).toEqual([null, null])
+    })
+
+    test('a hidden row of access gives a peer nothing', async () => {
+        const owner = await member()
+        const person = await member()
+        const item = await make(owner)
+        const comment = await insert(owner, COMMENTS, commentOn(item))
+        await share(owner, item, { user: person.id, role: 'editor' })
+        expect(await commentIds(person)).toContain(comment.id)
+
+        for (const row of await rows(owner, 'drive/access')) {
+            if (row.item === item.id) {
+                await server.records.update('drive/access', String(row.id), { hidden: true })
+            }
+        }
+
+        expect(await commentIds(person)).not.toContain(comment.id)
+        await expect(insert(person, COMMENTS, commentOn(item))).rejects.toMatchObject(denied)
+        expect(await roleOf(person, item)).toBeNull()
+        expect(await commentIds(owner)).toContain(comment.id)
+        expect(await roleOf(owner, item)).toBe('owner')
+    })
+
+    test('a move of server code as the caller has the checks of a move', async () => {
+        const alice = await member()
+        const mallory = await member()
+        const folder = await make(alice, { is_folder: true })
+        await share(alice, folder, { user: mallory.id, role: 'editor' })
+        const mine = await make(mallory, { is_folder: true })
+        await share(mallory, mine, { user: alice.id })
+        const inside = await make(mallory, { is_folder: true, parent: folder.id })
+        const file = await make(alice, { parent: folder.id })
+
+        await expect(moveAs(mallory, folder, mine)).rejects.toMatchObject({
+            code: 'rejected',
+            reason: 'no_such_folder',
+        })
+        await moveAs(mallory, file, inside)
+        const moved = (await rows(alice, ITEMS)).find(row => row.id === file.id)
+        expect(moved?.parent).toBe(inside.id)
+    })
+
+    test('a group gives a guest nothing', async () => {
+        const owner = await member()
+        const guest = await clients.signIn('guest')
+        const inGroup = await member()
+        const item = await make(owner, { is_folder: true })
+        const group = await groupNow()
+        await share(owner, item, { group_id: group.id, role: 'editor' })
+        const comment = await insert(owner, COMMENTS, commentOn(item))
+        const seat = newId()
+        addSeat(seat, group.id, guest.id)
+        // The control: a member with the same membership row reads, so only the role of the guest stops the guest
+        addSeat(newId(), group.id, inGroup.id)
+        expect((await rows(inGroup, ITEMS)).map(row => row.id)).toContain(item.id)
+        expect(await commentIds(inGroup)).toContain(comment.id)
+        expect(await roleOf(inGroup, item)).toBe('editor')
+        const seats = await rows(manager, 'group_members')
+        expect(seats.map(row => row.id)).toContain(seat)
+        // With full access to both packages, only the rules refuse
+        for (const pkg of ['drive', 'drivestub']) {
+            const row = { id: newId(), user: guest.id, pkg, access: 'full' }
+            await insert(manager, 'core/org_pkg_access', row)
+        }
+
+        expect((await rows(guest, ITEMS)).map(row => row.id)).not.toContain(item.id)
+        expect(await commentIds(guest)).not.toContain(comment.id)
+        expect(await roleOf(guest, item)).toBeNull()
+        await expect(update(guest, ITEMS, item.id, { name: 'No' })).rejects.toMatchObject(unseen)
+        await expect(make(guest, { parent: item.id })).rejects.toMatchObject(denied)
+        await expect(insert(guest, COMMENTS, commentOn(item))).rejects.toMatchObject(denied)
+    })
+})
