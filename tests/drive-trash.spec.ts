@@ -143,8 +143,10 @@ test('the trash of own items has an Undo, by a key and by the bar', async ({
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
 
     await page.keyboard.press(`${MOD}+a`)
-    await page.getByTestId('drive-selection-bar').getByRole('button', { name: 'More' }).click()
-    await page.getByRole('menuitem', { name: 'Move to trash', exact: true }).click()
+    await page
+        .getByTestId('drive-selection-bar')
+        .getByRole('button', { name: 'Move to trash', exact: true })
+        .click()
     await expect(item(page, 'one.txt')).toHaveCount(0)
     await expect(item(page, 'two.txt')).toHaveCount(0)
     await page.getByRole('button', { name: 'Undo' }).click()
