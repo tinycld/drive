@@ -5,6 +5,8 @@ import { db, files, registries } from 'ferrobase:server'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import { type RoomDb, storageRoom } from '@tinycld/core/server/quota/storage-room'
 import { MOST_SHARED_IN_A_TRASH, sharedTooOften } from '@tinycld/drive/shared/limits'
+import { canWrite } from '@tinycld/drive/shared/roles'
+import { roleOn } from './access'
 import { countShown } from './tree'
 import { keepVersion, newestHolds } from './versions'
 
@@ -80,7 +82,11 @@ async function beforeWrite(roomDb: RoomDb, { user, resource, create, set }: Writ
 }
 
 /** The write refuses such a tree too (`server/tree.ts`), but a file client then gets no text. */
-async function beforeDelete(item: string) {
+async function beforeDelete(user: string, item: string) {
+    // The count says how often the files are shared. A person who may not delete gets the answer of the write
+    if ((await packageAccessOf(db, { id: user }, 'drive')) !== 'full') return ok
+    const role = await roleOn(db, { id: user }, item)
+    if (role === null || !canWrite(role)) return ok
     const most = MOST_SHARED_IN_A_TRASH
     if ((await countShown(db, item, most + 1)) <= most) return ok
     return refuse(403, sharedTooOften('trash', { moreThan: most }))
@@ -88,7 +94,7 @@ async function beforeDelete(item: string) {
 
 registries.provide('dav.hooks', async (input, ctx) => {
     if (input.kind !== 'files') return ok
-    if (input.event === 'beforeDelete') return beforeDelete(String(input.resource))
+    if (input.event === 'beforeDelete') return beforeDelete(input.user, String(input.resource))
     if (input.event !== 'beforeWrite') return ok
     return beforeWrite(ctx.db, {
         user: input.user,

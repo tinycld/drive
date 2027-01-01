@@ -684,6 +684,13 @@ describe('a DELETE', () => {
 
     /** A DELETE of a folder of Alice that Bob has a share on, with `files` files in it. */
     async function deleteShared(files: number) {
+        const { alice, folder } = await sharedLarge(files)
+        const answer = await alice.send('DELETE', 'Large')
+        const trashedAt = (await server.records.get(ITEMS, folder.id))?.trashed_at
+        return { answer, trashedAt }
+    }
+
+    async function sharedLarge(files: number) {
         const alice = await computer()
         const bob = await computer()
         const folder = await makeFolder(alice.user, { name: 'Large' })
@@ -705,10 +712,30 @@ describe('a DELETE', () => {
             }
             db.exec('COMMIT')
         })
-        const answer = await alice.send('DELETE', 'Large')
-        const trashedAt = (await server.records.get(ITEMS, folder.id))?.trashed_at
-        return { answer, trashedAt }
+        return { alice, bob, folder, grant }
     }
+
+    // The count says how often the files are shared. A person who may not delete the folder learns nothing of it
+    test.each(['a viewer', 'the level readonly'])(
+        'a DELETE by %s answers as for a small folder',
+        async who => {
+            const answers = []
+            for (const files of [0, MOST_SHARED_IN_A_TRASH]) {
+                const { alice, bob, grant } = await sharedLarge(files)
+                if (who === 'a viewer') {
+                    await update(alice.user, 'drive/shares', grant.id, { role: 'viewer' })
+                } else {
+                    const level = { id: newId(), user: bob.user.id, pkg: 'drive', access: 'readonly' }
+                    await insert(manager, 'core/org_pkg_access', level)
+                }
+                await server.jobs.idle()
+                const { status, text } = await bob.send('DELETE', 'Large')
+                answers.push({ status, text })
+            }
+            expect(answers[1]).toEqual(answers[0])
+            expect(answers[1]?.text).not.toContain('shared')
+        }
+    )
 
     // With the row of the folder, the rows are at the bound and one above it
     test('a DELETE of a tree at the bound goes to the trash', async () => {
