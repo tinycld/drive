@@ -23,6 +23,21 @@ describe('safeSegment', () => {
         ['half\ud800', 'half_'],
         ['trailing. . ', 'trailing'],
         ['.env', '.env'],
+        ['a<b>c?d*e|f"g:h', 'a_b_c_d_e_f_g_h'],
+        // Windows reads these names as devices, also with an extension
+        ['CON', '_CON'],
+        ['aux.txt', '_aux.txt'],
+        ['Nul .tar.gz', '_Nul .tar.gz'],
+        ['com1', '_com1'],
+        ['LPT\u00b9.log', '_LPT\u00b9.log'],
+        ['prn.', '_prn'],
+        ['console.txt', 'console.txt'],
+        ['com', 'com'],
+        // Characters that turn the text, or that nobody sees
+        ['a\u202etxt.exe', 'a_txt.exe'],
+        ['\u202a\u202b\u202c\u202d', '____'],
+        ['\u2066\u2067\u2068\u2069', '____'],
+        ['a\u200bb\u200cc\u200dd\u200ee\u200ff', 'a_b_c_d_e_f'],
     ])('%j is %j', (name, safe) => {
         expect(safeSegment(name)).toBe(safe)
     })
@@ -76,6 +91,16 @@ describe('planZip', () => {
 
     test('has no entry for a file with no content', () => {
         expect(pathsOf([row('new.txt', { file: null })])).toEqual([])
+    })
+
+    // A read that gave a row before its folder, or a folder that is not in the rows, must not lose the row in silence
+    test('tells of each row whose folder is not in the plan', () => {
+        const file = row('a.txt')
+        const rows = [file, row('below a file', { parent: file.id }), row('b', { parent: 'gone' })]
+        const lost: string[] = []
+        const entries = planZip('root', rows, orphan => lost.push(orphan.id))
+        expect(entries.map(entry => entry.path)).toEqual(['a.txt'])
+        expect(lost).toEqual([rows[1]?.id, rows[2]?.id])
     })
 
     test('no path leaves the zip', () => {

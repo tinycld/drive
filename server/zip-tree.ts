@@ -1,6 +1,6 @@
 // The tree of a folder as the rows of a zip: the tree of now, without the trash, without a WebDAV copy that runs and
 // without attached files. A user gets only what that user can read
-import type { ReadDb, Tx } from 'ferrobase:server'
+import { type Db, log, type ReadDb, type Tx } from 'ferrobase:server'
 import { COPY_MARK } from '@tinycld/drive/shared/copy-mark'
 import {
     ZIP_BYTES_AT_MOST,
@@ -12,7 +12,7 @@ import { planZip, type ZipEntry } from '@tinycld/drive/shared/zip-plan'
 import { roleOn } from './access'
 import { isInTrash } from './tree'
 
-type TreeDb = ReadDb & Pick<Tx, 'sql'>
+type TreeDb = ReadDb & Pick<Tx, 'sql'> & Pick<Db, 'transaction'>
 
 interface Found {
     id: string
@@ -31,7 +31,7 @@ const READ_AT_ONCE = 100
 
 // Raw SQL: both statements only read, for a check of server code. One statement for a full tree, in the order of the
 // depth, so that a folder comes before its items. The walk names the index of `parent` (G215)
-async function rowsBelow(db: TreeDb, root: string): Promise<Found[] | null> {
+async function rowsIn(db: Pick<Tx, 'sql'>, root: string): Promise<Found[] | null> {
     const [counted] = await db.sql<{ n: number }>`WITH RECURSIVE tree(id, depth) AS (
             SELECT ${root}, 0
             UNION ALL
@@ -55,8 +55,18 @@ async function rowsBelow(db: TreeDb, root: string): Promise<Found[] | null> {
         SELECT i.id, i.name, i.parent, i.is_folder, i.file, i.size, i.updated, tree.depth
             FROM tree CROSS JOIN drive_items AS i ON i.id = tree.id
             WHERE tree.depth > 0
+            ORDER BY tree.depth
             LIMIT ${ZIP_ENTRIES_AT_MOST}`
 }
+
+// One transaction, so that the count and the rows are of one state. It holds the other writes only for the time of two
+// reads of at most `ZIP_ENTRIES_AT_MOST` rows
+const rowsBelow = (db: TreeDb, root: string) => db.transaction(tx => rowsIn(tx, root))
+
+const planned = (root: string, rows: Found[]) =>
+    planZip(root, rows.map(toZipRow), row =>
+        log.error('drive.zip', 'row_without_folder', { item: row.id, folder: row.parent })
+    )
 
 /** The rows that `reads` gives, without all below a row that it does not give. */
 async function readableOnly(root: string, rows: Found[], reads: ReadableIds) {
@@ -98,7 +108,7 @@ export async function zipOfFolder(
     const rows = reads ? await readableOnly(folder.id, below, reads) : below
     const refusal = refusalOf(rows)
     if (refusal) return { refusal }
-    return { name: folder.name, entries: planZip(folder.id, rows.map(toZipRow)) }
+    return { name: folder.name, entries: planned(folder.id, rows) }
 }
 
 /**

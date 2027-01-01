@@ -49,11 +49,18 @@ function cut(name: string) {
     return `${short}${ext}`
 }
 
-/** One part of a path: no separator, no drive letter, no control character, and never `.` or `..`. */
+// Control characters, half characters, separators, the characters that Windows refuses in a name, and the characters
+// that turn the text or that nobody sees, which can show another extension than the file has
+const UNSAFE = /[\p{Cc}\p{Cs}/\\:<>?*|"\u200b-\u200f\u202a-\u202e\u2066-\u2069]/gu
+// Windows opens a device for such a name, also with an extension
+const DEVICE = /^(con|prn|aux|nul|(com|lpt)[0-9\u00b9\u00b2\u00b3]) *(\.|$)/i
+
+/** One part of a path: no separator, no drive letter, no device name, no control character, and never `.` or `..`. */
 export function safeSegment(name: string) {
-    const clean = name.normalize('NFC').replace(/[\p{Cc}\p{Cs}/\\:]/gu, '_')
+    const clean = name.normalize('NFC').replace(UNSAFE, '_')
+    const named = DEVICE.test(clean) ? `_${clean}` : clean
     // Windows drops the dots and the spaces at the end, and `.. ` is then `..`
-    return cut(clean).replace(/[ .]+$/, '') || '_'
+    return cut(named).replace(/[ .]+$/, '') || '_'
 }
 
 /** The names of one folder of the zip. */
@@ -81,14 +88,23 @@ function folderNames(reserved: string[]) {
 
 /**
  * The entries of the rows of a tree, in their order. A folder comes before its items, and `rootId` is the `parent` of
- * the items at the top. A file with no content has no entry.
+ * the items at the top. A file with no content has no entry. A row whose folder did not come before it has none also,
+ * and goes to `onOrphan`.
  */
-export function planZip(rootId: string, rows: readonly ZipRow[]): ZipEntry[] {
+export function planZip(
+    rootId: string,
+    rows: readonly ZipRow[],
+    onOrphan?: (row: ZipRow) => void
+): ZipEntry[] {
     const folders = new Map([[rootId, { path: '', name: folderNames([ERRORS_FILE]) }]])
     const entries: ZipEntry[] = []
     for (const row of rows) {
         const folder = folders.get(row.parent)
-        if (!folder || !(row.isFolder || row.file)) continue
+        if (!folder) {
+            onOrphan?.(row)
+            continue
+        }
+        if (!(row.isFolder || row.file)) continue
         const path = `${folder.path}${folder.name(row.name)}`
         if (row.isFolder) folders.set(row.id, { path: `${path}/`, name: folderNames([]) })
         entries.push({
