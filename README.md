@@ -71,4 +71,4 @@ pnpm run e2e packages/drive/tests/drive-browse.spec.ts
 
 ## License
 
-AGPL-3.0-only, as `package.json` says.
+AGPL-3.0-only. See `LICENSE`.
