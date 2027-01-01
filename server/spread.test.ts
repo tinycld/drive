@@ -17,6 +17,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest'
+import { RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
 
 const ITEMS = 'drive/items'
 const SHARES = 'drive/shares'
@@ -240,7 +241,7 @@ test('a folder of another person that its owner moves out leaves the owner of th
     expect(await sees(alice, [ofBob, file])).toEqual([false, false])
 })
 
-test('a move that takes more than 10,000 rights away is refused', async () => {
+test('a move that takes more rights away than the bound is refused', async () => {
     const { alice, bob, folder, inner } = await tree()
     const grant = await share(alice, folder, { user: bob.id })
     await server.jobs.idle()
@@ -252,7 +253,7 @@ test('a move that takes more than 10,000 rights away is refused', async () => {
         const right = db.prepare(
             `INSERT INTO drive_access (id, item, share, user, role, can_write) VALUES (?, ?, ?, ?, 'editor', 1)`
         )
-        for (let at = 0; at < 10_000; at += 1) {
+        for (let at = 0; at < RIGHTS_AT_MOST; at += 1) {
             const id = newId()
             item.run(id, `File ${id}`, inner.id, alice.id)
             right.run(newId(), id, grant.id, bob.id)
@@ -261,7 +262,7 @@ test('a move that takes more than 10,000 rights away is refused', async () => {
     })
     await expect(move(alice, inner, null)).rejects.toMatchObject({
         ...refused('too_many_shared_items'),
-        message: expect.stringContaining('more than 10,000'),
+        message: sharedTooOften('move', { moreThan: RIGHTS_AT_MOST }),
     })
     // Inside the same share, no right goes away
     const other = await makeFolder(alice, { parent: folder.id })

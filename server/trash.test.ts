@@ -20,6 +20,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { foreignSharedTooOften, RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
 
 const ITEMS = 'drive/items'
 const SHARES = 'drive/shares'
@@ -465,7 +466,7 @@ describe('the restore of a large folder', () => {
         await server.jobs.idle()
         await trash(alice, folder)
         await server.jobs.idle()
-        fill(alice.id, folder.id, 10_500, String(direct.id), 1)
+        fill(alice.id, folder.id, RIGHTS_AT_MOST + 500, String(direct.id), 1)
         return { alice, bob, folder, direct, deep, ofBob }
     }
 
@@ -476,8 +477,8 @@ describe('the restore of a large folder', () => {
         expect([await reads(alice, deep), await reads(bob, folder)]).toEqual([true, true])
         expect(shown(direct.id)).toBeLessThan(600)
         await release()
-        // The top folder, the 5 items of the tree and the 10,500
-        expect(shown(direct.id)).toBeGreaterThan(10_500)
+        // The top folder, the items of the tree and the filled ones
+        expect(shown(direct.id)).toBeGreaterThan(RIGHTS_AT_MOST + 500)
         expect([await reads(bob, deep), isTrashed(deep)]).toEqual([true, false])
     })
 
@@ -522,15 +523,15 @@ describe('the restore of an attached image', () => {
 })
 
 describe('the bound of the trash', () => {
-    test('a folder with more than 10,000 shared items is refused', async () => {
+    test('a folder with more shared items than the bound is refused', async () => {
         const alice = await member()
         const bob = await member()
         const folder = await makeFolder(alice)
         const grant = await share(alice, folder, { user: bob.id })
-        fill(alice.id, folder.id, 10_000, grant.id)
+        fill(alice.id, folder.id, RIGHTS_AT_MOST, grant.id)
         await expect(trash(alice, folder)).rejects.toMatchObject({
             ...refused('too_many_shared_items'),
-            message: expect.stringContaining('more than 10,000'),
+            message: sharedTooOften('trash', { moreThan: RIGHTS_AT_MOST }),
         })
         expect(isTrashed(folder)).toBe(false)
     })
@@ -538,7 +539,7 @@ describe('the bound of the trash', () => {
     test('a folder with no shared item has no such bound', async () => {
         const alice = await member()
         const folder = await makeFolder(alice)
-        fill(alice.id, folder.id, 10_500, null)
+        fill(alice.id, folder.id, RIGHTS_AT_MOST + 500, null)
         await trash(alice, folder)
         expect(isTrashed(folder)).toBe(true)
         await restore(alice, folder)
@@ -700,7 +701,7 @@ describe('the delete for good', () => {
         await server.jobs.idle()
         await trash(alice, folder)
         await server.jobs.idle()
-        const grow = () => fill(bob.id, large.id, 10_001, String(grant?.id), 1)
+        const grow = () => fill(bob.id, large.id, RIGHTS_AT_MOST + 1, String(grant?.id), 1)
         return { alice, bob, folder, own, large, grow }
     }
 
@@ -709,7 +710,7 @@ describe('the delete for good', () => {
         grow()
         await expect(deleteForever(alice, folder)).rejects.toMatchObject({
             ...refused('too_many_shared_items'),
-            message: expect.stringContaining('10,000'),
+            message: foreignSharedTooOften,
         })
         await server.jobs.idle()
         expect([isTrashed(folder), exists(own)]).toEqual([true, true])

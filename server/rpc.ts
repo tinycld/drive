@@ -4,6 +4,7 @@ import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
 import { roleOn } from './access'
+import { type CountShared, countShared } from './count-shared'
 import { documentKindOf } from './document-kinds'
 import { restoreItem, startDelete } from './trash'
 import { LABEL_CHARS, noFile, noItem, versionCalls } from './version-calls'
@@ -119,6 +120,18 @@ export const currentFile = rpc.define(
 /** The restore by the owner of the tree, whom the trash hides from the item. The owner of the item writes the item. */
 export const restore = rpc.define('drive.restore', async (args: { item: string }, ctx) =>
     restoreItem(ctx.admin.db, ctx.user, parsed(itemArgs, args).item)
+)
+
+const countArgs = z.object({
+    item: id,
+    write: z.enum(['move', 'trash']),
+    parent: id.nullable().optional(),
+})
+
+export const countSharedRows = rpc.define(
+    'drive.countShared',
+    async (args: CountShared, ctx) => countShared(ctx.admin.db, ctx.user, parsed(countArgs, args)),
+    { scope: 'read' }
 )
 
 export const deleteForever = rpc.define(

@@ -24,13 +24,14 @@ const id = newId()
 let child: ChildProcess
 let closed: Promise<unknown>
 let connection: Connection
+// The stderr of each start
+const lines: string[] = []
 
 async function start() {
     const args = ['serve', '--app', app, '--prebuilt', built, '--data', data]
     const retry = ['--job-retry-base-ms', '500', '--job-attempts', '100']
     child = spawn(binary, [...args, '--port', '0', '--public-url', PUBLIC_URL, ...retry])
     closed = once(child, 'close')
-    const lines: string[] = []
     if (child.stderr) createInterface({ input: child.stderr }).on('line', line => lines.push(line))
     return new Promise<string>((ready, reject) => {
         child.once('close', code => {
@@ -162,3 +163,22 @@ test('a spread and a delete for good go on after a stop, and miss no row', async
     await start()
     await untilPasses(() => expect(count(left, id)).toBe(0))
 }, 180_000)
+
+// The harness of the tests does not give the log of its server
+test('the count of a write that did not end in time is in the log of the server', async () => {
+    await stop()
+    const user = await signIn(await start())
+    const folder = item({ is_folder: true, name: 'private name' })
+    await insert(user, ITEMS, folder)
+    const other = newId()
+    createUser(other, 'c@example.test')
+    await insert(user, SHARES, { id: newId(), item: folder.id, user: other, role: 'editor' })
+    const args = { item: folder.id, write: 'trash' }
+    expect(await user.connection.call('drive.countShared', args)).toEqual({ count: 1 })
+    const logged = () => lines.filter(line => line.includes('did not end in time'))
+    await untilPasses(() => expect(logged()).toHaveLength(1))
+    const [line] = logged()
+    expect(line).toContain('WARN')
+    expect(line).toContain(folder.id)
+    expect(line).not.toContain('private name')
+}, 60_000)

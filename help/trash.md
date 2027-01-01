@@ -25,7 +25,7 @@ You cannot restore an item while its folder is in the trash. Restore the folder 
 
 ## Very large shared folders
 
-When the files in a folder are shared more than 10,000 times in total, Drive refuses to move it to the trash in one step. Move the folders in it to the trash one by one.
+When the files in a folder are shared very many times in total, Drive cannot move it to the trash in one step, or out of a shared folder. Drive then says so and changes nothing. Move the folders in it one by one.
 
 ## Deleting for good
 

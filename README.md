@@ -24,7 +24,8 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - The owner of a document deletes an attached image with no trash.
 - A client trashes and restores with a write of `trashed_at`. The owner of the top folder does not see a trashed item of another person, and restores it with `drive.restore`.
 - `drive.deleteForever` starts the job `drive.delete-tree`.
-- A move or a move to the trash that changes more than 10,000 rows of `drive/access` is refused, until G199 of Ferrobase.
+- A move or a move to the trash that changes more rows of `drive/access` than `RIGHTS_AT_MOST` (`shared/limits.ts`) is refused, until G199 of Ferrobase.
+- Within that bound, such a write can end in `hook_timeout`. A screen then calls `drive.countShared` and shows `treeTimeoutText` (`lib/tree-write-timeout.ts`).
 - Each walk down names the index with `INDEXED BY` (G215).
 - `migrations/0001_init.sql` changed in place (`drive_shares.spread_at`).
 

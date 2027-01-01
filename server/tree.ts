@@ -5,8 +5,8 @@
 // Each walk down names the index of `parent` or of `attached_to`: with no `INDEXED BY` it reads the full table at each
 // step (G215)
 import { newId, type ReadDb, reject, type Tx } from 'ferrobase:server'
+import { RIGHTS_AT_MOST, sharedTooOften, type TreeWrite } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
-import { RIGHTS_AT_MOST, TOO_MANY_MOVED, TOO_MANY_TRASHED } from './limits'
 
 const ROWS_AT_ONCE = 200
 const DEPTH_AT_MOST = 256
@@ -248,7 +248,7 @@ export async function takeRights(
         isBounded &&
         (await countLost(db, itemId, parent, owner, RIGHTS_AT_MOST + 1)) > RIGHTS_AT_MOST
     ) {
-        throw reject('too_many_shared_items', TOO_MANY_MOVED)
+        throw tooMany('move')
     }
     // Raw SQL: it skips the validation and the hooks of `drive/access`, which has no hook. The rows are copies of the
     // shares and of the tree, and the move that ends them is a validated write
@@ -272,21 +272,30 @@ export async function takeRights(
         )`
 }
 
+/** The number of rows that a move of an item to the trash hides, at most `atMost` (-1: all). */
+export async function countShown(db: Pick<Tx, 'sql'>, itemId: string, atMost: number) {
+    // Raw SQL: it only reads, and gives a number to server code
+    const [found] = await db.sql<{ n: number }>`WITH RECURSIVE tree(id) AS (
+            SELECT ${itemId}
+            UNION
+            SELECT i.id FROM tree CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:parent,name" ON i.parent = tree.id
+                WHERE COALESCE(i.attached_to, '') = ''
+            UNION
+            SELECT i.id FROM tree CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:attached_to" ON i.attached_to = tree.id
+        )
+        SELECT count(*) AS n FROM (
+            SELECT 1 FROM drive_access WHERE hidden = 0 AND item IN (SELECT id FROM tree) LIMIT ${atMost}
+        )`
+    return Number(found?.n)
+}
+
+const tooMany = (write: TreeWrite) =>
+    reject('too_many_shared_items', sharedTooOften(write, { moreThan: RIGHTS_AT_MOST }))
+
 /** Hides the rows of a tree that is in the trash now, so no person but the owner of an item reads it. */
 export async function hideTree(db: Tx, itemId: string, isBounded: boolean) {
-    if (isBounded) {
-        // Raw SQL: it only reads
-        const over = await db.sql`WITH RECURSIVE tree(id) AS (
-                SELECT ${itemId}
-                UNION
-                SELECT i.id FROM tree CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:parent,name" ON i.parent = tree.id
-                    WHERE COALESCE(i.attached_to, '') = ''
-                UNION
-                SELECT i.id FROM tree CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:attached_to" ON i.attached_to = tree.id
-            )
-            SELECT 1 AS found FROM drive_access WHERE hidden = 0 AND item IN (SELECT id FROM tree)
-            LIMIT 1 OFFSET ${RIGHTS_AT_MOST}`
-        if (over.length > 0) throw reject('too_many_shared_items', TOO_MANY_TRASHED)
+    if (isBounded && (await countShown(db, itemId, RIGHTS_AT_MOST + 1)) > RIGHTS_AT_MOST) {
+        throw tooMany('trash')
     }
     // Raw SQL: it skips the validation and the hooks of `drive/access`, which has no hook. The mark is a copy of the
     // trash of one validated, audited write

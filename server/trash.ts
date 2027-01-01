@@ -3,8 +3,8 @@
 import { type Db, jobs, type ReadDb, type RpcContext, reject, type Tx } from 'ferrobase:server'
 import { auditEvent, viaOf } from '@tinycld/core/server/audit'
 import { packageAccessOf, requirePackageWrite } from '@tinycld/core/server/pkgaccess'
+import { foreignSharedTooOften, RIGHTS_AT_MOST } from '@tinycld/drive/shared/limits'
 import { z } from 'zod'
-import { RIGHTS_AT_MOST, TOO_MANY_DELETED } from './limits'
 import { countLost, isInTrash, placeOf } from './tree'
 
 const DELETE = 'drive.delete-tree'
@@ -66,7 +66,7 @@ export async function startDelete(
     const folders = moves.filter(move => !move.attached).map(move => move.id)
     for (const move of moves) {
         if (!move.attached && (await isTooLarge(db, move, folders))) {
-            throw reject('too_many_shared_items', TOO_MANY_DELETED)
+            throw reject('too_many_shared_items', foreignSharedTooOften)
         }
     }
     const payload = { item: itemId, user: user.id, via: viaOf(session) }
