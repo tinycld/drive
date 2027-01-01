@@ -66,9 +66,9 @@ test('a guest with an old membership row reads neither', async () => {
 test('a member of the group gets no right to change or remove them', async () => {
     const { owner, person, item, grant } = await groupFolder()
     const [access] = await ofItem(person, ACCESS, item)
-    await expect(update(person, SHARES, String(grant.id), { role: 'viewer' })).rejects.toMatchObject(
-        denied
-    )
+    await expect(
+        update(person, SHARES, String(grant.id), { role: 'viewer' })
+    ).rejects.toMatchObject(denied)
     await expect(remove(person, SHARES, String(grant.id))).rejects.toMatchObject(denied)
     await expect(remove(person, ACCESS, String(access?.id))).rejects.toMatchObject(denied)
     expect((await ofItem(owner, SHARES, item)).map(row => row.role)).toEqual(['editor'])

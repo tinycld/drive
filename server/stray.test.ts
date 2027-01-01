@@ -89,7 +89,9 @@ describe('drive.strayItems', () => {
         // Core deletes the membership after the change of the role, not in it
         database(db =>
             db
-                .prepare('INSERT OR IGNORE INTO group_members (id, group_id, user) VALUES (?, ?, ?)')
+                .prepare(
+                    'INSERT OR IGNORE INTO group_members (id, group_id, user) VALUES (?, ?, ?)'
+                )
                 .run(newId(), String(group.id), person.id)
         )
         expect(await strays(await clients.signInAgain(person))).toEqual([file.id])
