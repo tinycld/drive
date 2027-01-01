@@ -17,6 +17,7 @@ import {
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import { hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
 const VERSIONS = 'drive/versions'
@@ -238,7 +239,137 @@ describe('a PUT', () => {
     })
 })
 
+// macOS and others send a name with the accents apart (NFD), and `dav` finds a row by the bytes of the path (G224)
+describe('a name with the accents apart', () => {
+    const cafe = 'Cafe\u0301.txt'
+    const folder = 'Cre\u0301mes'
+
+    test('a PUT, a GET and a second PUT are one file with one version', async () => {
+        const { user, put, send } = await computer()
+        expect((await put(cafe, 'first')).status).toBe(201)
+        expect((await send('GET', cafe)).text).toBe('first')
+        expect((await put(cafe, 'second')).status).toBe(204)
+        await server.jobs.idle()
+        const item = await one(user, cafe)
+        expect((await rows(user, ITEMS)).map(row => row.id)).toEqual([item.id])
+        expect(await versionsOf(user, item)).toHaveLength(1)
+    })
+
+    test('a MKCOL, a PUT in it and a MOVE keep the bytes of the names', async () => {
+        const { user, put, send, move, list } = await computer()
+        expect((await send('MKCOL', folder)).status).toBe(201)
+        expect((await put(`${folder}/${cafe}`, 'in it')).status).toBe(201)
+        expect((await send('GET', `${folder}/${cafe}`)).text).toBe('in it')
+        await put('Plain.txt', 'plain')
+        expect((await move('Plain.txt', `${folder}/Pure\u0301e.txt`)).status).toBe(201)
+        expect((await send('GET', `${folder}/Pure\u0301e.txt`)).text).toBe('plain')
+        expect(namesOf(await list(folder))).toEqual([cafe, 'Pure\u0301e.txt'])
+        expect(namesOf(await list())).toEqual([folder])
+        expect(await named(user, folder)).toHaveLength(1)
+    })
+
+    test('a later write of another field keeps the name, and a rename gives NFC', async () => {
+        const { user, put, send } = await computer()
+        await put(cafe, 'first')
+        const item = await one(user, cafe)
+        const into = await makeFolder(user, { name: 'Into' })
+        await update(user, ITEMS, item.id, { description: 'Of the cafe', parent: into.id })
+        await update(user, ITEMS, item.id, { trashed_at: Date.now() })
+        await update(user, ITEMS, item.id, { trashed_at: null })
+        await server.jobs.idle()
+        expect((await server.records.get(ITEMS, item.id))?.name).toBe(cafe)
+        expect((await send('GET', `Into/${cafe}`)).text).toBe('first')
+        await update(user, ITEMS, item.id, { name: 'The\u0301.txt' })
+        expect((await server.records.get(ITEMS, item.id))?.name).toBe('Th\u00e9.txt')
+    })
+})
+
+describe('a write that the user may not make', () => {
+    type Computer = Awaited<ReturnType<typeof computer>>
+
+    async function setLevel(user: { id: string }, access: string) {
+        const row = { id: newId(), user: user.id, pkg: 'drive', access }
+        await insert(manager, 'core/org_pkg_access', row)
+    }
+
+    /** A folder with one file, of `owner`. */
+    async function plans(owner: Computer) {
+        expect((await owner.send('MKCOL', 'Secret plans')).status).toBe(201)
+        expect((await owner.put('Secret plans/Secret.txt', 'secret')).status).toBe(201)
+    }
+
+    async function shared(role: 'member' | 'guest') {
+        const owner = await computer()
+        const other = await computer(role)
+        await plans(owner)
+        await share(owner.user, await one(owner.user, 'Secret plans'), other.user, 'editor')
+        await server.jobs.idle()
+        return { owner, other, home: other.home }
+    }
+
+    async function limited(access: 'none' | 'readonly') {
+        const owner = await computer()
+        await plans(owner)
+        await setLevel(owner.user, access)
+        return { owner, other: owner, home: owner.home }
+    }
+
+    const cases: [string, () => Promise<{ owner: Computer; other: Computer; home: string }>][] = [
+        ['a guest who is editor', () => shared('guest')],
+        [
+            'a stranger',
+            async () => {
+                const owner = await computer()
+                await plans(owner)
+                return { owner, other: await computer(), home: owner.home }
+            },
+        ],
+        ['the level none', () => limited('none')],
+        ['the level readonly', () => limited('readonly')],
+    ]
+
+    test.each(cases)('%s writes nothing, and no name is in the answer', async (_, make) => {
+        const { owner, other, home } = await make()
+        const before = (await rows(owner.user, ITEMS)).map(row => [row.name, row.updated]).sort()
+        const path = (name: string) => `${home}/${encoded(name)}`
+        const writes: [string, string, Record<string, string>?][] = [
+            ['PUT', 'Secret plans/Secret.txt'],
+            ['PUT', 'Secret plans/New.txt'],
+            ['MKCOL', 'Secret plans/New'],
+            ['MOVE', 'Secret plans/Secret.txt', { destination: path('Moved.txt') }],
+            ['COPY', 'Secret plans/Secret.txt', { destination: path('Copied.txt') }],
+            ['DELETE', 'Secret plans/Secret.txt'],
+        ]
+        for (const [method, name, headers] of writes) {
+            const answer = await server.fetch(path(name), {
+                method,
+                headers: { authorization: other.authorization, ...headers },
+                body: method === 'PUT' ? 'changed' : undefined,
+            })
+            expect([403, 404], `${method} ${name}`).toContain(answer.status)
+            expect(await answer.text(), `${method} ${name}`).not.toContain('Secret')
+        }
+        await server.jobs.idle()
+        const after = (await rows(owner.user, ITEMS)).map(row => [row.name, row.updated]).sort()
+        expect(after).toEqual(before)
+    })
+})
+
 describe('the tree', () => {
+    test('the rows of rights agree with the tree after a copy, a delete and a move out', async () => {
+        const alice = await computer()
+        const bob = await computer()
+        const team = await makeFolder(alice.user, { name: 'Team' })
+        await share(alice.user, team, bob.user, 'editor')
+        await alice.send('MKCOL', 'Team/Drafts')
+        await alice.put('Team/Drafts/Plan.txt', 'plan')
+        expect((await alice.move('Team/Drafts', 'Team/Copies', 'COPY')).status).toBe(201)
+        expect((await alice.send('DELETE', 'Team/Copies')).status).toBe(204)
+        expect((await alice.move('Team/Drafts', 'Drafts')).status).toBe(201)
+        await server.jobs.idle()
+        expect(hiddenFaults(temporary)).toEqual([])
+    })
+
     test('MKCOL, MOVE and COPY keep the names and the access', async () => {
         const alice = await computer()
         const bob = await computer()

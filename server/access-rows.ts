@@ -67,8 +67,9 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
     // refuses the file
     else if (isOfServer(user) && !record.size) record.size = 1
     if (!record.owner || !record.name) return
-    // One form of each accent, so that two names that look the same are the same
-    record.name = record.name.normalize('NFC')
+    // One form of each accent, so that two names that look the same are the same. Not for server code: WebDAV finds an
+    // item by the bytes of the name that it gave (G224)
+    if (!isOfServer(user)) record.name = record.name.normalize('NFC')
     record.name = await freeNameOf(db, record)
     if (record.is_folder) {
         record.mime_type = ''
@@ -146,7 +147,8 @@ hooks.before('drive/items', 'update', async ({ record, old, user, authority, db 
     if (isMoved) await checkMove(db, change)
     await giveMarks(db, change)
 
-    if (record.name !== old.name) record.name = record.name.normalize('NFC')
+    // Only a new name, so a write of another field keeps the bytes
+    if (record.name !== old.name && !isOfServer(user)) record.name = record.name.normalize('NFC')
     // A restore too: another item can have the name now
     if (isMoved || isRestore(change) || record.name !== old.name) {
         record.name = await freeNameOf(db, record)
