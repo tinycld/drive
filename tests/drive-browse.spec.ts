@@ -74,6 +74,8 @@ test('the search finds a file of a folder', async ({ page }) => {
     await openDrive(page)
     await page.getByTestId('drive-search-input').fill('Architecture')
     await expect(item(page, 'Architecture Overview.docx')).toBeVisible()
+    // A found row has the date of its item
+    await expect(page.getByText('Invalid Date')).toHaveCount(0)
     await page.getByTestId('drive-search-input').fill('zzzzqqq')
     await expect(page.getByText('No results for "zzzzqqq"')).toBeVisible()
 })

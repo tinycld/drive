@@ -87,3 +87,30 @@ test('the owner of a folder takes back the trash of a file of another person', a
     await page.getByRole('button', { name: 'Undo' }).click()
     await expect(item(page, 'theirs.txt')).toBeVisible()
 })
+
+// Trash does not mark what is under a folder at once, so the search must leave it out
+test('a folder that goes to the trash from the search leaves it with its contents', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const member = await newMember()
+    const own = await signInOnDevice(server, member)
+    const box = await insert(own, 'drive/items', folderRow('Quince box', member.id))
+    await insert(own, 'drive/items', folderRow('Quince inner', member.id, box))
+    await insert(own, 'drive/items', folderRow('Quince kept', member.id))
+
+    await openDriveAs(page, member)
+    const search = page.getByTestId('drive-search-input')
+    await search.fill('Quince')
+    await expect(item(page, 'Quince inner')).toBeVisible()
+    await chooseAction(page, 'Quince box', 'Move to trash')
+    await expect(item(page, 'Quince box')).toHaveCount(0)
+
+    // A new search: the kept folder proves that the server answered
+    await search.fill('')
+    await search.fill('Quince')
+    await expect(item(page, 'Quince kept')).toBeVisible()
+    await expect(item(page, 'Quince box')).toHaveCount(0)
+    await expect(item(page, 'Quince inner')).toHaveCount(0)
+})

@@ -19,6 +19,7 @@ import type { DriveItem } from '../../hooks/use-items'
 import { usePlaceItem } from '../../hooks/use-place-item'
 import { useTrashedFolder } from '../../hooks/use-trashed-folder'
 import { useItemDialogStore } from '../../stores/item-dialog-store'
+import { ExportRows } from './ExportRows'
 
 interface Props {
     item: DriveItem
@@ -41,6 +42,7 @@ function ListedRows({ item, page }: Props) {
         <>
             <OpenRow isVisible={item.isFolder} onSelect={() => page.open(item.id)} />
             <Menu.Item label="Download" icon={Download} onSelect={() => actions.download(item)} />
+            <ExportRows item={item} onExport={actions.exportTo} />
             <Menu.Separator />
             <StarRow
                 isVisible={rights.canWrite}

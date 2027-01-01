@@ -1,4 +1,5 @@
 // The actions of the menu of an item. The shares and the folders of another person are seeded (`seed.ts`)
+import { readFileSync } from 'node:fs'
 import {
     clickSidebarItem,
     expect,
@@ -70,6 +71,18 @@ test('a person downloads a file and a folder', async ({ page, newMember }) => {
     const zip = page.waitForEvent('download')
     await chooseAction(page, 'Bundle', 'Download')
     expect((await zip).suggestedFilename()).toBe('Bundle.zip')
+})
+
+test('a person exports a file to PDF', async ({ page, newMember }) => {
+    const member = await newMember()
+    await openDriveAs(page, member)
+    await chooseFiles(page, [textFile('letter.txt')])
+
+    const download = page.waitForEvent('download')
+    await chooseAction(page, 'letter.txt', 'Export to PDF')
+    const pdf = await download
+    expect(pdf.suggestedFilename()).toBe('letter.pdf')
+    expect(readFileSync(await pdf.path(), 'utf8').slice(0, 5)).toBe('%PDF-')
 })
 
 test('a viewer has no rename, move, trash or share action', async ({ page, newMember, server }) => {

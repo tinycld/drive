@@ -6,6 +6,7 @@ import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
 import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
 import { downloadItem } from '../lib/download-item'
+import { type ExportFormat, exportItem } from '../lib/export-item'
 import { writeTree } from '../lib/tree-write'
 import schema from '../schema'
 
@@ -83,6 +84,9 @@ export function useItemActions() {
         deleteForever: deleteForever.mutate,
         download: (item: ActionItem) => {
             if (db) void downloadItem(db, item)
+        },
+        exportTo: (item: ActionItem, to: ExportFormat) => {
+            if (db) void exportItem(db, item, to)
         },
     }
 }
