@@ -15,6 +15,11 @@ describe('the text of a write of a tree that did not end in time', () => {
         expect(treeTimeoutText(timeout, 'move', 12_345)).toContain('Nothing changed.')
     })
 
+    test('says "more than" for a count that stopped at the bound', () => {
+        const count = { moreThan: RIGHTS_AT_MOST }
+        expect(treeTimeoutText(timeout, 'move', count)).toBe(sharedTooOften('move', count))
+    })
+
     test('has no number when the count cannot be had', () => {
         expect(treeTimeoutText(timeout, 'trash', null)).not.toMatch(/\d/)
     })

@@ -18,6 +18,7 @@ import {
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import { hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
 const SHARES = 'drive/shares'
@@ -72,7 +73,12 @@ async function release() {
     await server.jobs.drain({ withinMs: 120_000 })
 }
 
-afterEach(release)
+// Each test ends with rows that agree with the tree
+afterEach(async () => {
+    await release()
+    await server.jobs.idle()
+    expect(hiddenFaults(temporary)).toEqual([])
+})
 
 const member = () => clients.signIn('member')
 

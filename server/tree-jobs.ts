@@ -63,7 +63,13 @@ jobs.define<z.infer<typeof markArgs>>(MARK, async ({ payload, db }) => {
             ) RETURNING id`
         const last = page.at(-1)
         // A page with more rows than one transaction writes runs again
-        if (shown.length === most) await jobs.enqueue(MARK, payload)
+        const isLeft =
+            shown.length === most &&
+            (
+                await tx.sql`SELECT 1 AS found FROM drive_access
+                    WHERE hidden = 1 AND item IN (SELECT value FROM json_each(${live})) LIMIT 1`
+            ).length > 0
+        if (isLeft) await jobs.enqueue(MARK, payload)
         else if (last && page.length === PAGE) {
             await jobs.enqueue(MARK, { root, after: cursorOf(last) })
         }

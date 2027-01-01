@@ -1,5 +1,8 @@
 // A file stays with its owner: no client deletes an item, a move keeps the right of the owner, and the owner of a tree
 // keeps the right on all that is below it
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { newId, type Row } from '@ferrobase/client'
 import { type Auth, createAuth, memoryStorage } from '@ferrobase/client/auth'
 import {
@@ -14,8 +17,9 @@ import {
     unseen,
     update,
 } from '@tinycld/core/server-test-helpers'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import schema from '../schema'
+import { hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
 const SHARES = 'drive/shares'
@@ -27,12 +31,14 @@ const STATES = 'drive/item_state'
 const refused = (reason: string) => ({ code: 'rejected', reason })
 const noFolder = refused('no_such_folder')
 
+const temporary = mkdtempSync(join(tmpdir(), 'drive-tree-'))
 let server: TestServer
 let clients: ReturnType<typeof testClients>
 let admin: Auth['admin']
 
 beforeAll(async () => {
-    server = await startCoreServer()
+    vi.stubEnv('TMPDIR', temporary)
+    server = await startCoreServer().finally(() => vi.unstubAllEnvs())
     clients = testClients(server)
     const auth = createAuth({
         url: server.url,
@@ -47,7 +53,14 @@ beforeAll(async () => {
 afterAll(async () => {
     clients?.close()
     await server?.stop()
+    rmSync(temporary, { recursive: true, force: true })
 })
+
+/** For each group of move tests: the rows agree with the tree after each one. */
+async function rowsAgree() {
+    await server.jobs.idle()
+    expect(hiddenFaults(temporary)).toEqual([])
+}
 
 const member = () => clients.signIn('member')
 
@@ -106,6 +119,8 @@ describe('no client deletes an item', () => {
 })
 
 describe('a move by a person who is not the owner', () => {
+    afterEach(rowsAgree)
+
     test('an editor moves a file neither to an own folder nor to the root', async () => {
         const { alice, bob, folder, file } = await sharedFolder()
         const own = await makeFolder(bob)
@@ -170,6 +185,8 @@ async function attack() {
 }
 
 describe('a move that takes a folder from the owner of the tree', () => {
+    afterEach(rowsAgree)
+
     test('is refused, also when that person has a right on the new parent', async () => {
         const { alice, mallory, folder, grant, mine, back } = await attack()
         await insert(mallory, ITEMS, mine)
@@ -209,6 +226,8 @@ describe('a move that takes a folder from the owner of the tree', () => {
 const hasOthers = refused('folder_has_others_items')
 
 describe('a folder that leaves its tree with its owner', () => {
+    afterEach(rowsAgree)
+
     test('goes with the items of its owner only', async () => {
         const { bob, folder } = await sharedFolder()
         const ofBob = await makeFolder(bob, { parent: folder.id })
@@ -263,6 +282,8 @@ describe('a folder that leaves its tree with its owner', () => {
 const cycle = refused('folder_cycle')
 
 describe('a folder does not go into itself', () => {
+    afterEach(rowsAgree)
+
     /** A chain of folders of Alice, the top first. Bob edits the top one. */
     async function chain() {
         const { alice, bob, folder } = await sharedFolder()

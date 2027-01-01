@@ -165,7 +165,7 @@ test('a spread and a delete for good go on after a stop, and miss no row', async
 }, 180_000)
 
 // The harness of the tests does not give the log of its server
-test('the count of a write that did not end in time is in the log of the server', async () => {
+test('the count of the shared rows of a write is in the log of the server', async () => {
     await stop()
     const user = await signIn(await start())
     const folder = item({ is_folder: true, name: 'private name' })
@@ -175,7 +175,7 @@ test('the count of a write that did not end in time is in the log of the server'
     await insert(user, SHARES, { id: newId(), item: folder.id, user: other, role: 'editor' })
     const args = { item: folder.id, write: 'trash' }
     expect(await user.connection.call('drive.countShared', args)).toEqual({ count: 1 })
-    const logged = () => lines.filter(line => line.includes('did not end in time'))
+    const logged = () => lines.filter(line => line.includes('were counted'))
     await untilPasses(() => expect(logged()).toHaveLength(1))
     const [line] = logged()
     expect(line).toContain('WARN')
