@@ -16,8 +16,8 @@
 //   move into a share         none     64,000 passed (also 10 shares)
 //   restore                   none     64,000 passed
 //   end of a share or group   none     64,000 passed
-//   is a file of another      none     own tree: 10,000 files of others in the trees of the person passed, 20,000 did
-//   person in the folder               not (a `before` hook). Tree of another person: the bound of a move
+//   is a file of another      none     own tree: 64,000 files of others in the trees of the person passed (a
+//   person in the folder               `before` hook). Tree of another person: the bound of a move
 // A bound counts the rows of all items, or of all shares, of one write. Each item of a write costs time too, which no
 // bound counts: a move of 10 files in one write passed and of 25 did not, a move to the trash of 50 passed and of 100
 // did not. A write within a bound can still end in `hook_timeout` on a very busy server, and then it changes nothing.

@@ -320,3 +320,35 @@ describe('a new role of a share', () => {
         expect(viewers(first.grant.id)).toBe(0)
     })
 })
+
+// Each editor adds rows of the owner of a tree, so the question about a folder must not grow with them
+describe('an own folder leaves its tree when the tree has very many files of others', () => {
+    async function crowded() {
+        const alice = await clients.signIn('member')
+        const bob = await clients.signIn('member')
+        const team = await make(alice)
+        await insert(alice, SHARES, { id: newId(), item: team.id, user: bob.id, role: 'editor' })
+        const away = await make(bob)
+        await insert(bob, SHARES, { id: newId(), item: away.id, user: alice.id, role: 'editor' })
+        const mine = await make(alice, { parent: team.id })
+        const inner = await make(alice, { parent: mine.id })
+        await server.jobs.idle()
+        fill({ folder: team, count: 5_000, owner: bob, grant: null, reader: alice })
+        const out = () => update(alice, ITEMS, mine.id, { parent: away.id })
+        return { bob, inner, out }
+    }
+
+    test('moves when it holds none of them', async () => {
+        const { out } = await crowded()
+        await out()
+    })
+
+    test('stays when it holds one of them', async () => {
+        const { bob, inner, out } = await crowded()
+        await make(bob, { parent: inner.id })
+        await expect(out()).rejects.toMatchObject({
+            code: 'rejected',
+            reason: 'folder_has_others_items',
+        })
+    })
+})
