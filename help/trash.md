@@ -25,7 +25,7 @@ You cannot restore an item while its folder is in the trash. Restore the folder 
 
 ## Very large shared folders
 
-Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive cannot move a folder to the trash in one step when its files are shared more than 2,500 times in total. Drive then says so and changes nothing. Move the folders in it to the trash one by one.
+Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive cannot move a folder to the trash in one step when its files are shared more than 2,500 times in total. The limit is for all folders that you move together. Drive then says so and changes nothing. Move fewer folders to the trash at a time, or the folders in them one by one.
 
 For moves, see [Folders](help://drive:folders).
 

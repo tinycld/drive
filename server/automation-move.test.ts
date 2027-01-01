@@ -254,13 +254,13 @@ describe('the action that moves a file', () => {
     })
 
     /** A run of the rule on a folder that a share on `team` gives to Bob, with `files` files in it. */
-    async function moveFullFolder(files: number) {
+    async function moveFullFolder(files: number, { insideTeam = false } = {}) {
         const alice = await member()
         const bob = await member()
         const team = await makeFolder(alice)
         await share(alice, team, bob)
         const grant = (await rows(alice, 'drive/shares')).find(row => row.item === team.id)
-        const out = await makeFolder(alice)
+        const out = await makeFolder(alice, insideTeam ? { parent: team.id } : {})
         const rule = await moveRule(alice, out)
         await server.jobs.idle()
         // The rule waits until the folder is full
@@ -288,6 +288,15 @@ describe('the action that moves a file', () => {
             message: sharedTooOften('move', { moreThan: MOST_SHARED_IN_A_MOVE }),
         })
         expect(await parentOf(folder)).toBe(team.id)
+    })
+
+    // No row goes away, so there is no walk and no bound
+    test('moves a folder of any size inside a share', async () => {
+        const { run, folder, out } = await moveFullFolder(MOST_SHARED_IN_A_MOVE * 5, {
+            insideTeam: true,
+        })
+        expect(run).toMatchObject({ status: 'ok' })
+        expect(await parentOf(folder)).toBe(out.id)
     })
 
     test('moves a folder at the bound', async () => {

@@ -269,6 +269,41 @@ describe('a folder that leaves its tree with its owner', () => {
         expect(await parentOf(bob, outer)).toBe(folder.id)
     })
 
+    // Alice is the owner of the tree, so the question starts at the rows that say so
+    test('the owner of the tree keeps a folder with a file of another person, at any depth', async () => {
+        const { alice, bob, folder } = await sharedFolder()
+        const outer = await makeFolder(alice, { parent: folder.id })
+        const deeper = await makeFolder(alice, { parent: outer.id })
+        const ofBob = await make(bob, { parent: deeper.id })
+        const elsewhere = await makeFolder(bob)
+        await insert(bob, SHARES, {
+            id: newId(),
+            item: elsewhere.id,
+            user: alice.id,
+            role: 'editor',
+        })
+        await expect(
+            update(alice, ITEMS, outer.id, { parent: elsewhere.id })
+        ).rejects.toMatchObject(hasOthers)
+        await update(bob, ITEMS, ofBob.id, { parent: folder.id })
+        await update(alice, ITEMS, outer.id, { parent: elsewhere.id })
+    })
+
+    test('a file that another person attached to a document does not hold the folder', async () => {
+        const { alice, bob, folder } = await sharedFolder()
+        const outer = await makeFolder(alice, { parent: folder.id })
+        const document = await make(alice, { parent: outer.id })
+        await make(bob, { attached_to: document.id })
+        const elsewhere = await makeFolder(bob)
+        await insert(bob, SHARES, {
+            id: newId(),
+            item: elsewhere.id,
+            user: alice.id,
+            role: 'editor',
+        })
+        await update(alice, ITEMS, outer.id, { parent: elsewhere.id })
+    })
+
     test('an own item goes into a folder of another person that the owner can write', async () => {
         const { alice, bob, folder } = await sharedFolder()
         const own = await makeFolder(bob)

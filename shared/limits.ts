@@ -6,16 +6,21 @@
 // `lib/tree-write-timeout.ts` go.
 //
 // Each write passes 10 of 10 at its number with a limit of 25 ms, a margin of 4 for a slow server. Measure it again
-// before you make a number larger. The largest sizes, measured 2027-01-01 on a loaded Apple M4 Pro with 1 share and with
-// 10 shares of one folder:
-//   move out of a share       2,000 passed, 2,250 did not (10 shares: 3,750 passed)
-//   move, no row goes away    5,000 passed, 5,500 did not
-//   move to the trash         3,500 passed, 3,750 did not (10 shares: 5,000 passed)
-//   new role of a share       6,500 passed, 7,000 did not (10 shares in one write: 3,250 passed, 3,500 did not)
-// The number of a new role is for all shares of one write. On a machine with more load, the move with no row that goes
-// away at 5,000, and the trash at 3,500 and 3,000, did not always pass, so their numbers are lower.
-// A move into a share, a restore, and the end of a share or of a group passed at 64,000. A write within a bound can
-// still end in `hook_timeout` on a very busy server, and then it changes nothing.
+// before you make a number larger. Measured 2027-01-01 on a loaded Apple M4 Pro, with 1 share and with 10 shares of one
+// folder:
+//   write                     bound    measured
+//   move that ends rows       2,000    2,000 passed, 2,250 did not (10 shares: 3,750 passed). A rule: 4,500 passed
+//   move to the trash         2,500    3,500 passed, 3,750 did not (10 shares: 5,000 passed)
+//   new role of a share       3,000    6,500 passed, 7,000 did not (10 shares in one write: 3,250 passed)
+//   move that ends no row     none     64,000 passed (also 10 shares)
+//   move into a share         none     64,000 passed (also 10 shares)
+//   restore                   none     64,000 passed
+//   end of a share or group   none     64,000 passed
+//   is a file of another      none     own tree: 10,000 files of others in the trees of the person passed, 20,000 did
+//   person in the folder               not (a `before` hook). Tree of another person: the bound of a move
+// A bound counts the rows of all items, or of all shares, of one write. Each item of a write costs time too, which no
+// bound counts: a move of 10 files in one write passed and of 25 did not, a move to the trash of 50 passed and of 100
+// did not. A write within a bound can still end in `hook_timeout` on a very busy server, and then it changes nothing.
 
 /**
  * A move that takes rows away. The move of a rule and the moves of a delete for good run the same hook, so they have the
@@ -23,8 +28,6 @@
  * number for each move is easier to tell a person.
  */
 export const MOST_SHARED_IN_A_MOVE = 2_000
-/** A move that takes no row away, but whose item has a row of a share above it: the hook still walks the tree. */
-export const MOST_SHARED_IN_A_MOVE_INSIDE = 4_000
 export const MOST_SHARED_IN_A_TRASH = 2_500
 export const MOST_SHARED_IN_A_ROLE_CHANGE = 3_000
 
@@ -42,13 +45,14 @@ function times(count: SharedCount) {
     return `more than ${digits(count.moreThan)} times in total`
 }
 
+// One text for one folder and for a selection. Short: a file client gets no refusal text above 200 characters
 const PARTS: Record<TreeWrite, string> = {
-    move: 'Move the folders in it one by one.',
-    trash: 'Move the folders in it to the trash one by one.',
+    move: 'Move fewer folders at a time, or the folders in them one by one.',
+    trash: 'Move fewer folders to the trash at a time, or the folders in them one by one.',
 }
 
 export const sharedTooOften = (write: TreeWrite, count: SharedCount) =>
-    `The files in this folder are shared ${times(count)}. That is too much for one step. ${PARTS[write]} Nothing changed.`
+    `These files are shared ${times(count)}. That is too much for one step. ${PARTS[write]} Nothing changed.`
 
 export const foreignSharedTooOften = `A folder of another person in here has files that are shared ${times({ moreThan: MOST_SHARED_IN_A_MOVE })}. Restore this folder, move the folders out of that one, and delete it again. Nothing was deleted.`
 

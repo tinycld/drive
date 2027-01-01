@@ -16,7 +16,6 @@ import {
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import {
     MOST_SHARED_IN_A_MOVE,
-    MOST_SHARED_IN_A_MOVE_INSIDE,
     MOST_SHARED_IN_A_ROLE_CHANGE,
     MOST_SHARED_IN_A_TRASH,
     roleChangeTooLarge,
@@ -76,25 +75,51 @@ async function large(rows: number) {
     const inner = await make(alice, { parent: folder.id })
     const other = await make(alice, { parent: folder.id })
     await server.jobs.idle()
-    // Written to the database file: the write of each through the server takes too long
+    // `inner` has one row itself
+    fill({ folder: inner, count: rows - 1, owner: alice, grant, reader: bob })
+    return { alice, bob, inner, other, grant }
+}
+
+interface Fill {
+    folder: { id: string }
+    count: number
+    owner: { id: string }
+    reader: { id: string }
+    /** Null: the row of the owner of the tree */
+    grant: { id: string } | null
+}
+
+/** Written to the database file: the write of each file through the server takes too long. */
+function fill({ folder, count, owner, reader, grant }: Fill) {
     database(db => {
         db.exec('BEGIN IMMEDIATE')
         const item = db.prepare(
             'INSERT INTO drive_items (id, name, is_folder, parent, owner, size) VALUES (?, ?, 0, ?, ?, 0)'
         )
         const right = db.prepare(
-            `INSERT INTO drive_access (id, item, share, user, role, can_write) VALUES (?, ?, ?, ?, 'editor', 1)`
+            'INSERT INTO drive_access (id, item, share, user, role, can_write) VALUES (?, ?, ?, ?, ?, 1)'
         )
-        // `inner` has one row itself
-        for (let at = 1; at < rows; at += 1) {
+        for (let at = 0; at < count; at += 1) {
             const id = newId()
-            item.run(id, `File ${id}`, inner.id, alice.id)
-            right.run(newId(), id, grant.id, bob.id)
+            item.run(id, `File ${id}`, folder.id, owner.id)
+            right.run(
+                newId(),
+                id,
+                grant ? String(grant.id) : null,
+                reader.id,
+                grant ? 'editor' : 'owner'
+            )
         }
         db.exec('COMMIT')
     })
-    return { alice, inner, other, grant }
 }
+
+const moveOf = (item: { id: string }, values: Row) => ({
+    op: 'update' as const,
+    collection: ITEMS,
+    id: item.id,
+    set: values,
+})
 
 /** The rows of the share, as one text. */
 const rightsOf = (share: unknown) =>
@@ -141,18 +166,96 @@ describe('a move inside a share', () => {
     const inside = (user: SignedInClient, item: { id: string }, parent: { id: string }) =>
         update(user, ITEMS, item.id, { parent: parent.id })
 
-    test('passes at the bound, and keeps each row', async () => {
-        const { alice, inner, other, grant } = await large(MOST_SHARED_IN_A_MOVE_INSIDE)
+    // No row goes away, so the hook walks no tree and counts no row
+    test('has no bound, and keeps each row', async () => {
+        const { alice, inner, other, grant } = await large(MOST_SHARED_IN_A_MOVE * 5)
         const before = rightsOf(grant.id)
         await inside(alice, inner, other)
         expect(rightsOf(grant.id)).toBe(before)
     })
+})
 
-    test('is refused one row above', async () => {
-        const { alice, inner, other } = await large(MOST_SHARED_IN_A_MOVE_INSIDE + 1)
-        await expect(inside(alice, inner, other)).rejects.toMatchObject(
-            refused(sharedTooOften('move', { moreThan: MOST_SHARED_IN_A_MOVE_INSIDE }))
+describe('several folders in one write', () => {
+    /** `inner` and `other`, with `rows` rows of the share in both together. */
+    async function two(rows: number) {
+        const half = Math.floor(rows / 2)
+        const found = await large(half)
+        const { alice, bob, other, grant } = found
+        fill({ folder: other, count: rows - half - 1, owner: alice, grant, reader: bob })
+        return found
+    }
+    const out = { parent: null }
+    const toTrash = () => ({ trashed_at: Date.now() })
+    const write = ({ alice, inner, other }: Awaited<ReturnType<typeof two>>, values: () => Row) =>
+        alice.connection.write([moveOf(inner, values()), moveOf(other, values())])
+
+    test('a move out passes at the bound', async () => {
+        const found = await two(MOST_SHARED_IN_A_MOVE)
+        await write(found, () => out)
+        expect(rowCount(found.grant.id)).toBe(1)
+    })
+
+    test('a move out is refused one row above, and changes nothing', async () => {
+        const found = await two(MOST_SHARED_IN_A_MOVE + 1)
+        const before = rightsOf(found.grant.id)
+        await expect(write(found, () => out)).rejects.toMatchObject(
+            refused(sharedTooOften('move', { moreThan: MOST_SHARED_IN_A_MOVE }))
         )
+        expect(rightsOf(found.grant.id)).toBe(before)
+    })
+
+    test('a move to the trash passes at the bound', async () => {
+        const found = await two(MOST_SHARED_IN_A_TRASH)
+        await write(found, toTrash)
+    })
+
+    test('a move to the trash is refused one row above, and changes nothing', async () => {
+        const found = await two(MOST_SHARED_IN_A_TRASH + 1)
+        const before = rightsOf(found.grant.id)
+        await expect(write(found, toTrash)).rejects.toMatchObject(
+            refused(sharedTooOften('trash', { moreThan: MOST_SHARED_IN_A_TRASH }))
+        )
+        expect(rightsOf(found.grant.id)).toBe(before)
+    })
+})
+
+describe('a folder that leaves the tree of another person', () => {
+    /** `mine` of Bob, in a folder of Alice, with `rows` rows of Alice as the owner of the tree. */
+    async function inTree(rows: number) {
+        const alice = await clients.signIn('member')
+        const bob = await clients.signIn('member')
+        const top = await make(alice)
+        await insert(alice, SHARES, { id: newId(), item: top.id, user: bob.id, role: 'editor' })
+        const mine = await make(bob, { parent: top.id })
+        await server.jobs.idle()
+        // `mine` has one row of Alice itself
+        fill({ folder: mine, count: rows - 1, owner: bob, grant: null, reader: alice })
+        return { bob, mine }
+    }
+    const rowsOf = (folder: { id: string }) =>
+        database(db =>
+            Number(
+                db
+                    .prepare(
+                        `SELECT count(*) AS n FROM drive_access AS a JOIN drive_items AS i ON i.id = a.item
+                            WHERE a.share IS NULL AND (i.id = ? OR i.parent = ?)`
+                    )
+                    .get(folder.id, folder.id)?.n
+            )
+        )
+
+    test('moves at the bound, and loses the rows of that person', async () => {
+        const { bob, mine } = await inTree(MOST_SHARED_IN_A_MOVE / 2)
+        await update(bob, ITEMS, mine.id, { parent: null })
+        expect(rowsOf(mine)).toBe(0)
+    })
+
+    test('is refused above the bound', async () => {
+        const { bob, mine } = await inTree(MOST_SHARED_IN_A_MOVE + 1)
+        await expect(update(bob, ITEMS, mine.id, { parent: null })).rejects.toMatchObject(
+            refused(sharedTooOften('move', { moreThan: MOST_SHARED_IN_A_MOVE }))
+        )
+        expect(rowsOf(mine)).toBe(MOST_SHARED_IN_A_MOVE + 1)
     })
 })
 

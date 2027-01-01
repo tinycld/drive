@@ -16,9 +16,9 @@ import {
     untilPasses,
     update,
 } from '@tinycld/core/server-test-helpers'
-import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { MOST_SHARED_IN_A_MOVE, sharedTooOften } from '../shared/limits'
-import { hiddenFaults } from '../tests/hidden-rows'
+import { hiddenFaults, orphanRows } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
 const SHARES = 'drive/shares'
@@ -78,6 +78,7 @@ afterEach(async () => {
     await release()
     await server.jobs.idle()
     expect(hiddenFaults(temporary)).toEqual([])
+    expect(orphanRows(temporary)).toEqual([])
 })
 
 const member = () => clients.signIn('member')
@@ -309,4 +310,118 @@ test.each([
     process.stdout.write(`batch ${count}/${people}/${depth}: ${performance.now() - start} ms\n`)
     // Each level down to the folder, and the new items
     expect(grants.map(grant => rightsOf(grant.id))).toEqual(grants.map(() => depth + count))
+})
+
+// The job of a spread gives `inner` and what is in it their rows in its first page of 200, and `late` in its second one,
+// which is held. The page goes by depth, then by the order of the creates
+const FILES = { deepInFirstPage: 150, deepInSecondPage: 198 }
+
+interface Spread {
+    mine: SignedInClient
+    folder: Row & { id: string }
+    /** `parent` or `attached_to`: how `deep` is below `inner` */
+    link?: string
+    files?: number
+}
+
+/** `folder` gets `inner` with `deep` below it, and `late` two levels below. */
+async function paged({ mine, folder, link = 'parent', files = FILES.deepInFirstPage }: Spread) {
+    const inner = await make(mine, { parent: folder.id, is_folder: link === 'parent' })
+    const deep = await make(mine, { [link]: inner.id })
+    const holder = await makeFolder(mine, { parent: folder.id })
+    await makeMany(mine, folder.id, files)
+    await makeMany(mine, holder.id, FILES.deepInSecondPage - files - 1)
+    const late = await makeFolder(mine, { parent: holder.id, name: 'held late' })
+    await server.jobs.idle()
+    return { inner, deep, late }
+}
+
+const rowsOf = (item: { id: string }) =>
+    database(db =>
+        Number(db.prepare('SELECT count(*) AS n FROM drive_access WHERE item = ?').get(item.id)?.n)
+    )
+
+describe('a move below a folder that a spread has not reached', () => {
+    /** Alice shares `folder` with Bob, or moves it into a folder that Bob has a share on. The job waits before `late`. */
+    async function waiting(how: 'share' | 'move', options: { link?: string; files?: number } = {}) {
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(alice)
+        const below = await paged({ mine: alice, folder, ...options })
+        const top = how === 'share' ? folder : await makeFolder(alice)
+        const grant = { id: newId() }
+        const give = () =>
+            insert(alice, SHARES, { ...grant, item: top.id, user: bob.id, role: 'editor' })
+        if (how === 'move') await give()
+        await server.jobs.idle()
+        await hold()
+        if (how === 'share') await give()
+        else await move(alice, folder, top)
+        await untilPasses(() => expect(rowsOf(below.inner)).toBe(1))
+        expect(rowsOf(below.late)).toBe(0)
+        return { alice, bob, folder, top, grant, ...below }
+    }
+
+    const cases = [
+        ['share', 'parent', FILES.deepInFirstPage],
+        ['share', 'parent', FILES.deepInSecondPage],
+        ['share', 'attached_to', FILES.deepInFirstPage],
+        ['move', 'parent', FILES.deepInFirstPage],
+        ['move', 'parent', FILES.deepInSecondPage],
+    ] as const
+
+    test.each(
+        cases
+    )('a right of a %s is gone when that folder leaves (%s, %i files)', async (how, link, files) => {
+        const { alice, bob, inner, deep, late } = await waiting(how, { link, files })
+        await move(alice, inner, late)
+        await move(alice, late, null)
+        expect(await sees(bob, [late, inner, deep])).toEqual([false, false, false])
+        await release()
+        expect(await sees(bob, [late, inner, deep])).toEqual([false, false, false])
+    })
+
+    test.each(
+        cases
+    )('the job of a %s gives back what the move took (%s, %i files)', async (how, link, files) => {
+        const { alice, bob, inner, deep, late } = await waiting(how, { link, files })
+        await move(alice, inner, late)
+        await release()
+        expect(await sees(bob, [late, inner, deep])).toEqual([true, true, true])
+    })
+
+    test.each([
+        'a lower role of the share',
+        'the end of the share',
+    ])('%s between the two moves', async change => {
+        const { alice, bob, grant, inner, deep, late } = await waiting('share')
+        await move(alice, inner, late)
+        if (change === 'the end of the share') await remove(alice, SHARES, grant.id)
+        else await update(alice, SHARES, grant.id, { role: 'viewer' })
+        await move(alice, late, null)
+        await release()
+        expect(await sees(bob, [late, inner, deep])).toEqual([false, false, false])
+    })
+
+    test.each([
+        'parent',
+        'attached_to',
+    ])('the row of the owner of the tree goes with the folder (%s)', async link => {
+        const alice = await member()
+        const bob = await member()
+        const top = await makeFolder(alice)
+        await share(alice, top, { user: bob.id })
+        const mine = await makeFolder(bob)
+        const { inner, deep, late } = await paged({ mine: bob, folder: mine, link })
+        await hold()
+        await move(bob, mine, top)
+        // The rows of Alice, as the owner of the tree, and of the share of Bob
+        await untilPasses(() => expect(rowsOf(inner)).toBe(2))
+        expect(rowsOf(late)).toBe(0)
+        await move(bob, inner, late)
+        await move(bob, late, null)
+        expect(await sees(alice, [late, inner, deep])).toEqual([false, false, false])
+        await release()
+        expect(await sees(alice, [late, inner, deep])).toEqual([false, false, false])
+    })
 })

@@ -38,12 +38,9 @@ Moving preserves all permissions, versions, and share links.
 
 ## Very large shared folders
 
-Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive cannot do these moves in one step:
+Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive cannot do a move in one step when the move ends shares more than 2,000 times in total. An example is a move out of a shared folder. The limit is for all folders that you move together.
 
-- A move that ends shares, when it ends them more than 2,000 times in total. An example is a move out of a shared folder.
-- A move that stays in the same shared folder, when the files in the folder are shared more than 4,000 times in total.
-
-Drive then says so and changes nothing. Move the folders in it one by one.
+Drive then says so and changes nothing. Move fewer folders at a time, or the folders in them one by one. A move that stays in the same shared folder has no such limit.
 
 ## Copying
 

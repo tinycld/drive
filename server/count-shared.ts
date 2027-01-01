@@ -11,7 +11,7 @@ import {
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { checkWrite } from './access-rows'
-import { countLost, countShown, placeOf } from './tree'
+import { countLost, countShown, ownerOfTree } from './tree'
 
 export interface CountShared {
     item: string
@@ -56,8 +56,11 @@ export async function countShared(
         const to = parent ?? null
         if (to === (item.parent || null)) return 0
         await checkWrite(tx, user.id, item, to)
-        const owner = to ? (await placeOf(tx, to, {})).owner : null
-        return countLost(tx, itemId, to ?? '', owner ?? item.owner, atMost)
+        const owners = {
+            before: await ownerOfTree(tx, item.parent, item.owner),
+            after: await ownerOfTree(tx, to, item.owner),
+        }
+        return countLost(tx, itemId, to ?? '', owners, atMost)
     })
     const count: SharedCount = rows > most ? { moreThan: most } : rows
     // The server cannot know if a write did not end in time, so the line says only what it knows. No file name: the log
