@@ -198,7 +198,7 @@ describe('an invite', () => {
         expect(await linksOf(alice, item)).toEqual([])
     })
 
-    test('at most 50 addresses, and at most 30 calls in 10 minutes', async () => {
+    test('at most 50 addresses in one call, and 300 addresses in 10 minutes', async () => {
         const alice = await member()
         const item = await make(alice)
         const many = Array.from({ length: 51 }, address)
@@ -206,9 +206,14 @@ describe('an invite', () => {
         await expect(invite(alice, item, ['no address'])).rejects.toMatchObject(
             refused('bad_arguments')
         )
-        const bob = (await userRow(await member())).email
-        for (let call = 0; call < 30; call += 1) await invite(alice, item, [bob])
-        await expect(invite(alice, item, [bob])).rejects.toMatchObject(refused('too_many_requests'))
+        // No mail, so the jobs of this test do not fill the mail limit of the server
+        makeDemo(alice)
+        for (let call = 0; call < 6; call += 1) {
+            await invite(alice, item, Array.from({ length: 50 }, address))
+        }
+        await expect(invite(alice, item, [address()])).rejects.toMatchObject(
+            refused('too_many_requests')
+        )
     })
 
     test('a demo user sends no mail', async () => {
@@ -219,5 +224,21 @@ describe('an invite', () => {
         await invite(alice, item, [far])
         expect(await linksOf(alice, item)).toHaveLength(1)
         expect(await mailTo(far)).toEqual([])
+    })
+
+    // The last test: its mails fill the mail limit of the server for some minutes
+    test('150 addresses get 150 mails, also above the mail limit of the server', async () => {
+        const alice = await member()
+        const item = await make(alice)
+        const addresses = Array.from({ length: 150 }, address)
+        for (let at = 0; at < addresses.length; at += 50) {
+            await invite(alice, item, addresses.slice(at, at + 50))
+        }
+        await server.jobs.drain({ withinMs: 60 * 60 * 1000 })
+
+        const sent = await Promise.all(addresses.map(to => server.mail({ to, kind: 'app' })))
+        expect(sent.filter(mails => mails.length === 1)).toHaveLength(150)
+        const { jobs } = await server.jobs.list()
+        expect(jobs.filter(job => job.name === 'drive.invite-mail')).toEqual([])
     })
 })
