@@ -23,7 +23,7 @@ Either prompts for a name. The folder is created at your current location — in
 
 ## Renaming a folder
 
-Right-click the folder and choose **Rename**, or select it and use the toolbar's **Rename** button (under **More** on a narrow window). References to the folder from other places (share links, [Calc](help://calc:getting-started) workbooks stored inside it) keep working — the folder's identity doesn't change with its name.
+Right-click the folder and choose **Rename**, or select it and use the toolbar's **Rename** button (under **More** on a narrow window). References to the folder from other places (share links, Calc workbooks stored inside it) keep working — the folder's identity doesn't change with its name.
 
 ## Moving folders and files
 

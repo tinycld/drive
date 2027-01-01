@@ -7,9 +7,9 @@ order: 40
 
 ## Opening a file
 
-**Double-click** (desktop) or **tap** (mobile/iPad) a file to open it. On a wide desktop window, a single click selects the file and shows it in the [details panel](help://drive:files#details-panel); on a narrower window, a single click only selects it. What "open" means depends on the type:
+**Double-click** (desktop) or **tap** (mobile/iPad) a file to open it. On a wide desktop window, a single click selects the file and shows it in the details panel (see below); on a narrower window, a single click only selects it. What "open" means depends on the type:
 
-- **Files with a custom opener** — e.g. a `.xlsx` opens directly in [Calc](help://calc:getting-started), a `.docx` opens directly in Text. No preview step.
+- **Files with a custom opener** — e.g. a `.xlsx` opens directly in Calc, a `.docx` opens directly in Text. No preview step.
 - **Files with a preview** — PDFs, images, video, audio, text and code files open in the [preview modal](help://drive:previews).
 - **Everything else** — opens the file's info panel; download from there if you want the bytes.
 
@@ -26,7 +26,7 @@ Right-click any file, or select it and use the toolbar (on a narrow window, the 
 - **Share** — open the [share dialog](help://drive:sharing).
 - **Rename** — change the file's name.
 - **Move** — move to another folder.
-- **Info** — open the [details panel](help://drive:files#details-panel).
+- **Info** — open the details panel (see below).
 - **Add star** / **Remove star** — mark as a favorite.
 - **Upload new version** (toolbar only, not the right-click menu) — replace the file's contents while keeping its identity, name, and share links. See [versions](help://drive:versions).
 - **Move to trash** — soft-delete. See [Trash](help://drive:trash).
