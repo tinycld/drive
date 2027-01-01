@@ -690,11 +690,11 @@ describe('a DELETE', () => {
         return { answer, trashedAt }
     }
 
-    async function sharedLarge(files: number) {
+    async function sharedLarge(files: number, role: 'editor' | 'viewer' = 'editor') {
         const alice = await computer()
         const bob = await computer()
         const folder = await makeFolder(alice.user, { name: 'Large' })
-        const grant = await share(alice.user, folder, bob.user, 'editor')
+        const grant = await share(alice.user, folder, bob.user, role)
         await server.jobs.idle()
         database(db => {
             db.exec('BEGIN IMMEDIATE')
@@ -703,12 +703,13 @@ describe('a DELETE', () => {
             )
             const right = db.prepare(
                 `INSERT INTO drive_access (id, item, share, user, role, can_write, hidden)
-                 VALUES (?, ?, ?, ?, 'editor', 1, 0)`
+                 VALUES (?, ?, ?, ?, ?, ?, 0)`
             )
+            const canWrite = role === 'editor' ? 1 : 0
             for (let at = 0; at < files; at += 1) {
                 const id = newId()
                 item.run(id, `File ${id}`, folder.id, alice.user.id)
-                right.run(newId(), id, String(grant.id), bob.user.id)
+                right.run(newId(), id, String(grant.id), bob.user.id, role, canWrite)
             }
             db.exec('COMMIT')
         })
@@ -722,10 +723,8 @@ describe('a DELETE', () => {
     ])('a DELETE by %s answers as for a small folder', async who => {
         const answers: { status: number; text: string }[] = []
         for (const files of [0, MOST_SHARED_IN_A_TRASH]) {
-            const { alice, bob, grant } = await sharedLarge(files)
-            if (who === 'a viewer') {
-                await update(alice.user, 'drive/shares', grant.id, { role: 'viewer' })
-            } else {
+            const { bob } = await sharedLarge(files, who === 'a viewer' ? 'viewer' : 'editor')
+            if (who === 'the level readonly') {
                 const level = { id: newId(), user: bob.user.id, pkg: 'drive', access: 'readonly' }
                 await insert(manager, 'core/org_pkg_access', level)
             }
