@@ -14,7 +14,15 @@ import { z } from 'zod'
 import { countLinkDownload } from './share/count'
 import { findLinkIn, isInLink, type ShareDb } from './share/find'
 import { bodyOf, notFound, SCOPE, withSession } from './share/session'
-import { type Lease, leasedStream, takeLease, tooManyStreams } from './stream-lease'
+import {
+    type Lease,
+    leasedStream,
+    linkPlaces,
+    type Places,
+    takeLease,
+    tooManyStreams,
+    userPlaces,
+} from './stream-lease'
 import { type Zip, zipOfFolder, zipOfUser } from './zip-tree'
 
 const ADDRESS_MS = 60_000
@@ -79,20 +87,23 @@ routes.post(
     { public: true }
 )
 
-/** `holder` counts the streams of the zip: the link, or the user. */
-const held = (zip: Zip, holder: string) => ('refusal' in zip ? zip : { ...zip, holder })
+/** `places` counts the streams of the zip: those of the link, or of the user. */
+const held = (zip: Zip, places: Places[]) => ('refusal' in zip ? zip : { ...zip, places })
 
 /** The zip of the tree of now, or the answer when who asked for it can have it no more. */
-async function zipNow(db: RouteContext<true>['admin']['db'], asked: Asked) {
+async function zipNow({ admin, client }: RouteContext<true>, asked: Asked) {
+    const { db } = admin
     if ('user' in asked) {
         const zip = await zipOfUser(db, asked.user, asked.item)
-        return zip ? held(zip, `user:${asked.user}`) : noAddress()
+        return zip ? held(zip, userPlaces(asked.user)) : noAddress()
     }
     try {
         const find = findLinkIn(db)
         const { link } = await checkShareSession({ tokens }, SCOPE, asked.session, find)
         const folder = await linkedFolder(db, link.target, asked.folder)
-        return folder ? held(await zipOfFolder(db, folder), `link:${link.id}`) : notFound()
+        return folder
+            ? held(await zipOfFolder(db, folder), linkPlaces(link.id, client))
+            : notFound()
     } catch (error) {
         const refusal = shareRefusal(error)
         if (refusal === null) throw error
@@ -189,6 +200,21 @@ const zipResponse = (zip: Exclude<Zip, { refusal: string }>, lease: Lease) =>
         },
     })
 
+/** The zip, when `spend` takes the address. Each other way out, also a throw, frees the places of the lease. */
+async function sentZip(
+    zip: Parameters<typeof zipResponse>[0],
+    lease: Lease,
+    spend: () => Promise<boolean>
+) {
+    let answer: Response | null = null
+    try {
+        if (await spend()) answer = zipResponse(zip, lease)
+    } finally {
+        if (answer === null) await lease.release()
+    }
+    return answer ?? noAddress()
+}
+
 // A browser opens the address with no session, so the token is the access. The limit is that of the guesses of a network
 // (`SHARE_LIMITS.link.network`). `stream`: a zip takes longer than the 10 s of a normal route
 routes.get(
@@ -205,7 +231,7 @@ routes.get(
         if (asked === null) return noAddress()
         // A HEAD must not use up the address
         if (request.method === 'HEAD') return new Response(null)
-        const zip = await zipNow(db, asked)
+        const zip = await zipNow(ctx, asked)
         // Only one request deletes the entry, so only one gets the zip
         const spendAddress = () => kv.delete(keyOf(token))
         if (zip instanceof Response || 'refusal' in zip) {
@@ -213,11 +239,9 @@ routes.get(
             return zip instanceof Response ? zip : tooLarge(zip.refusal)
         }
         // The place comes before the use of the address, so that a refused request can try again with it
-        const lease = await takeLease(zip.holder)
+        const lease = await takeLease(db, zip.places)
         if (lease === null) return tooManyStreams()
-        if (await spendAddress()) return zipResponse(zip, lease)
-        await lease.release()
-        return noAddress()
+        return sentZip(zip, lease, spendAddress)
     },
     { public: true, stream: true }
 )

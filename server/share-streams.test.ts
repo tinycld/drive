@@ -2,9 +2,10 @@
 // answers for all packages together (G232 of Ferrobase), so one link must not take all of them
 import { truncateSync } from 'node:fs'
 import type { SignedInClient } from '@tinycld/core/server-test-helpers'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import {
     addressOf,
+    database,
     folder,
     make,
     makeLink,
@@ -30,10 +31,10 @@ afterEach(async () => {
     await vi.waitFor(() => expect(openStoredFiles()).toEqual([]))
 })
 
-/** Starts a download and reads only its first part. */
-async function hold(address: string) {
+/** Starts a download and reads only its first part. Each visitor has a network of its own. */
+async function hold(address: string, get = visitor()) {
     const stop = new AbortController()
-    const answer = await visitor()(address, { signal: stop.signal })
+    const answer = await get(address, { signal: stop.signal })
     const reader = answer.status === 200 ? answer.body?.getReader() : undefined
     const first = await reader?.read()
     stops.push(() => stop.abort())
@@ -53,8 +54,8 @@ async function hold(address: string) {
     }
 }
 
-async function statusOf(address: string) {
-    const held = await hold(address)
+async function statusOf(address: string, get = visitor()) {
+    const held = await hold(address, get)
     held.stop()
     return held.status
 }
@@ -75,11 +76,26 @@ async function bigLink() {
     const team = await folder(owner, 'Team')
     const big = await bigFile(owner, 'big.bin', team.id)
     const small = await textFile(owner, 'small.txt', { parent: team.id })
-    const { token } = await makeLink(owner, team)
+    const { link, token } = await makeLink(owner, team)
     const session = await open(token)
     const address = String(await addressOf(session, big.id))
     const smallAddress = String(await addressOf(session, small.id))
-    return { owner, team, token, session, address, smallAddress }
+    return { owner, team, link, token, session, address, smallAddress }
+}
+
+/** Makes each delete of a key of `kv` fail that starts with `prefix`, until the end of the test. */
+function failDeletes(prefix: 'stream:' | 'zip:') {
+    database(db =>
+        db.exec(`CREATE TRIGGER stub_kept BEFORE DELETE ON _kv WHEN old.key LIKE '${prefix}%'
+            BEGIN SELECT RAISE(ABORT, 'stub'); END`)
+    )
+    let isOn = true
+    const stop = () => {
+        if (isOn) database(db => db.exec('DROP TRIGGER stub_kept'))
+        isOn = false
+    }
+    onTestFinished(stop)
+    return stop
 }
 
 const eightOf = (address: string) => Promise.all(Array.from({ length: 8 }, () => hold(address)))
@@ -106,6 +122,28 @@ describe('the streams of one link', () => {
         expect(await (await visitor()(smallAddress)).text()).toBe('small.txt')
         for (const held of eight) expect(await held.rest()).toBe(BIG)
         expect(await statusOf(address)).toBe(200)
+    })
+
+    // So that one visitor cannot close a link for all
+    test('one network has 4 places of a link, and a refused request takes none', async () => {
+        const { session, address } = await bigLink()
+        const one = visitor()
+        const four = await Promise.all(Array.from({ length: 4 }, () => hold(address, one)))
+        expect(four.map(held => held.status)).toEqual(Array(4).fill(200))
+        for (let count = 0; count < 5; count += 1) expect(await statusOf(address, one)).toBe(429)
+        expect(await statusOf(await zipAddress(session), one)).toBe(429)
+        // The other networks have the other 4 places of the link
+        const others = await Promise.all(Array.from({ length: 4 }, () => hold(address)))
+        expect(others.map(held => held.status)).toEqual(Array(4).fill(200))
+        expect(await statusOf(address)).toBe(429)
+    })
+
+    test('a place that cannot be freed does not make a complete download fail', async () => {
+        const { session, address } = await bigLink()
+        failDeletes('stream:')
+        expect(await (await hold(address)).rest()).toBe(BIG)
+        const zip = await hold(await zipAddress(session))
+        expect(await zip.rest()).toBeGreaterThan(BIG)
     })
 
     test('20 requests at one time do not all pass', async () => {
@@ -156,16 +194,30 @@ describe('the streams of one link', () => {
         expect(eight.map(one => one.status)).toEqual(Array(8).fill(200))
     })
 
+    // The places of streams that died: no stream of these runs, so no end of a stream can free them
     test('a place of a stream that never ended is free at the end of its time', async () => {
-        const { token, address, team } = await bigLink()
-        await eightOf(address)
+        const { link, token, address } = await bigLink()
+        const leases = () =>
+            database(db =>
+                db.prepare('SELECT * FROM _kv WHERE key LIKE ?').all(`stream:link:${link}:%`)
+            )
+        const eight = await eightOf(address)
+        const taken = leases()
+        for (const held of eight) held.stop()
+        await vi.waitFor(() => expect(leases()).toEqual([]))
+        // The rows as the streams took them, as when a stream dies and frees nothing
+        database(db => {
+            for (const row of taken) {
+                const marks = Object.keys(row).map(() => '?')
+                const insert = `INSERT INTO _kv (${Object.keys(row)}) VALUES (${marks})`
+                db.prepare(insert).run(...Object.values(row))
+            }
+        })
         expect(await statusOf(address)).toBe(429)
         await server.clock.advance(10 * 60_000)
-        // The ticket of the address ended too
-        const again = await open(token)
-        const listed = await again.children({ folder: team.id })
-        const [big] = ((await listed.json()) as { items: { id: string }[] }).items
-        expect(await statusOf(String(await addressOf(again, String(big?.id))))).toBe(200)
+        // The ticket of the address ended too, and the address of a zip asks for a new one
+        const again = await zipAddress(await open(token))
+        expect(await statusOf(again)).toBe(200)
     })
 
     test('two links have their own places', async () => {
@@ -185,6 +237,15 @@ describe('the zips of one user', () => {
         })
         return ((await asked.json()) as { url: string }).url
     }
+
+    test('a throw after the place is taken frees it', async () => {
+        const one = await bigLink()
+        const address = await addressAs(one.owner, one.team.id)
+        const stop = failDeletes('zip:')
+        for (let count = 0; count < 8; count += 1) expect(await statusOf(address)).toBe(500)
+        stop()
+        expect(await statusOf(address)).toBe(200)
+    })
 
     test('the 9th waits, its address stays good, and another user has own places', async () => {
         const one = await bigLink()
