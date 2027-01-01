@@ -63,57 +63,63 @@ const itemFields = {
     updated: date(),
 }
 
-// `never`: no field has a read rule. With the default, each field of a row is optional
-const items: CollectionDefinition<typeof itemFields, never> = collection({
-    fields: itemFields,
-    // Not unique: an item in the trash keeps its name
-    indexes: [
-        { fields: ['owner', 'size'] },
-        { fields: ['parent', 'name'] },
-        { fields: ['owner', 'parent', 'name'] },
-        { fields: ['attached_to'] },
-        { fields: ['trashed_root'] },
-        { fields: ['owner', 'trashed_at'] },
-        { fields: ['updated'] },
-    ],
-    search: { fields: ['name', 'description'], analyzer: 'words' },
-    rules: {
-        read: row =>
-            and(
+// The first `never`: no field has a read rule. With the default, each field of a row is optional. The last parameter has
+// the fields of the search: without it, a client cannot search the collection
+const items: CollectionDefinition<typeof itemFields, never, never, 'name' | 'description'> =
+    collection({
+        fields: itemFields,
+        // Not unique: an item in the trash keeps its name
+        indexes: [
+            { fields: ['owner', 'size'] },
+            { fields: ['parent', 'name'] },
+            { fields: ['owner', 'parent', 'name'] },
+            { fields: ['attached_to'] },
+            { fields: ['trashed_root'] },
+            { fields: ['owner', 'trashed_at'] },
+            { fields: ['updated'] },
+        ],
+        search: { fields: ['name', 'description'], analyzer: 'words' },
+        rules: {
+            read: row =>
+                and(
+                    or(
+                        eq(row.owner, user.id),
+                        exists(access, a =>
+                            and(eq(a.item, row.id), eq(a.user, user.id), eq(a.hidden, false))
+                        ),
+                        throughGroup(access, a => and(eq(a.item, row.id), eq(a.hidden, false)))
+                    ),
+                    mayReadPackage('drive')
+                ),
+            // `server/access-rows.ts` checks the right to write the parent and the document
+            create: row => and(notGuest(), eq(row.owner, user.id)),
+            update: row =>
                 or(
                     eq(row.owner, user.id),
                     exists(access, a =>
-                        and(eq(a.item, row.id), eq(a.user, user.id), eq(a.hidden, false))
+                        and(
+                            eq(a.item, row.id),
+                            eq(a.user, user.id),
+                            eq(a.can_write, true),
+                            eq(a.hidden, false)
+                        )
                     ),
-                    throughGroup(access, a => and(eq(a.item, row.id), eq(a.hidden, false)))
-                ),
-                mayReadPackage('drive')
-            ),
-        // `server/access-rows.ts` checks the right to write the parent and the document
-        create: row => and(notGuest(), eq(row.owner, user.id)),
-        update: row =>
-            or(
-                eq(row.owner, user.id),
-                exists(access, a =>
-                    and(
-                        eq(a.item, row.id),
-                        eq(a.user, user.id),
-                        eq(a.can_write, true),
-                        eq(a.hidden, false)
+                    throughGroup(access, a =>
+                        and(eq(a.item, row.id), eq(a.can_write, true), eq(a.hidden, false))
                     )
                 ),
-                throughGroup(access, a =>
-                    and(eq(a.item, row.id), eq(a.can_write, true), eq(a.hidden, false))
-                )
-            ),
-        // No client deletes an item: a delete takes all below it with it, also the items of other people. The server
-        // deletes. Only `dav` deletes as the user: the rows of a copy that failed (`server/access-rows.ts`)
-        delete: row =>
-            and(eq(row.trashed_at, COPY_MARK), eq(row.owner, user.id), eq(session.kind, 'server')),
-    },
-    // `owner` and `attached_to` come with the create, so `server/guards.ts` holds them after it
-    fieldRules: { created_by: ofServer, trashed_root: ofServer, preview: ofServer },
-})
+            // No client deletes an item: a delete takes all below it with it, also the items of other people. The server
+            // deletes. Only `dav` deletes as the user: the rows of a copy that failed (`server/access-rows.ts`)
+            delete: row =>
+                and(
+                    eq(row.trashed_at, COPY_MARK),
+                    eq(row.owner, user.id),
+                    eq(session.kind, 'server')
+                ),
+        },
+        // `owner` and `attached_to` come with the create, so `server/guards.ts` holds them after it
+        fieldRules: { created_by: ofServer, trashed_root: ofServer, preview: ofServer },
+    })
 
 const ownsItem = (item: FieldRef<'ordered' | 'equality', string>) =>
     exists(items, i => and(eq(i.id, item), eq(i.owner, user.id)))

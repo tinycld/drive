@@ -1,0 +1,37 @@
+import { DocumentTitle } from '@tinycld/core/client/components/DocumentTitle'
+import { EmptyState } from '@tinycld/core/client/components/EmptyState'
+import type { Href } from 'one'
+import { View } from 'react-native'
+import { useDrivePage } from '../../hooks/use-drive-page'
+import { type Section, sectionHref } from '../../lib/drive-hrefs'
+import { ItemsBody } from './ItemsBody'
+import { ListHeader } from './ListHeader'
+
+/** One page of the list: a section, or a folder of My Files. */
+export function SectionPage({ section, folder }: { section: Section; folder: string | null }) {
+    const page = useDrivePage(section, folder)
+    if (page.isGone) return <GoneFolder />
+    return (
+        <View className="flex-1 bg-background">
+            <DocumentTitle
+                pkg="Drive"
+                title={section === 'files' && !folder ? undefined : page.title}
+            />
+            <ListHeader page={page} />
+            <ItemsBody page={page} />
+        </View>
+    )
+}
+
+// One answer for a folder that does not exist and for one that the user cannot read
+function GoneFolder() {
+    return (
+        <View className="flex-1 bg-background">
+            <DocumentTitle pkg="Drive" />
+            <EmptyState
+                message="This folder does not exist, or you cannot open it."
+                action={{ label: 'Go to My Files', href: sectionHref('files') as Href }}
+            />
+        </View>
+    )
+}
