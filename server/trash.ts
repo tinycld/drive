@@ -69,7 +69,8 @@ export async function startDelete(
     if (item === null) throw noItem()
     // The owner of a document deletes an image that is attached to it at any time
     const isTooEarly = !item.ofDocument && !(await isInTrash(db, itemId))
-    if (isTooEarly || (await isOfCopy(db, itemId))) throw notInTrash('Move this to the trash first.')
+    if (isTooEarly || (await isOfCopy(db, itemId)))
+        throw notInTrash('Move this to the trash first.')
     // Before anything is deleted: each move of a folder of another person must fit in one write
     const moves = await nextOf(db, itemId, item.owner, 'move', -1)
     const folders = moves.filter(move => !move.attached).map(move => move.id)
