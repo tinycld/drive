@@ -1,6 +1,6 @@
 // A visitor of a commentor or editor link signs in with a code by email and gets the role of the link on the item, by a
 // share. The close or the end of the link does not end that share. The code, the user and the session are of Ferrobase
-import { codes, type Db, kv, type RouteContext, routes } from 'ferrobase:server'
+import { codes, type Db, kv, log, type RouteContext, routes } from 'ferrobase:server'
 import { isDemoUser } from '@tinycld/core/server/demo'
 import { allowRequest, tooManyRequests } from '@tinycld/core/server/rate-limit'
 import { SHARE_LIMITS } from '@tinycld/core/server/sharing/downloads'
@@ -49,6 +49,17 @@ const addressInUse = () =>
 const tooMany = () => tooManyRequests(SERVER_WINDOW_MS)
 
 const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? error.code : null)
+
+// A fault of the server. The code is used by then and nothing gives it back, so the visitor asks for a new one. The log
+// has no address
+function signInFailed(step: 'users.ensure' | 'sessions.start', error: unknown) {
+    log.error('drive.share', 'sign_in_failed', { step, code: codeOf(error), error: String(error) })
+    return failed(
+        503,
+        'sign_in_failed',
+        'The sign-in did not work. Ask for a new code and try again.'
+    )
+}
 
 // A code is for one link. A purpose takes no capitals, and the id of a link is a ULID, which does not tell them apart
 const purposeOf = (link: CheckedShareLink) => `share:${link.id.toLowerCase()}`
@@ -153,6 +164,7 @@ async function startSession(ctx: RouteContext<true>, userId: string) {
         // stays: server code cannot read that setting, so it cannot refuse first (G234 of Ferrobase)
         if (code === 'mfa_enrolled' || code === 'mfa_required') return fullSignIn()
         if (code === 'rate_limited') return tooMany()
+        if (code === 'server_error') return signInFailed('sessions.start', error)
         throw error
     }
 }
@@ -169,11 +181,12 @@ async function userOf(ctx: RouteContext<true>, proven: { address: string; name?:
     } catch (error) {
         const code = codeOf(error)
         if (code === 'rate_limited') return tooMany()
-        // A seat rule of a package of the server can refuse a guest. A rule that fails is a server error here: server
-        // code does not get its code
+        // A seat rule of a package of the server can refuse a guest
         if (code === 'seat_refused') return noSeat()
         // The server keeps the address for a sign-in that has no user
         if (code === 'conflict') return addressInUse()
+        // A seat rule that fails gives this code too, and not `seat_check_failed` (G235 of Ferrobase)
+        if (code === 'server_error') return signInFailed('users.ensure', error)
         throw error
     }
 }

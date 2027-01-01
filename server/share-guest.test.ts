@@ -262,6 +262,22 @@ describe('a guest by code', () => {
         expect(liveSessionsOf(id)).toEqual({ n: 0 })
     })
 
+    test('a session that the server cannot write asks for a new code, and leaves no share', async () => {
+        const { token } = await linked()
+        const email = address()
+        database(db =>
+            db.exec(`CREATE TRIGGER stub_no_session BEFORE INSERT ON _sessions
+                BEGIN SELECT RAISE(ABORT, 'stub'); END`)
+        )
+        onTestFinished(() => database(db => db.exec('DROP TRIGGER stub_no_session')))
+        expect(await signIn(token, email)).toMatchObject({
+            status: 503,
+            body: { error: { code: 'sign_in_failed' } },
+        })
+        const [user] = userOf(email) as { id: string }[]
+        expect(sharesOf(String(user?.id))).toEqual([])
+    })
+
     test('a share that fails gives no session that works', async () => {
         const { token } = await linked()
         const email = address()

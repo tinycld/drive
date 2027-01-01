@@ -57,6 +57,7 @@ hooks.beforeSeat(({ user }) => {
     if (user.email?.startsWith('no-place-')) {
         throw reject('stub_no_place', 'This text is for the people of the organization.')
     }
+    if (user.email?.startsWith('broken-check-')) throw new Error('the stub cannot check the seat')
 })
 
 interface Call {

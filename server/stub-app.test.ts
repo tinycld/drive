@@ -77,6 +77,25 @@ describe('a seat rule that stops a new guest', () => {
         })
         expect(users).toEqual([])
     })
+
+    // Ferrobase gives server code `server_error` for a rule that fails, and not `seat_check_failed` (G235)
+    test('a rule that fails asks for a new code, and the log has the step', async () => {
+        const { answer, users } = await signInAs('broken-check')
+        expect(answer).toEqual({
+            status: 503,
+            body: {
+                error: {
+                    code: 'sign_in_failed',
+                    message: 'The sign-in did not work. Ask for a new code and try again.',
+                },
+            },
+        })
+        expect(users).toEqual([])
+        await vi.waitFor(() => expect(linesWith('sign_in_failed')).toHaveLength(1))
+        const [line] = linesWith('sign_in_failed')
+        expect(line).toContain('server_error')
+        expect(line).not.toContain('broken-check-')
+    })
 })
 
 describe('a row of a zip with no folder', () => {
