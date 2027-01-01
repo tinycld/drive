@@ -9,6 +9,8 @@ order: 90
 
 Right-click a file or folder and choose **Move to trash**, select it and use the toolbar's trash button, or just drag it onto the **Trash** entry in the sidebar. The owner of the item and each person who can edit it can do this.
 
+When a person shared an item with you, **Remove from my files** in its **⋯** menu ends your own share. The item stays for all other people. A share through a group, or of a folder above the item, has no such action.
+
 When a folder goes to the trash, all other people lose it at once, with everything inside it. The owner of each item keeps it. Trashed items:
 
 - Move to the **Trash** section in the sidebar.

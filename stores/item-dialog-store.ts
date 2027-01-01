@@ -1,0 +1,25 @@
+import { create } from '@tinycld/core/client/lib/store'
+import { resetOnUserChange } from '@tinycld/core/client/lib/store-reset'
+import type { ActionItem } from '../lib/action-item'
+
+export type ItemDialog =
+    | { kind: 'new-folder'; parent: string | null }
+    | { kind: 'rename' | 'delete'; item: ActionItem }
+    | { kind: 'move' | 'copy' | 'restore'; item: ActionItem }
+
+interface ItemDialogState {
+    dialog: ItemDialog | null
+    /** A new key for each open: a form then starts from the item */
+    opened: number
+    open: (dialog: ItemDialog) => void
+    close: () => void
+}
+
+export const useItemDialogStore = create<ItemDialogState>()(set => ({
+    dialog: null,
+    opened: 0,
+    open: dialog => set(state => ({ dialog, opened: state.opened + 1 })),
+    close: () => set({ dialog: null }),
+}))
+
+resetOnUserChange(useItemDialogStore)

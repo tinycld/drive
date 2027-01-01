@@ -1,0 +1,23 @@
+import { useItemDialogStore } from '../../stores/item-dialog-store'
+import { ChooseFolderDialog } from './ChooseFolderDialog'
+import { DeleteForeverDialog } from './DeleteForeverDialog'
+import { NewFolderDialog } from './NewFolderDialog'
+import { RenameDialog } from './RenameDialog'
+
+/** The dialog of an action, one at a time. It is here one time, so a menu can close before it shows. */
+export function ItemDialogs() {
+    const dialog = useItemDialogStore(s => s.dialog)
+    const opened = useItemDialogStore(s => s.opened)
+    const close = useItemDialogStore(s => s.close)
+    if (dialog === null) return null
+    if (dialog.kind === 'new-folder') {
+        return <NewFolderDialog key={opened} parent={dialog.parent} onClose={close} />
+    }
+    if (dialog.kind === 'rename') {
+        return <RenameDialog key={opened} item={dialog.item} onClose={close} />
+    }
+    if (dialog.kind === 'delete') {
+        return <DeleteForeverDialog key={opened} item={dialog.item} onClose={close} />
+    }
+    return <ChooseFolderDialog key={opened} mode={dialog.kind} item={dialog.item} onClose={close} />
+}

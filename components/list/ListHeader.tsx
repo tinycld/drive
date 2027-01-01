@@ -11,6 +11,7 @@ import { View } from 'react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import { folderHref, sectionHref } from '../../lib/drive-hrefs'
 import { Breadcrumb } from './Breadcrumb'
+import { RenameFolderButton } from './RenameFolderButton'
 import { UploadButton } from './UploadButton'
 import { SortMenu, ViewToggle } from './ViewControls'
 
@@ -32,6 +33,7 @@ export function ListHeader({ page }: { page: DrivePage }) {
                     <PageHeading className="shrink text-xl font-bold text-foreground">
                         {page.title}
                     </PageHeading>
+                    <RenameFolderButton folder={page.folder} />
                     <HelpIcon topic="drive:getting-started" size={18} />
                 </View>
                 <View className="min-w-0 grow flex-row items-center justify-end gap-2">

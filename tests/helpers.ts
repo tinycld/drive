@@ -1,6 +1,6 @@
 // The steps of the screens of drive, for the specs of this package
 import type { Page } from '@playwright/test'
-import { expect } from '@tinycld/core/e2e-helpers'
+import { expect, loginAs, navigateToPackage } from '@tinycld/core/e2e-helpers'
 
 export const heading = (page: Page, name: string) =>
     page.getByRole('heading', { name, exact: true })
@@ -41,4 +41,34 @@ export async function chooseFiles(page: Page, files: FileToUpload[] | string) {
     const chooser = page.waitForEvent('filechooser')
     await uploadButton(page).click()
     await (await chooser).setFiles(files)
+}
+
+/** Signs the person in and opens My Files. */
+export async function openDriveAs(page: Page, person: { email: string; password: string }) {
+    await loginAs(page, person.email, person.password)
+    await navigateToPackage(page, 'drive', { waitFor: heading(page, 'My Files') })
+}
+
+/** Opens the menu of a row with its button, and chooses an action. */
+export async function chooseAction(page: Page, name: string, action: string) {
+    await item(page, name).getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('menuitem', { name: action, exact: true }).click()
+}
+
+export async function makeFolder(page: Page, name: string) {
+    await page.getByRole('button', { name: 'New', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'New folder', exact: true }).click()
+    await submitName(page, name, 'Create')
+}
+
+export async function submitName(page: Page, name: string, button: string) {
+    await page.getByTestId('drive-name-prompt-input').fill(name)
+    await page.getByRole('button', { name: button, exact: true }).click()
+}
+
+/** Chooses a folder in the dialog of a move, a copy or a restore. */
+export async function chooseFolder(page: Page, folder: string, confirm: string) {
+    const dialog = page.getByTestId('choose-folder-dialog')
+    await dialog.getByRole('button', { name: folder, exact: true }).click()
+    await dialog.getByRole('button', { name: confirm }).click()
 }

@@ -39,7 +39,7 @@ const name = () => `${newId()}.txt`
 
 test('a copy has the content, the caller as its owner and no share', async () => {
     const [owner, person] = [await member(), await member()]
-    const source = await textFile(owner, name())
+    const source = (await textFile(owner, name())) as Row & { id: string }
     await share(owner, source, { user: person.id })
     await server.jobs.idle()
 
@@ -104,7 +104,7 @@ test('a person with the level readonly makes no copy', async () => {
 
 test('a file over the limit of a copy is refused with a clear text', async () => {
     const owner = await member()
-    const source = await textFile(owner, name())
+    const source: Row = await textFile(owner, name())
     // No test uploads 1 GiB, so the size of the stored file is set
     database(db =>
         db

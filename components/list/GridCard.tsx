@@ -1,34 +1,42 @@
 import { Pressable, Text, View } from 'react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import type { DriveItem } from '../../hooks/use-items'
+import { ItemContextMenu, MoreButton } from './ItemMenu'
 import { ItemThumb } from './ItemThumb'
 import { SharedMark, StarButton } from './RowButtons'
+import { pressOf } from './row-press'
 import { textsOf } from './row-texts'
 
 export function GridCard({ item, page }: { item: DriveItem; page: DrivePage }) {
     const texts = textsOf(item, page)
     return (
-        <Pressable
-            testID={`drive-item-${item.name}`}
-            accessibilityLabel={texts.label}
-            onPress={item.isFolder && !page.isTrash ? () => page.open(item.id) : undefined}
-            className="h-[168px] gap-1.5 rounded-xl border border-border bg-background p-2"
-        >
-            <View className="flex-1 items-center justify-center overflow-hidden">
-                <ItemThumb item={item} size={item.isFolder ? 64 : 110} />
-            </View>
-            <View className="flex-row items-center gap-1.5">
-                <Text numberOfLines={1} className="flex-1 text-[13px] font-medium text-foreground">
-                    {item.name}
-                </Text>
-                <SharedMark isVisible={page.marks.shared.has(item.id)} />
-                <StarButton
-                    isVisible={page.canWrite && !page.isTrash}
-                    name={item.name}
-                    isStarred={page.marks.stateByItem.get(item.id)?.is_starred ?? false}
-                    onPress={() => page.toggleStar(item.id)}
-                />
-            </View>
-        </Pressable>
+        <ItemContextMenu item={item} page={page}>
+            <Pressable
+                testID={`drive-item-${item.name}`}
+                accessibilityLabel={texts.label}
+                onPress={pressOf(item, page)}
+                className="h-[168px] gap-1.5 rounded-xl border border-border bg-background p-2"
+            >
+                <View className="flex-1 items-center justify-center overflow-hidden">
+                    <ItemThumb item={item} size={item.isFolder ? 64 : 110} />
+                </View>
+                <View className="flex-row items-center gap-1.5">
+                    <Text
+                        numberOfLines={1}
+                        className="flex-1 text-[13px] font-medium text-foreground"
+                    >
+                        {item.name}
+                    </Text>
+                    <SharedMark isVisible={page.marks.shared.has(item.id)} />
+                    <StarButton
+                        isVisible={page.canWrite && !page.isTrash}
+                        name={item.name}
+                        isStarred={page.marks.stateByItem.get(item.id)?.is_starred ?? false}
+                        onPress={() => page.toggleStar(item.id)}
+                    />
+                    <MoreButton item={item} page={page} />
+                </View>
+            </Pressable>
+        </ItemContextMenu>
     )
 }

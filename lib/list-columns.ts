@@ -2,7 +2,7 @@
 // always show. The room that is left goes to the date, then the size, then the owner
 export const DATE_WIDTH = 104
 export const SIZE_WIDTH = 76
-export const ACTIONS_WIDTH = 40
+export const ACTIONS_WIDTH = 72
 const OWNER_MIN_WIDTH = 96
 const NAME_MIN_WIDTH = 200
 // The side padding of the list and of a row

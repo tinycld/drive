@@ -3,6 +3,7 @@ import { EmptyState } from '@tinycld/core/client/components/EmptyState'
 import type { Href } from 'one'
 import { View } from 'react-native'
 import { useDrivePage } from '../../hooks/use-drive-page'
+import { useNewFolderShortcut } from '../../hooks/use-new-folder-shortcut'
 import { type Section, sectionHref } from '../../lib/drive-hrefs'
 import { ItemsBody } from './ItemsBody'
 import { ListHeader } from './ListHeader'
@@ -12,6 +13,7 @@ import { UploadRows } from './UploadRows'
 /** One page of the list: a section, or a folder of My Files. */
 export function SectionPage({ section, folder }: { section: Section; folder: string | null }) {
     const page = useDrivePage(section, folder)
+    useNewFolderShortcut(folder, page.canUpload)
     if (page.isGone) return <GoneFolder />
     const shownIds = page.items.map(item => item.id)
     return (

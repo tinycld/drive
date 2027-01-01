@@ -1,52 +1,16 @@
 // The shares are seeded with writes of the API as their owner: drive has no screen that shares yet. What the specs test,
 // the screens of the person of a share, is driven through the app
-import { randomUUID } from 'node:crypto'
-import type { Page } from '@playwright/test'
 import {
     clickSidebarItem,
     expect,
-    loginAs,
-    navigateToPackage,
     newUserId,
     ownerOf,
     setPackageAccess,
     signInOnDevice,
     test,
 } from '@tinycld/core/e2e-helpers'
-import { chooseFiles, heading, item, openItem, textFile, uploadButton } from './helpers'
-
-type Device = Awaited<ReturnType<typeof signInOnDevice>>
-
-type Op =
-    | { op: 'insert'; collection: string; row: Record<string, unknown> }
-    | { op: 'delete'; collection: string; id: string }
-
-async function write(as: Device, ...ops: Op[]) {
-    const response = await as.fetch('/api/ferrobase/v1/records/write', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
-        body: JSON.stringify({ ops }),
-    })
-    if (!response.ok) throw new Error(`the rows were not written: ${await response.text()}`)
-}
-
-async function insert(as: Device, collection: string, values: Record<string, unknown>) {
-    const id = newUserId()
-    await write(as, { op: 'insert', collection, row: { id, ...values } })
-    return id
-}
-
-const folderRow = (name: string, owner: string, parent: string | null = null) => ({
-    name,
-    owner,
-    parent,
-    is_folder: true,
-})
-
-async function openDriveAs(page: Page, { email, password }: { email: string; password: string }) {
-    await loginAs(page, email, password)
-    await navigateToPackage(page, 'drive', { waitFor: heading(page, 'My Files') })
-}
+import { chooseFiles, item, openDriveAs, openItem, textFile, uploadButton } from './helpers'
+import { folderRow, insert, type Op, write } from './seed'
 
 test('a readonly person sees no upload button', async ({ page, newMember, server }) => {
     const member = await newMember()

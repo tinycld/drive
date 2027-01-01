@@ -9,6 +9,7 @@ import { useUrl } from '@tinycld/core/client/lib/use-url'
 import { Menu } from '@tinycld/core/client/ui/menu'
 import {
     Clock,
+    FolderPlus,
     HardDrive,
     HelpCircle,
     Laptop,
@@ -22,6 +23,7 @@ import {
 import { useDriveRights } from '../hooks/use-drive-rights'
 import { openSection, SECTION_TITLES, type Section, sectionHref } from '../lib/drive-hrefs'
 import { useDriveUIStore } from '../stores/drive-ui-store'
+import { useItemDialogStore } from '../stores/item-dialog-store'
 import { FolderTree } from './FolderTree'
 import { usePickUpload } from './list/UploadButton'
 
@@ -65,6 +67,7 @@ export function DriveSidebar() {
 
 function NewMenu({ folder, isVisible }: { folder: string | null; isVisible: boolean }) {
     const upload = usePickUpload(folder)
+    const openDialog = useItemDialogStore(s => s.open)
     if (!isVisible) return null
     return (
         <Menu
@@ -73,6 +76,11 @@ function NewMenu({ folder, isVisible }: { folder: string | null; isVisible: bool
             presentation="popover"
             title="New"
         >
+            <Menu.Item
+                label="New folder"
+                icon={FolderPlus}
+                onSelect={() => openDialog({ kind: 'new-folder', parent: folder })}
+            />
             <Menu.Item label="Upload" icon={Upload} onSelect={upload} />
         </Menu>
     )

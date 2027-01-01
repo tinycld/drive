@@ -7,12 +7,7 @@ order: 30
 
 ## Creating a folder
 
-Two ways:
-
-- Click **New** in the sidebar and choose **New folder**.
-- Click the **New folder** button in the toolbar of the current view. On a narrow window the toolbar folds its actions into a **More** menu — look for **New folder** there.
-
-Either prompts for a name. The folder is created at your current location — inside whatever folder you're viewing, or at the root if you're in My Files.
+Click **New** in the sidebar and choose **New folder**, or press `⇧F`. Drive then asks for a name. The folder is created at your current location — inside whatever folder you're viewing, or at the root if you're in My Files.
 
 ## Navigating folders
 
@@ -23,7 +18,7 @@ Either prompts for a name. The folder is created at your current location — in
 
 ## Renaming a folder
 
-Right-click the folder and choose **Rename**, or select it and use the toolbar's **Rename** button (under **More** on a narrow window). References to the folder from other places (share links, Calc workbooks stored inside it) keep working — the folder's identity doesn't change with its name.
+Right-click the folder, or use its **⋯** button, and choose **Rename**. To rename the open folder, use the pencil button beside its name. References to the folder from other places (share links, Calc workbooks stored inside it) keep working — the folder's identity doesn't change with its name.
 
 ## Moving folders and files
 
@@ -38,7 +33,7 @@ Moving preserves all permissions, versions, and share links.
 
 ## Copying
 
-Drive's file list has no copy action. To copy a document or spreadsheet, open it in Text or Calc and choose **File → Make a copy**. The copy is independent — changes to it don't affect the original. From a terminal, `tinycld drive cp` copies any file (see [Command line](help://drive:command-line)).
+To copy a file, open its **⋯** menu and choose **Make a copy** or **Copy to folder**. The copy is yours, has no shares, and changes to it don't affect the original. A copy of a document that is open in an editor can miss the last seconds of typing. A folder has no copy, and a file larger than 1 GB cannot be copied. From a terminal, `tinycld drive cp` copies any file (see [Command line](help://drive:command-line)).
 
 ## Downloading a folder
 
