@@ -1,7 +1,8 @@
-// The triggers of drive for the rules of automation
+// The triggers and the action of drive for the rules of automation
 import { db, hooks, type ReadDb, rpc } from 'ferrobase:server'
 import { provideAutomation, type TriggerParts } from '@tinycld/core/server/automation/registry'
-import type { AutomationDefinitions, FieldRef } from '@tinycld/core/shared/lib/automation/types'
+import { definitions } from './automation-definitions'
+import { mayMoveInto, moveToFolder } from './move-action'
 import { shape } from './shape'
 
 const ITEMS = 'drive/items'
@@ -9,51 +10,6 @@ const ITEMS = 'drive/items'
 const PEOPLE_AT_MOST = 1000
 // A filter takes at most 100 values
 const GROUPS_AT_ONCE = 100
-
-const FILE_FIELDS: FieldRef[] = [
-    'name',
-    { key: 'mime_type', label: 'Type' },
-    'size',
-    { key: 'is_folder', label: 'Is a folder' },
-    { key: 'parent', label: 'Folder' },
-]
-
-const definitions: AutomationDefinitions = {
-    triggers: [
-        {
-            id: 'file-added',
-            label: 'A file is added',
-            collection: ITEMS,
-            on: 'create',
-            fields: FILE_FIELDS,
-        },
-        {
-            id: 'file-shared',
-            label: 'A file is shared with me',
-            collection: 'drive/shares',
-            on: 'create',
-            fields: [
-                { key: 'item', label: 'File' },
-                { key: 'role', label: 'Access level' },
-                { key: 'created_by', label: 'Shared by' },
-            ],
-        },
-        {
-            // A link is public to each person who has its address, so an organization watches for a new one
-            id: 'share-link-created',
-            label: 'A public link is created',
-            collection: 'drive/share_links',
-            on: 'create',
-            ownerField: 'created_by',
-            fields: [
-                { key: 'item', label: 'File' },
-                { key: 'role', label: 'Access level' },
-                { key: 'expires_at', label: 'Expires' },
-                { key: 'created_by', label: 'Created by' },
-            ],
-        },
-    ],
-}
 
 const textOf = (value: unknown) => (typeof value === 'string' && value ? value : null)
 
@@ -102,5 +58,6 @@ provideAutomation('drive', definitions, {
     server: { db, hooks, rpc },
     schema: shape,
     triggers: { 'file-added': fileAdded },
+    actions: { 'move-to-folder': { run: moveToFolder, mayUseRecord: { parent: mayMoveInto } } },
     recordLabels: { [ITEMS]: ({ name }) => String(name ?? '') },
 })

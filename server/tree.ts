@@ -289,7 +289,7 @@ export async function countShown(db: Pick<Tx, 'sql'>, itemId: string, atMost: nu
     return Number(found?.n)
 }
 
-const tooMany = (write: TreeWrite) =>
+export const tooMany = (write: TreeWrite) =>
     reject('too_many_shared_items', sharedTooOften(write, { moreThan: RIGHTS_AT_MOST }))
 
 /** Hides the rows of a tree that is in the trash now, so no person but the owner of an item reads it. */

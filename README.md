@@ -53,9 +53,10 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 
 ## Rules of automation
 
-- `server/automation.ts` has the triggers `file-added`, `file-shared` and `share-link-created`. There is no mention trigger and no action "Move to folder".
+- `server/automation-definitions.ts` has the triggers `file-added`, `file-shared` and `share-link-created`, and the action `move-to-folder`. There is no mention trigger.
+- `move-to-folder` is a native action (`server/move-action.ts`): the hooks get no user for a write of a rule. It makes the checks of a move by hand (`checkWrite`) with the owner of the rule, writes `parent` with full authority, and writes the audit entry. So it does not change `updated`.
+- Drive has no trigger on a change of an item, because the write of the action has no mark of core.
 - The mention trigger needs core: a personal rule sees only a record that its owner reads, and no client reads `core/comment_mentions`.
-- The move action needs Ferrobase: a write of a rule is a write of a job, and a hook gets no user for it. So `checkMove` cannot apply the move rules of the owner of the rule.
 - `server/shape.ts` has the fields that the rules use. A test compares it with the schema.
 
 ## Storage, notices and the log

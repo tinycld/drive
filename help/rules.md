@@ -5,7 +5,8 @@ tags: [rules, automation, workflow, folders]
 order: 100
 ---
 
-Drive takes part in [automation rules](help://core:rules) with three triggers.
+Drive takes part in [automation rules](help://core:rules) with three triggers and
+an action for filing things away.
 
 ## When a file is added
 
@@ -21,7 +22,8 @@ uploader.
 
 Two filters do most of the work:
 
-- **Folder** — react only to things arriving somewhere specific.
+- **Folder** — react only to things arriving somewhere specific, which is what
+  makes an auto-filing rule possible.
 - **Type** — react only to PDFs, images, spreadsheets, and so on. This is also
   how you catch a new document or workbook being created, since those are drive
   items too.
@@ -37,7 +39,22 @@ anyone holding the URL, so a rule watching for them is how you notice
 something being published outside your workspace. As a personal rule it means
 "when *I* create a link", which is rarely what you want.
 
+## Filing things away
+
+The action **Move to folder** moves the file that started the rule into a
+folder you pick. It works only with **A file is added**. It moves with the
+rights of the owner of the rule, and the same rules as a move by hand apply:
+
+- The owner of the rule must be able to edit the file and the folder.
+- Only the owner of a file takes it to the files of another person.
+- Nothing moves into a folder in the trash, or into a folder inside itself.
+
+A rule of the organization has the rights of the admin who owns it.
+
 ## Recipes
+
+**Auto-file invoices.** When a file is added, if the folder is Inbox and the
+name contains `invoice`, move it to Invoices.
 
 **Watch a folder.** When a file is added, if the folder is Invoices, send
 yourself a notification.
@@ -52,5 +69,6 @@ than some threshold, send yourself a notification.
   than record changes, so they're invisible to rules.
 - **Timing.** There's no way to say "if this hasn't been opened in 30 days" —
   rules react to events as they happen, not to time passing.
-- **Moving a file.** A rule can't move a file into a folder.
+- **Acting on a different file.** Move to folder applies to the file that
+  started the rule.
 - **Mentions.** A rule can't start when someone mentions you in a comment.
