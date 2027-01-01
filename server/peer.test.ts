@@ -863,18 +863,40 @@ describe('the jobs of a file', () => {
 describe('a run that cannot finish', () => {
     let quick: TestServer
     let quickClients: ReturnType<typeof testClients>
+    const quickData = mkdtempSync(join(tmpdir(), 'drive-peer-quick-'))
 
     beforeAll(async () => {
         // A call then ends after 3 s, so the test does not wait for the 30 s of each try
         const settings = { 'serverCode.callLimitMs': '1000' }
-        quick = await startServer({ app: app.dir, env: 'test', binary: stubBinary(), settings })
+        // The server makes its data directory below it, for `holdTextJobs`
+        vi.stubEnv('TMPDIR', quickData)
+        quick = await startServer({
+            app: app.dir,
+            env: 'test',
+            binary: stubBinary(),
+            settings,
+        }).finally(() => vi.unstubAllEnvs())
         quickClients = testClients(quick)
     })
 
     afterAll(async () => {
         quickClients?.close()
         await quick?.stop()
+        rmSync(quickData, { recursive: true, force: true })
     })
+
+    /** Each job of the words that a write makes from now on waits for 10 minutes of the server's clock. */
+    function holdTextJobs() {
+        const [path] = globSync('*/db/data.sqlite', { cwd: quickData })
+        const database = new DatabaseSync(join(quickData, String(path)))
+        try {
+            database.exec('PRAGMA busy_timeout = 20000')
+            database.exec(`CREATE TRIGGER held_text_jobs AFTER INSERT ON _jobs WHEN NEW.name = 'drive.read-file'
+                BEGIN UPDATE _jobs SET run_at = run_at + 600000 WHERE id = NEW.id; END`)
+        } finally {
+            database.close()
+        }
+    }
 
     test('a text that does not end gives empty words after 2 tries', async () => {
         const owner = await quickClients.signIn('member')
@@ -901,8 +923,8 @@ describe('a run that cannot finish', () => {
             (await rows(owner, 'drive/item_texts')).find(row => row.item === item.id)
         await quick.jobs.idle()
         expect((await itemNow(owner, item)).preview).toBeTruthy()
-        // The job of this item holds up the queue until its time limit
-        await make(owner, { mime_type: TYPE, file: await upload(owner, 'hang', 'text/plain') })
+        // The job of the new words waits for a time that only `drain` reaches, so the next reads see the write alone
+        holdTextJobs()
 
         const file = await upload(owner, 'new words', 'text/plain')
         await callAs(owner, 'drive.replaceFile', { item: item.id, file })

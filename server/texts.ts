@@ -151,14 +151,19 @@ async function toRead(db: Db, id: string) {
 /** Stores the words and the picture of `file`, when it is still the file of the item. */
 async function keep(db: Db, id: string, file: string, content: Content) {
     const isKept = await db.transaction(async tx => {
-        const now = await tx.get('drive/items', id, { fields: ['file'] as const })
+        const now = await tx.get('drive/items', id, { fields: ['file', 'preview'] as const })
         // With a file that came after the read, the job of that write reads it
         if (!now || (now.file ?? '') !== file) return false
         const values = { body: content.words, file }
         const old = await textRowOf(tx, id)
         if (old) await tx.update('drive/item_texts', old.id, values)
         else await tx.create('drive/item_texts', { item: id, ...values })
-        await tx.update('drive/items', id, { preview: content.preview })
+        // Only a picture that changes. A write moves the version of the item, also when it changes nothing, and a
+        // WebDAV MOVE answers 409 when the row moved in both of its 2 tries (`run` in `copymove.rs` of Ferrobase, G240).
+        // A file client does a MOVE just after a PUT, and the job of the size writes the item too
+        if ((now.preview || null) !== content.preview) {
+            await tx.update('drive/items', id, { preview: content.preview })
+        }
         return true
     })
     if (!isKept && content.preview) await files.delete(content.preview)
