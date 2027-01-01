@@ -1,4 +1,5 @@
 import { useFerrobase } from '@ferrobase/client/react'
+import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import { useIsFocused } from 'one'
 import { openFolder, SECTION_TITLES, type Section } from '../lib/drive-hrefs'
 import { type Sort, sortRows } from '../lib/list-sort'
@@ -27,6 +28,7 @@ export function useDrivePage(section: Section, folder: string | null) {
     const path = useBreadcrumb(folder)
     const rights = useDriveRights(folder)
     const { userId } = useFerrobase()
+    const hasSidePanel = useBreakpoint() === 'desktop'
 
     // The order by owner is in the app only, so a list that is cut cannot have it
     const canSortByOwner = !(isSearching ? found.isCut : listed.isCut)
@@ -49,6 +51,8 @@ export function useDrivePage(section: Section, folder: string | null) {
         items,
         marks,
         userId,
+        /** The details of an item fit beside the list. */
+        hasSidePanel,
         isSearching,
         isLoading: isSearching ? found.isLoading : listed.isLoading,
         isError: isSearching ? found.isError : listed.isError,

@@ -20,6 +20,7 @@ import { usePlaceItem } from '../../hooks/use-place-item'
 import { useTrashedFolder } from '../../hooks/use-trashed-folder'
 import { useItemDialogStore } from '../../stores/item-dialog-store'
 import { ExportRows } from './ExportRows'
+import { InfoRow } from './InfoRow'
 
 interface Props {
     item: DriveItem
@@ -43,6 +44,7 @@ function ListedRows({ item, page }: Props) {
             <OpenRow isVisible={item.isFolder} onSelect={() => page.open(item.id)} />
             <Menu.Item label="Download" icon={Download} onSelect={() => actions.download(item)} />
             <ExportRows item={item} onExport={actions.exportTo} />
+            <InfoRow itemId={item.id} />
             <Menu.Separator />
             <StarRow
                 isVisible={rights.canWrite}
@@ -147,7 +149,7 @@ function TrashRows({ item }: { item: DriveItem }) {
     const actions = useItemActions()
     const openDialog = useItemDialogStore(s => s.open)
     const isFolderGone = useTrashedFolder(item.parent || null)
-    if (!rights.canWrite) return null
+    if (!rights.canWrite) return <InfoRow itemId={item.id} />
     const restore = () => {
         if (isFolderGone) openDialog({ kind: 'restore', item })
         else actions.restore(item.id)
@@ -159,6 +161,7 @@ function TrashRows({ item }: { item: DriveItem }) {
                 icon={RotateCcw}
                 onSelect={restore}
             />
+            <InfoRow itemId={item.id} />
             <Menu.Separator />
             <Menu.Item
                 label="Delete permanently"

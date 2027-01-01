@@ -24,6 +24,7 @@ import { useDriveRights } from '../hooks/use-drive-rights'
 import { openSection, SECTION_TITLES, type Section, sectionHref } from '../lib/drive-hrefs'
 import { useDriveUIStore } from '../stores/drive-ui-store'
 import { useItemDialogStore } from '../stores/item-dialog-store'
+import { DriveStorageLine } from './DriveStorageLine'
 import { FolderTree } from './FolderTree'
 import { usePickUpload } from './list/UploadButton'
 
@@ -61,6 +62,7 @@ export function DriveSidebar() {
                 closesDrawer
                 onPress={() => openHelpPackage('drive')}
             />
+            <DriveStorageLine />
         </SidebarNav>
     )
 }

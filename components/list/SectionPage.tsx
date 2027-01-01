@@ -5,6 +5,7 @@ import { View } from 'react-native'
 import { useDrivePage } from '../../hooks/use-drive-page'
 import { useNewFolderShortcut } from '../../hooks/use-new-folder-shortcut'
 import { type Section, sectionHref } from '../../lib/drive-hrefs'
+import { DetailsPanel } from '../details/DetailsPanel'
 import { ItemsBody } from './ItemsBody'
 import { ListHeader } from './ListHeader'
 import { TreeDropZone } from './TreeDropZone'
@@ -17,21 +18,24 @@ export function SectionPage({ section, folder }: { section: Section; folder: str
     if (page.isGone) return <GoneFolder />
     const shownIds = page.items.map(item => item.id)
     return (
-        <View className="flex-1 bg-background">
-            <DocumentTitle
-                pkg="Drive"
-                title={section === 'files' && !folder ? undefined : page.title}
-            />
-            <ListHeader page={page} />
-            <TreeDropZone folder={folder} isEnabled={page.canUpload}>
-                <UploadRows
-                    folder={folder}
-                    shownIds={shownIds}
-                    // A file goes into a folder or into My Files
-                    isVisible={section === 'files'}
+        <View className="min-h-0 flex-1 flex-row bg-background">
+            <View className="min-w-0 flex-1">
+                <DocumentTitle
+                    pkg="Drive"
+                    title={section === 'files' && !folder ? undefined : page.title}
                 />
-                <ItemsBody page={page} />
-            </TreeDropZone>
+                <ListHeader page={page} />
+                <TreeDropZone folder={folder} isEnabled={page.canUpload}>
+                    <UploadRows
+                        folder={folder}
+                        shownIds={shownIds}
+                        // A file goes into a folder or into My Files
+                        isVisible={section === 'files'}
+                    />
+                    <ItemsBody page={page} />
+                </TreeDropZone>
+            </View>
+            <DetailsPanel page={page} />
         </View>
     )
 }

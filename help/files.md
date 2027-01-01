@@ -37,7 +37,7 @@ Click the star icon, or use the **Add star** / **Remove star** action. Starred f
 
 ## The details panel
 
-On a wide desktop window, the details panel sits beside the file list. A single click on a file or folder opens it, and it stays open as you click other items, showing whichever one is selected. Close it with its **×** button. On a narrower window, the panel slides in over the list instead: open it with the **Info** action (or the (i) button in the toolbar with a file selected), and tap outside it or press **Esc** to close it.
+On a wide desktop window, the details panel sits beside the file list. A click on a file opens it, and it stays open as you click other files, showing the last one. For a folder, choose **Info**. Close the panel with its **×** button. On a narrower window, the panel slides in over the list instead (from below on a phone): open it with the **Info** action, and tap outside it or press **Esc** to close it.
 
 From a document or spreadsheet you have open, choose **File → Details** to open Drive with that file selected and its details panel open. Drive shows the folder the file is in. If you cannot open that folder (someone shared only the file with you), Drive shows **Shared with me** instead.
 
@@ -46,8 +46,6 @@ The panel has three tabs:
 - **Details** — name, owner, size, type, created and modified timestamps, location, description.
 - **Versions** — every prior version of the file, with timestamps and sizes. See [versions](help://drive:versions).
 - **Activity** — recent changes to this file (renames, share changes, uploads).
-
-The details tab is also where you can edit the file's **description** — a free-text field that's indexed for [search](help://drive:search).
 
 ## Downloading
 
