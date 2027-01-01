@@ -19,7 +19,7 @@ When a folder goes to the trash, all other people lose it at once, with everythi
 
 The owner of the item, or the owner of the top folder above it, can restore it. Open **Trash**, right-click the item, and choose **Restore**. The item goes back to its place.
 
-A restore gives back the access of before, and no more. A share that ended in the meantime does not come back, and a changed role stays changed. An item that was already in the trash before you trashed its folder stays in the trash.
+The owner of an item in a restored folder has it at once. Other people get the files back within a short time. A restore gives back the access of before, and no more. A share that ended in the meantime does not come back, and a changed role stays changed. An item that was already in the trash before you trashed its folder stays in the trash.
 
 You cannot restore an item while its folder is in the trash. Restore the folder first.
 
@@ -29,9 +29,11 @@ When the files in a folder are shared more than 10,000 times in total, Drive ref
 
 ## Deleting for good
 
-The owner of the item, or the owner of the top folder above it, can delete it for good. The item must be in the trash. Right-click in Trash and choose **Delete permanently**. The owner of a document can also delete an image attached to it, also one that another editor attached.
+The owner of the item, or the owner of the top folder above it, can delete it for good. The item must be in the trash. Right-click in Trash and choose **Delete permanently**.
 
-A delete for good removes the item, its versions, its shares and links, and its stored files. It frees the storage quota. A folder takes everything inside it. A file that another person owns is not deleted: it goes to the top of that person's **My Files**.
+The owner of a document can delete an image that is attached to it at any time, also one that another editor attached. It does not need to be in the trash.
+
+A delete for good removes the item, its versions, its shares and links, and its stored files. It frees the storage quota. A folder takes everything inside it. A file that another person owns is not deleted: it goes to the top of that person's **My Files**. If that person had put it in the trash before, it stays in their trash. When such a folder of another person is very large and shared, Drive refuses the delete and removes nothing. Restore your folder, move the folders out of that large one, and delete again.
 
 A large delete takes some time. It stops when the person who started it loses the right to delete, or when the folder is restored. What is left stays in the trash and can be restored.
 

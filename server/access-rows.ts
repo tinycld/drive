@@ -6,17 +6,20 @@ import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { freeNameOf } from './names'
 import {
-    type Grant,
     giveRights,
     grantsOf,
     hasChildren,
     hideTree,
+    insertRights,
     isInTrash,
     type Place,
     placeOf,
     placeOfWritten,
+    type Right,
+    type Row,
+    rightsFor,
     roleRow,
-    showTree,
+    showItem,
     takeRights,
 } from './tree'
 import { enqueueMarks, enqueueSpread } from './tree-jobs'
@@ -59,6 +62,8 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
         }
     }
     if (!record.owner || !record.name) return
+    // One form of each accent, so that two names that look the same are the same
+    record.name = record.name.normalize('NFC')
     record.name = await freeNameOf(db, record)
     if (record.is_folder) {
         record.mime_type = ''
@@ -102,9 +107,8 @@ async function giveMarks(db: Tx, change: Change) {
     if (isRestore(change)) {
         record.trashed_root = null
         if (record.parent && (await isInTrash(db, record.parent))) throw folderInTrash()
-        if (byUser && old.attached_to && (await isInTrash(db, old.attached_to))) {
-            throw folderInTrash()
-        }
+        // Also for server code: `drive.restore` writes with full authority
+        if (old.attached_to && (await isInTrash(db, old.attached_to))) throw folderInTrash()
     } else if (record.trashed_at && record.trashed_at !== old.trashed_at) {
         if (isOwnRoot(old)) {
             record.trashed_at = old.trashed_at
@@ -131,6 +135,7 @@ hooks.before('drive/items', 'update', async ({ record, old, user, authority, db 
     if (isMoved) await checkMove(db, change)
     await giveMarks(db, change)
 
+    if (record.name !== old.name) record.name = record.name.normalize('NFC')
     if (isMoved || record.name !== old.name) record.name = await freeNameOf(db, record)
     if (byUser) {
         const changed = CHANGES_UPDATED.some(field => (record[field] ?? '') !== (old[field] ?? ''))
@@ -166,7 +171,7 @@ hooks.before('drive/shares', 'create', async ({ record, user, authority, db }) =
 
 /** An item below the folder, at any depth, has another owner. The walk stops at the first one. */
 async function holdsOthers(db: Tx, folderId: string, ownerId: string) {
-    // `UNION`, so the walk also ends in a loop of folders
+    // Raw SQL: it only reads. `UNION`, so the walk also ends in a loop of folders
     const found = await db.sql`WITH RECURSIVE below(id, owner) AS (
             SELECT id, owner FROM drive_items WHERE parent = ${folderId}
             UNION
@@ -215,20 +220,25 @@ interface Written {
 const isOwnRoot = (item: Written) => Boolean(item.trashed_at) && !item.trashed_root
 
 /** What the new items of one write take from the item above them, read one time for all of them. */
-type Sources = Map<string, { place: Place; grants: Grant[] }>
+type Sources = Map<string, { place: Place; rights: readonly Right[] }>
 
-/** A new item gets the rows of its folder, or of its document for an attached file, which no row lets anybody write. */
-async function inherit(db: Tx, item: Written, sources: Sources) {
+/**
+ * The rows of a new item: those of its folder, or of its document for an attached file, which no row lets anybody write.
+ * The items of this write that are below it take them from `sources`, before they are in the database.
+ */
+async function inherit(db: Tx, item: Written, sources: Sources): Promise<Row[]> {
     const source = item.attached_to || item.parent
-    if (!source) return
+    if (!source) return []
     const above = sources.get(source) ?? {
         place: await placeOf(db, source, { viaDocument: true }),
-        grants: await grantsOf(db, source),
+        rights: await grantsOf(db, source),
     }
     sources.set(source, above)
     // Server code can make an item that is in the trash by itself (the mark of a WebDAV copy)
     const place = isOwnRoot(item) ? { ...above.place, trashRoot: item.id } : above.place
-    await giveRights(db, item, place, above.grants, true)
+    const rows = rightsFor(item, place, above.rights, [])
+    sources.set(item.id, { place, rights: rows })
+    return rows
 }
 
 /** The rows and the jobs of a move, a move to the trash or a restore. A person is the writer when `isBounded`. */
@@ -248,7 +258,7 @@ async function follow(db: Tx, item: Written, old: Written, isBounded: boolean) {
     const wasBelowTrash =
         isMoved && old.parent ? (await placeOf(db, old.parent, {})).trashRoot !== null : false
     if (place.trashRoot) await hideTree(db, item.id, isBounded && isMarked)
-    else if (isMarked || wasBelowTrash) await showTree(db, item.id)
+    else if (isMarked || wasBelowTrash) await showItem(db, item.id)
 
     if (!(await hasChildren(db, item.id))) return
     await enqueueMarks(item.id)
@@ -258,15 +268,20 @@ async function follow(db: Tx, item: Written, old: Written, isBounded: boolean) {
 // In the order of the changes, so a folder has its rows before an item of the same write reads them
 hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
     const sources: Sources = new Map()
+    let added: Row[] = []
     for (const { record, old } of changes) {
         if (record === null) continue
-        if (old === null) await inherit(db, record, sources)
+        if (old === null) added.push(...(await inherit(db, record, sources)))
         else {
+            // The move reads the rows of the new items before it
+            await insertRights(db, added)
+            added = []
             await follow(db, record, old, user !== null)
             // The move or the trash of one item changes what the items below take
             sources.clear()
         }
     }
+    await insertRights(db, added)
 })
 
 hooks.beforeCommit('drive/shares', async ({ changes, db }) => {

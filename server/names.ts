@@ -14,7 +14,7 @@ export async function freeNameOf(db: Tx, { id, name, owner, parent }: Item) {
     const base = numberedBase(name)
     // `)` comes after `(`, so the range has the numbered forms of the name and no other
     const end = `${base.slice(0, -1)})`
-    // Two selects, so that each one finds its names in the index: with `OR`, SQLite reads each item of the folder
+    // Raw SQL: it only reads names, for a check of server code. Two selects, so that each one finds its names in the index: with `OR`, SQLite reads each item of the folder
     const rows = parent
         ? await db.sql<{ name: string }>`SELECT name FROM drive_items
                 WHERE parent = ${parent} AND name = ${name} AND id != ${id}

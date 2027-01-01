@@ -1,5 +1,5 @@
-// The work on a tree that goes in parts: the marks of the trash, and the rows of `drive/access` that a new share or a
-// move gives to the items below. Each run reads the tree as it is then, does one part in one transaction, and enqueues
+// The work on a tree that goes in parts: the marks of the trash, the rows of `drive/access` that a restore shows again,
+// and those that a new share or a move gives to the items below. Each run reads the tree as it is then, does one part in one transaction, and enqueues
 // the next part in it. So a job can run again, and it goes on after a stop of the server
 import { jobs, type Tx } from 'ferrobase:server'
 import { z } from 'zod'
@@ -39,18 +39,32 @@ jobs.define<z.infer<typeof markArgs>>(MARK, async ({ payload, db }) => {
                 marks.set(item.mark, found)
             }
         }
+        let written = cleared.length
         // Raw SQL: a write for each item of a large tree. It skips the validation, the hooks and the audit log. This is
         // safe: the two values are a copy of those of one validated, audited write of the item above
         for (const [mark, { at, ids }] of marks) {
+            written += ids.length
             await tx.sql`UPDATE drive_items SET trashed_at = ${at}, trashed_root = ${mark}
                 WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`
         }
         if (cleared.length > 0) {
+            // Raw SQL: as above, for the items that left the trash
             await tx.sql`UPDATE drive_items SET trashed_at = NULL, trashed_root = NULL
                 WHERE trashed_root IS NOT NULL AND id IN (SELECT value FROM json_each(${JSON.stringify(cleared)}))`
         }
+        // A restore shows the rows of the items below here, in parts. The state of now decides: an item that is in the
+        // trash again, or by itself, has a mark. Raw SQL: it skips the validation and the hooks of `drive/access`,
+        // which has no hook, and copies the restore of one validated write
+        const live = JSON.stringify(page.filter(item => !item.mark).map(item => item.id))
+        const most = Math.max(PAGE - written, 0)
+        const shown = await tx.sql`UPDATE drive_access SET hidden = 0 WHERE id IN (
+                SELECT id FROM drive_access WHERE hidden = 1 AND item IN (SELECT value FROM json_each(${live}))
+                LIMIT ${most}
+            ) RETURNING id`
         const last = page.at(-1)
-        if (last && page.length === PAGE) {
+        // A page with more rows than one transaction writes runs again
+        if (shown.length === most) await jobs.enqueue(MARK, payload)
+        else if (last && page.length === PAGE) {
             await jobs.enqueue(MARK, { root, after: cursorOf(last) })
         }
         return null

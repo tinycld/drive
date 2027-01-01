@@ -4,7 +4,8 @@ import { type Db, jobs, type ReadDb, type RpcContext, reject, type Tx } from 'fe
 import { auditEvent, viaOf } from '@tinycld/core/server/audit'
 import { packageAccessOf, requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { z } from 'zod'
-import { isInTrash, placeOf } from './tree'
+import { RIGHTS_AT_MOST, TOO_MANY_DELETED } from './limits'
+import { countLost, isInTrash, placeOf } from './tree'
 
 const DELETE = 'drive.delete-tree'
 // The rows that one transaction deletes
@@ -17,28 +18,30 @@ const noItem = () => reject('no_such_item', 'This file does not exist.')
 
 const FIELDS = ['owner', 'attached_to', 'trashed_at', 'trashed_root'] as const
 
-/** The item, when the user owns it, its tree or the document that holds it. */
-async function itemOfOwner(db: ReadDb, userId: string, itemId: string) {
+/** The item, and what the user is to it: the owner of it or of its tree, or of the document that holds it. */
+async function rightsOn(db: ReadDb & Pick<Tx, 'sql'>, userId: string, itemId: string) {
     const account = await db.get('users', userId, { fields: ['disabled'] as const })
     if (account?.disabled !== false) return null
     const item = await db.get('drive/items', itemId, { fields: FIELDS })
     if (item === null) return null
-    if (item.owner === userId) return item
-    if ((await placeOf(db, itemId, { viaDocument: true })).owner === userId) return item
-    if (!item.attached_to) return null
-    const document = await db.get('drive/items', item.attached_to, { fields: ['owner'] as const })
-    return document?.owner === userId ? item : null
+    const ofTree =
+        item.owner === userId || (await placeOf(db, itemId, { viaDocument: true })).owner === userId
+    const document = item.attached_to
+        ? await db.get('drive/items', item.attached_to, { fields: ['owner'] as const })
+        : null
+    const ofDocument = document?.owner === userId
+    return ofTree || ofDocument ? { ...item, ofTree, ofDocument } : null
 }
 
 export async function restoreItem(db: Db, user: User, itemId: string) {
     await requirePackageWrite({ db, reject }, user, 'drive')
     await db.transaction(async tx => {
-        const item = await itemOfOwner(tx, user.id, itemId)
-        if (item === null) throw noItem()
+        const item = await rightsOn(tx, user.id, itemId)
+        if (!item?.ofTree) throw noItem()
         if (!item.trashed_at || item.trashed_root) {
             throw reject('not_in_trash', 'This file is not in the trash.')
         }
-        // With full authority: the rows that give this person the item are hidden. `itemOfOwner` is the check
+        // With full authority: the rows that give this person the item are hidden. `rightsOn` is the check
         await tx.update('drive/items', itemId, { trashed_at: null })
         return null
     })
@@ -52,22 +55,47 @@ export async function startDelete(
     itemId: string
 ) {
     await requirePackageWrite({ db, reject }, user, 'drive')
-    if ((await itemOfOwner(db, user.id, itemId)) === null) throw noItem()
-    if (!(await isInTrash(db, itemId))) {
+    const item = await rightsOn(db, user.id, itemId)
+    if (item === null) throw noItem()
+    // The owner of a document deletes an image that is attached to it at any time
+    if (!item.ofDocument && !(await isInTrash(db, itemId))) {
         throw reject('not_in_trash', 'Move this to the trash first.')
+    }
+    // Before anything is deleted: each move of a folder of another person must fit in one write
+    const moves = await nextOf(db, itemId, item.owner, 'move', -1)
+    const folders = moves.filter(move => !move.attached).map(move => move.id)
+    for (const move of moves) {
+        if (!move.attached && (await isTooLarge(db, move, folders))) {
+            throw reject('too_many_shared_items', TOO_MANY_DELETED)
+        }
     }
     const payload = { item: itemId, user: user.id, via: viaOf(session) }
     await jobs.enqueue(DELETE, payload, { key: `${DELETE}:${itemId}:${user.id}` })
     return {}
 }
 
+interface Next {
+    id: string
+    owner: string
+    /** 1 for an attached file, whose rights a move does not change */
+    attached: number
+    act: 'delete' | 'move'
+}
+
 /**
- * The next items of the delete, the deepest first. An item goes away when it has the owner of the top item, or when it
- * is attached to a document that goes away. An item of another owner goes to the root of that owner, with the items of
- * that owner below it.
+ * The next items of the delete, the deepest first, at most `limit` (-1: all). An item goes away when it has the owner
+ * of the top item, or when it is attached to a document that goes away. An item of another owner goes to the root of
+ * that owner, with the items of that owner below it.
  */
-function nextOf(tx: Tx, top: string, owner: string) {
-    return tx.sql<{ id: string; act: 'delete' | 'move' }>`WITH RECURSIVE tree(id, depth) AS (
+function nextOf(
+    db: Pick<Tx, 'sql'>,
+    top: string,
+    owner: string,
+    only: 'move' | null,
+    limit: number
+) {
+    // Raw SQL: it only reads, for server code that has checked the right of the user on the top item
+    return db.sql<Next>`WITH RECURSIVE tree(id, depth) AS (
             SELECT ${top}, 0
             UNION ALL
             SELECT i.id, tree.depth + 1
@@ -77,7 +105,7 @@ function nextOf(tx: Tx, top: string, owner: string) {
                 FROM tree CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:attached_to" ON i.attached_to = tree.id
         ),
         deepest(id, depth) AS (SELECT id, MAX(depth) FROM tree GROUP BY id)
-        SELECT d.id, CASE
+        SELECT d.id, i.owner, COALESCE(i.attached_to, '') != '' AS attached, CASE
                 WHEN d.id = ${top} THEN 'delete'
                 WHEN COALESCE(i.attached_to, '') != '' THEN
                     CASE WHEN i.attached_to IN (SELECT id FROM tree) THEN 'delete' ELSE 'move' END
@@ -85,8 +113,18 @@ function nextOf(tx: Tx, top: string, owner: string) {
                 WHEN p.owner != i.owner THEN 'move'
             END AS act
         FROM deepest AS d CROSS JOIN drive_items AS i ON i.id = d.id LEFT JOIN drive_items AS p ON p.id = i.parent
-        WHERE act IS NOT NULL
-        ORDER BY d.depth DESC, d.id LIMIT ${REMOVED_AT_ONCE}`
+        WHERE act IS NOT NULL AND (${only} IS NULL OR act = ${only})
+        ORDER BY d.depth DESC, d.id LIMIT ${limit}`
+}
+
+/** The move of this folder to the root of its owner takes more rows away than one write can. */
+async function isTooLarge(
+    db: Pick<Tx, 'sql'>,
+    folder: Pick<Next, 'id' | 'owner'>,
+    skipped: readonly string[]
+) {
+    const most = RIGHTS_AT_MOST + 1
+    return (await countLost(db, folder.id, '', folder.owner, most, skipped)) > RIGHTS_AT_MOST
 }
 
 const deleteArgs = z.object({
@@ -106,17 +144,33 @@ const entry = (args: DeleteArgs, id: string, verb: 'updated' | 'deleted', key: s
     via: args.via,
 })
 
+/** Says in the audit log why the delete stopped at this folder. What is left stays in the trash. */
+const stopped = (args: DeleteArgs, id: string, run: string) => ({
+    ...entry(args, id, 'updated', `${run}:stopped`),
+    metadata: { delete_stopped: 'too_many_shared_items' },
+})
+
 /** One part of the delete: a move of one item of another owner, or rows of at most 100 items. */
-async function deletePart(tx: Tx, args: DeleteArgs, owner: string, run: string) {
-    const rows = await nextOf(tx, args.item, owner)
+async function deletePart(
+    tx: Tx,
+    args: DeleteArgs,
+    owner: string,
+    run: string,
+    onMove: (id: string) => void
+) {
+    const rows = await nextOf(tx, args.item, owner, null, REMOVED_AT_ONCE)
     const [first] = rows
     if (!first) return false
     if (first.act === 'move') {
-        await tx.update('drive/items', first.id, {
-            parent: null,
-            trashed_at: null,
-            trashed_root: null,
-        })
+        // The deepest go first, so no folder of a third person is below this one now
+        if (!first.attached && (await isTooLarge(tx, first, []))) {
+            await auditEvent(tx, stopped(args, first.id, run))
+            return false
+        }
+        onMove(first.id)
+        // Only the place: the hook of the move takes the marks of the folder above off, and keeps those of an item that
+        // its owner put in the trash
+        await tx.update('drive/items', first.id, { parent: null })
         await auditEvent(tx, entry(args, first.id, 'updated', `${run}:${first.id}`))
         return true
     }
@@ -152,13 +206,27 @@ async function deletePart(tx: Tx, args: DeleteArgs, owner: string, run: string) 
 
 jobs.define<DeleteArgs>(DELETE, async ({ payload, job, db }) => {
     const args = deleteArgs.parse(payload)
-    await db.transaction(async tx => {
-        // Each part asks again: the right of this person can end, and the item can leave the trash. Then what is left
-        // stays in the trash
-        if ((await packageAccessOf(tx, { id: args.user }, 'drive')) !== 'full') return null
-        const top = await itemOfOwner(tx, args.user, args.item)
-        if (top === null || !(await isInTrash(tx, args.item))) return null
-        if (await deletePart(tx, args, top.owner, job.id)) await jobs.enqueue(DELETE, args)
-        return null
-    })
+    let moving = ''
+    try {
+        await db.transaction(async tx => {
+            // Each part asks again: the right of this person can end, and the item can leave the trash. Then what is
+            // left stays in the trash
+            if ((await packageAccessOf(tx, { id: args.user }, 'drive')) !== 'full') return null
+            const top = await rightsOn(tx, args.user, args.item)
+            if (top === null) return null
+            if (!top.ofDocument && !(await isInTrash(tx, args.item))) return null
+            const note = (id: string) => {
+                moving = id
+            }
+            if (await deletePart(tx, args, top.owner, job.id, note)) {
+                await jobs.enqueue(DELETE, args)
+            }
+            return null
+        })
+    } catch (error) {
+        // A move within the bound can still be too slow. It would be at each try, so the delete stops here
+        const isTimeout = error instanceof Error && 'code' in error && error.code === 'hook_timeout'
+        if (!moving || !isTimeout) throw error
+        await auditEvent(db, stopped(args, moving, job.id))
+    }
 })

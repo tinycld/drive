@@ -267,3 +267,42 @@ test('a move that takes more than 10,000 rights away is refused', async () => {
     const other = await makeFolder(alice, { parent: folder.id })
     await move(alice, inner, other)
 })
+
+/** A folder at `depth` below a folder that `people` persons have a share on. */
+async function deepShared(depth: number, people: number) {
+    const alice = await member()
+    let folder = await makeFolder(alice)
+    const grants: Row[] = []
+    for (let person = 0; person < people; person += 1) {
+        grants.push(await share(alice, folder, { user: (await member()).id }))
+    }
+    for (let level = 1; level < depth; level += 1) {
+        folder = await makeFolder(alice, { parent: folder.id })
+    }
+    await server.jobs.idle()
+    return { alice, folder, grants }
+}
+
+const rightsOf = (share: unknown) =>
+    database(db =>
+        Number(
+            db
+                .prepare('SELECT count(*) AS n FROM drive_access WHERE share = ? AND can_write = 1')
+                .get(String(share))?.n
+        )
+    )
+
+test.each([
+    [200, 3, 2],
+    [100, 5, 40],
+])('%i new items in one write, %i shares, depth %i', async (count, people, depth) => {
+    const { alice, folder, grants } = await deepShared(depth, people)
+    const items = Array.from({ length: count }, () => itemOf(alice, { parent: folder.id }))
+    const start = performance.now()
+    await alice.connection.write(
+        items.map(row => ({ op: 'insert' as const, collection: ITEMS, row }))
+    )
+    process.stdout.write(`batch ${count}/${people}/${depth}: ${performance.now() - start} ms\n`)
+    // Each level down to the folder, and the new items
+    expect(grants.map(grant => rightsOf(grant.id))).toEqual(grants.map(() => depth + count))
+})

@@ -535,6 +535,21 @@ describe('the names', () => {
         expect(await nameOf(alice, moved)).toBe('A (1).TXT')
     })
 
+    test('the two forms of an accent are one name, stored composed', async () => {
+        const alice = await member()
+        const composed = 'caf\u00e9.txt'
+        const parts = 'cafe\u0301.txt'
+        const first = await make(alice, { name: parts })
+        const second = await make(alice, { name: composed })
+        expect([await nameOf(alice, first), await nameOf(alice, second)]).toEqual([
+            composed,
+            'caf\u00e9 (1).txt',
+        ])
+        const third = await make(alice)
+        await update(alice, ITEMS, third.id, { name: parts })
+        expect(await nameOf(alice, third)).toBe('caf\u00e9 (2).txt')
+    })
+
     test('the server gives the times, the writer and the type', async () => {
         const alice = await member()
         const before = Date.now()

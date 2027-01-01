@@ -35,6 +35,9 @@ const HOLD_SPREAD = `CREATE TRIGGER held BEFORE INSERT ON drive_access
     BEGIN SELECT RAISE(ABORT, 'held'); END`
 const HOLD_DELETE = `CREATE TRIGGER held BEFORE DELETE ON drive_items WHEN OLD.name LIKE 'held%'
     BEGIN SELECT RAISE(ABORT, 'held'); END`
+const HOLD_SHOW = `CREATE TRIGGER held BEFORE UPDATE OF hidden ON drive_access
+    WHEN NEW.hidden = 0 AND (SELECT name FROM drive_items WHERE id = NEW.item) LIKE 'held%'
+    BEGIN SELECT RAISE(ABORT, 'held'); END`
 
 const refused = (reason: string) => ({ code: 'rejected', reason })
 const noItem = refused('no_such_item')
@@ -310,7 +313,8 @@ describe('the trash of a folder', () => {
         await server.jobs.idle()
         await hold(HOLD_MARKS)
         await restore(tree.alice, tree.folder)
-        expect(await sees(tree.bob, [tree.deep])).toEqual([true])
+        // The top item at once, and the items below with the job
+        expect(await sees(tree.bob, [tree.folder, tree.deep])).toEqual([true, false])
         await trash(tree.alice, tree.folder)
         expect(await sees(tree.bob, [tree.deep])).toEqual([false])
         await release()
@@ -404,20 +408,27 @@ describe('who uses the trash', () => {
 })
 
 /** Items and their access rows, written to the database file: the write of each through the server takes too long. */
-function fill(owner: string, folder: string, count: number, grant: string | null) {
+function fill(
+    owner: string,
+    folder: string,
+    count: number,
+    grant: string | null,
+    // 1 for items below a folder that is in the trash
+    hidden = 0
+) {
     database(db => {
         db.exec('BEGIN IMMEDIATE')
         const item = db.prepare(
             'INSERT INTO drive_items (id, name, is_folder, parent, owner, size) VALUES (?, ?, 0, ?, ?, 0)'
         )
         const right = db.prepare(
-            `INSERT INTO drive_access (id, item, share, user, role, can_write)
-             SELECT ?, ?, id, user, role, 1 FROM drive_shares WHERE id = ?`
+            `INSERT INTO drive_access (id, item, share, user, role, can_write, hidden)
+             SELECT ?, ?, id, user, role, 1, ? FROM drive_shares WHERE id = ?`
         )
         for (let at = 0; at < count; at += 1) {
             const id = newId()
             item.run(id, `File ${id}`, folder, owner)
-            if (grant) right.run(newId(), id, grant)
+            if (grant) right.run(newId(), id, hidden, grant)
         }
         db.exec('COMMIT')
     })
@@ -430,6 +441,85 @@ const isTrashed = (item: { id: string }) =>
             db.prepare('SELECT trashed_at FROM drive_items WHERE id = ?').get(item.id)?.trashed_at
         )
     )
+
+const exists = (item: { id: string }) =>
+    database(db => Boolean(db.prepare('SELECT id FROM drive_items WHERE id = ?').get(item.id)))
+
+const shown = (share: unknown) =>
+    countOf('SELECT count(*) AS n FROM drive_access WHERE hidden = 0 AND share = ?', String(share))
+
+/**
+ * The user sees the item, which a write of it shows: the full list of these users is longer than one read. For a person
+ * who may write it.
+ */
+const reads = (user: SignedInClient, item: { id: string }) =>
+    update(user, ITEMS, item.id, { description: 'read' }).then(
+        () => true,
+        () => false
+    )
+
+describe('the restore of a large folder', () => {
+    async function largeTrashed() {
+        const { alice, bob, folder, direct, deep } = await sharedTree()
+        const ofBob = await make(bob, { parent: folder.id, name: 'held of Bob' })
+        await server.jobs.idle()
+        await trash(alice, folder)
+        await server.jobs.idle()
+        fill(alice.id, folder.id, 10_500, String(direct.id), 1)
+        return { alice, bob, folder, direct, deep, ofBob }
+    }
+
+    test('shows more rows than the bound, and the top item at once', async () => {
+        const { alice, bob, folder, direct, deep } = await largeTrashed()
+        await hold(HOLD_SHOW)
+        await restore(alice, folder)
+        expect([await reads(alice, deep), await reads(bob, folder)]).toEqual([true, true])
+        expect(shown(direct.id)).toBeLessThan(600)
+        await release()
+        // The top folder, the 5 items of the tree and the 10,500
+        expect(shown(direct.id)).toBeGreaterThan(10_500)
+        expect([await reads(bob, deep), isTrashed(deep)]).toEqual([true, false])
+    })
+
+    test('a trash while it runs wins', async () => {
+        const { alice, bob, folder, direct, ofBob } = await largeTrashed()
+        await hold(HOLD_SHOW)
+        await restore(alice, folder)
+        // The owner of an item reads it before the job ran
+        expect(await reads(bob, ofBob)).toBe(true)
+        await trash(alice, folder)
+        await release()
+        // The top folder keeps the one row of its share
+        expect(shown(direct.id)).toBe(1)
+    })
+})
+
+describe('the restore of an attached image', () => {
+    test('is refused while its document is in the trash', async () => {
+        const alice = await member()
+        const document = await make(alice)
+        const image = await make(alice, { attached_to: document.id })
+        await trash(alice, image)
+        await trash(alice, document)
+        await expect(call(alice, 'drive.restore', { item: image.id })).rejects.toMatchObject(
+            inTrash
+        )
+        await expect(restore(alice, image)).rejects.toMatchObject(inTrash)
+    })
+
+    test('the owner of a document alone does not restore', async () => {
+        const alice = await member()
+        const bob = await member()
+        const carol = await member()
+        const folder = await makeFolder(alice)
+        await share(alice, folder, { user: bob.id })
+        await share(alice, folder, { user: carol.id })
+        const document = await make(bob, { parent: folder.id })
+        const image = await make(carol, { attached_to: document.id })
+        await trash(carol, image)
+        await expect(call(bob, 'drive.restore', { item: image.id })).rejects.toMatchObject(noItem)
+    })
+})
 
 describe('the bound of the trash', () => {
     test('a folder with more than 10,000 shared items is refused', async () => {
@@ -560,16 +650,85 @@ describe('the delete for good', () => {
         expect(await marksOf(alice, folder, deep)).toEqual(['own', 'gone'])
     })
 
-    test('the owner of a document deletes an image that an editor attached', async () => {
+    test('the owner of a document deletes an attached image with no trash, its editor not', async () => {
         const alice = await member()
         const bob = await member()
         const document = await make(alice)
         await share(alice, document, { user: bob.id })
         const image = await make(bob, { attached_to: document.id })
-        await trash(alice, document)
+        // The editor owns the image, but not the document
+        await expect(deleteForever(bob, image)).rejects.toMatchObject(refused('not_in_trash'))
         await deleteForever(alice, image)
         await server.jobs.idle()
         expect(await marksOf(bob, image)).toEqual(['gone'])
+    })
+
+    test('an item that its owner put in the trash stays there when it goes to the root', async () => {
+        const { alice, bob, folder } = await sharedTree()
+        const dan = await member()
+        const lone = await make(bob, { parent: folder.id })
+        const ofBob = await makeFolder(bob, { parent: folder.id })
+        const old = await makeFolder(bob, { parent: ofBob.id })
+        const under = await make(bob, { parent: old.id })
+        for (const item of [lone, ofBob, old]) await share(bob, item, { user: dan.id })
+        await server.jobs.idle()
+        await trash(bob, lone)
+        await trash(bob, old)
+        await server.jobs.idle()
+        await trash(alice, folder)
+        await server.jobs.idle()
+
+        await deleteForever(alice, folder)
+        await server.jobs.idle()
+
+        expect(await marksOf(bob, lone, ofBob, old, under)).toEqual([
+            'own',
+            'here',
+            'own',
+            `in ${old.id}`,
+        ])
+        expect(await sees(dan, [lone, ofBob, old, under])).toEqual([false, true, false, false])
+    })
+
+    /** Bob has a folder in the folder of Alice, with more rights below it than one move can take away. */
+    async function largeForeign() {
+        const { alice, bob, top } = await sharedTree()
+        const folder = await makeFolder(alice, { parent: top.id })
+        const own = await make(alice, { parent: folder.id, name: 'held own' })
+        const large = await makeFolder(bob, { parent: folder.id })
+        const grant = (await rows(alice, SHARES)).find(row => row.item === top.id)
+        await server.jobs.idle()
+        await trash(alice, folder)
+        await server.jobs.idle()
+        const grow = () => fill(bob.id, large.id, 10_001, String(grant?.id), 1)
+        return { alice, bob, folder, own, large, grow }
+    }
+
+    test('a folder of another owner that is too large stops the delete before it starts', async () => {
+        const { alice, folder, own, grow } = await largeForeign()
+        grow()
+        await expect(deleteForever(alice, folder)).rejects.toMatchObject({
+            ...refused('too_many_shared_items'),
+            message: expect.stringContaining('10,000'),
+        })
+        await server.jobs.idle()
+        expect([isTrashed(folder), exists(own)]).toEqual([true, true])
+    })
+
+    test('a folder of another owner that grew too large stops the job, and the rest can be restored', async () => {
+        const { alice, folder, large, grow } = await largeForeign()
+        await hold(HOLD_DELETE)
+        await deleteForever(alice, folder)
+        grow()
+        await release()
+        expect([isTrashed(folder), exists(large)]).toEqual([true, true])
+        const { jobs } = await server.jobs.list()
+        expect(jobs.filter(job => job.name === 'drive.delete-tree')).toEqual([])
+        const stops =
+            "SELECT count(*) AS n FROM core_audit_logs WHERE resource_id = ? AND verb = 'updated' AND metadata LIKE '%too_many_shared_items%'"
+        expect(countOf(stops, large.id)).toBe(1)
+        await restore(alice, folder)
+        expect(isTrashed(folder)).toBe(false)
     })
 
     /** Bob has a folder in the tree of Alice, and it is in the trash. Alice deletes it, and the job waits. */

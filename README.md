@@ -20,6 +20,8 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 
 - The rows of `drive/access` that a write takes away go in that write. Jobs only add rows: `drive.spread-tree` gives the items below a new share or a moved folder their rows. `shares.spread_at` is null until it is done.
 - `trashed_at` with no `trashed_root` says that a person put this item in the trash. The items below are in the trash from that write on. `drive.mark-tree` gives them `trashed_at` and `trashed_root` later, for the lists only.
+- A restore shows only the top item in its write. `drive.mark-tree` shows the rows of the items below, in parts. The owner of an item reads it at once.
+- The owner of a document deletes an attached image with no trash.
 - A client trashes and restores with a write of `trashed_at`. The owner of the top folder does not see a trashed item of another person, and restores it with `drive.restore`.
 - `drive.deleteForever` starts the job `drive.delete-tree`.
 - A move or a move to the trash that changes more than 10,000 rows of `drive/access` is refused, until G199 of Ferrobase.
