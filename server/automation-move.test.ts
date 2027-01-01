@@ -15,7 +15,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import { MOST_SHARED_IN_A_MOVE, sharedTooOften } from '../shared/limits'
 import { definitions } from './automation-definitions'
 
 const ITEMS = 'drive/items'
@@ -254,13 +254,13 @@ describe('the action that moves a file', () => {
     })
 
     /** A run of the rule on a folder that a share on `team` gives to Bob, with `files` files in it. */
-    async function moveFullFolder(files: number) {
+    async function moveFullFolder(files: number, { insideTeam = false } = {}) {
         const alice = await member()
         const bob = await member()
         const team = await makeFolder(alice)
         await share(alice, team, bob)
         const grant = (await rows(alice, 'drive/shares')).find(row => row.item === team.id)
-        const out = await makeFolder(alice)
+        const out = await makeFolder(alice, insideTeam ? { parent: team.id } : {})
         const rule = await moveRule(alice, out)
         await server.jobs.idle()
         // The rule waits until the folder is full
@@ -281,16 +281,26 @@ describe('the action that moves a file', () => {
 
     // The write of the action has full authority, which has no bound of its own
     test('refuses a move that takes more rows of rights than one write can', async () => {
-        const { run, folder, team } = await moveFullFolder(RIGHTS_AT_MOST)
+        // With the row of the folder, one row above the bound
+        const { run, folder, team } = await moveFullFolder(MOST_SHARED_IN_A_MOVE)
         expect(run).toMatchObject({
             status: 'error',
-            message: sharedTooOften('move', { moreThan: RIGHTS_AT_MOST }),
+            message: sharedTooOften('move', { moreThan: MOST_SHARED_IN_A_MOVE }),
         })
         expect(await parentOf(folder)).toBe(team.id)
     })
 
+    // No row goes away, so there is no walk and no bound
+    test('moves a folder of any size inside a share', async () => {
+        const { run, folder, out } = await moveFullFolder(MOST_SHARED_IN_A_MOVE * 5, {
+            insideTeam: true,
+        })
+        expect(run).toMatchObject({ status: 'ok' })
+        expect(await parentOf(folder)).toBe(out.id)
+    })
+
     test('moves a folder at the bound', async () => {
-        const { run, folder, out } = await moveFullFolder(RIGHTS_AT_MOST - 10)
+        const { run, folder, out } = await moveFullFolder(MOST_SHARED_IN_A_MOVE - 1)
         expect(run).toMatchObject({ status: 'ok' })
         expect(await parentOf(folder)).toBe(out.id)
     })

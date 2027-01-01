@@ -1,5 +1,5 @@
-// A write of a large tree that does not end in time, until G199 of Ferrobase. This server gives a `beforeCommit` hook a
-// fourth of its time, so a write within the bound ends in `hook_timeout`
+// A write of a large tree that does not end in time, until G199 of Ferrobase. A write within its bound can still do that
+// on a very busy server. This server gives a `beforeCommit` hook 3 ms in place of 100, so it happens each time
 import { globSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,11 +14,9 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
-import { RIGHTS_AT_MOST } from '../shared/limits'
+import { MOST_SHARED_IN_A_MOVE, MOST_SHARED_IN_A_TRASH } from '../shared/limits'
 
 const ITEMS = 'drive/items'
-// All rows of the bound, so no write below is refused
-const ROWS = RIGHTS_AT_MOST - 1
 
 const temporary = mkdtempSync(join(tmpdir(), 'drive-timeout-'))
 let server: TestServer
@@ -26,8 +24,9 @@ let clients: ReturnType<typeof testClients>
 
 beforeAll(async () => {
     vi.stubEnv('TMPDIR', temporary)
-    const slow = { 'serverCode.beforeCommitLimitMs': '25' }
-    server = await startCoreServer('test', slow).finally(() => vi.unstubAllEnvs())
+    const slow = { 'serverCode.beforeCommitLimitMs': '3' }
+    // No seed: its writes do not end in 3 ms on a busy machine
+    server = await startCoreServer('firstrun', slow).finally(() => vi.unstubAllEnvs())
     clients = testClients(server)
 })
 
@@ -88,7 +87,7 @@ function fill({ parent, owner, share, count, hidden = 0 }: Fill) {
 }
 
 /** `inner`, with `rows` rows of the share in it and below, in a folder that Bob has a share on. */
-async function large(rows = ROWS) {
+async function large(rows: number) {
     const alice = await member()
     const bob = await member()
     const folder = await make(alice)
@@ -125,8 +124,9 @@ describe('the delete for good of a folder with a folder of another person', () =
         const ofBob = await make(bob, { parent: folder.id })
         await update(alice, ITEMS, folder.id, { trashed_at: Date.now() })
         await server.jobs.idle()
-        // With the row of the folder itself, 9,990 rows. Hidden: the folder is in the trash
-        fill({ parent: ofBob.id, owner: bob.id, share: grant.id, count: 9_989, hidden: 1 })
+        // Within the bound of a move, with the two rows of the folder itself. Hidden: the folder is in the trash
+        const filled = MOST_SHARED_IN_A_MOVE - 2
+        fill({ parent: ofBob.id, owner: bob.id, share: grant.id, count: filled, hidden: 1 })
         const before = stateOf(grant.id)
 
         await alice.connection.call('drive.deleteForever', { item: folder.id })
@@ -138,7 +138,7 @@ describe('the delete for good of a folder with a folder of another person', () =
             "SELECT count(*) AS n FROM core_audit_logs WHERE resource_id = ? AND metadata LIKE '%delete_stopped%'"
         expect(database(db => db.prepare(stops).get(String(ofBob.id))?.n)).toBe(1)
         // The two items of Alice below the folder are gone before the move, and the rest stays
-        expect(JSON.parse(stateOf(grant.id)).length).toBeGreaterThanOrEqual(9_990)
+        expect(JSON.parse(stateOf(grant.id)).length).toBeGreaterThan(filled)
         expect(before).toContain(String(ofBob.id))
     })
 })
@@ -163,38 +163,40 @@ describe('the count of a write', () => {
     })
 
     test('stops at the bound', async () => {
-        const { alice, inner } = await large(RIGHTS_AT_MOST + 5)
-        const moreThan = { count: { moreThan: RIGHTS_AT_MOST } }
-        expect(await count(alice, { item: inner.id, write: 'trash' })).toEqual(moreThan)
+        // Above both bounds
+        const { alice, inner } = await large(MOST_SHARED_IN_A_TRASH + 5)
+        const trash = { item: inner.id, write: 'trash' }
+        expect(await count(alice, trash)).toEqual({ count: { moreThan: MOST_SHARED_IN_A_TRASH } })
         const out = { item: inner.id, write: 'move', parent: null }
-        expect(await count(alice, out)).toEqual(moreThan)
+        expect(await count(alice, out)).toEqual({ count: { moreThan: MOST_SHARED_IN_A_MOVE } })
     })
 })
 
 describe('a write of a large tree that does not end in time', () => {
     test('a move out of a share changes nothing, and the count is there for the text', async () => {
-        const { alice, inner, grant } = await large()
+        const { alice, inner, grant } = await large(MOST_SHARED_IN_A_MOVE)
         const before = stateOf(grant.id)
         await expect(update(alice, ITEMS, inner.id, { parent: null })).rejects.toMatchObject({
             code: 'hook_timeout',
         })
         expect(stateOf(grant.id)).toBe(before)
         const args = { item: inner.id, write: 'move', parent: null }
-        expect(await count(alice, args)).toEqual({ count: ROWS })
+        expect(await count(alice, args)).toEqual({ count: MOST_SHARED_IN_A_MOVE })
     })
 
     test('a move to the trash changes nothing, and the count is there for the text', async () => {
-        const { alice, inner, grant } = await large()
+        const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TRASH)
         const before = stateOf(grant.id)
         await expect(
             update(alice, ITEMS, inner.id, { trashed_at: Date.now() })
         ).rejects.toMatchObject({ code: 'hook_timeout' })
         expect(stateOf(grant.id)).toBe(before)
-        expect(await count(alice, { item: inner.id, write: 'trash' })).toEqual({ count: ROWS })
+        const args = { item: inner.id, write: 'trash' }
+        expect(await count(alice, args)).toEqual({ count: MOST_SHARED_IN_A_TRASH })
     })
 
     test('the count is only for a person who may do the write', async () => {
-        const { alice, bob, inner } = await large()
+        const { alice, bob, inner } = await large(MOST_SHARED_IN_A_MOVE)
         const stranger = await member()
         const noItem = { code: 'rejected', reason: 'no_such_item' }
         const trash = { item: inner.id, write: 'trash' }
@@ -203,6 +205,6 @@ describe('a write of a large tree that does not end in time', () => {
         const out = { item: inner.id, write: 'move', parent: null }
         // The refusal of the write itself
         await expect(count(bob, out)).rejects.toMatchObject({ code: 'rejected' })
-        expect(await count(alice, out)).toEqual({ count: ROWS })
+        expect(await count(alice, out)).toEqual({ count: MOST_SHARED_IN_A_MOVE })
     })
 })

@@ -13,6 +13,7 @@ CREATE TABLE "drive_access" (
     "_seq" INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX "ix_drive_access:user,item" ON "drive_access" ("user", "item");
+CREATE INDEX "ix_drive_access:user,share" ON "drive_access" ("user", "share");
 CREATE UNIQUE INDEX "ix_drive_access:item,share" ON "drive_access" ("item", "share");
 CREATE INDEX "ix_drive_access:share" ON "drive_access" ("share");
 CREATE INDEX "ix_drive_access:group_id" ON "drive_access" ("group_id");

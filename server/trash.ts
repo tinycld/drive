@@ -11,7 +11,7 @@ import {
 } from 'ferrobase:server'
 import { auditEvent, viaOf } from '@tinycld/core/server/audit'
 import { packageAccessOf, requirePackageWrite } from '@tinycld/core/server/pkgaccess'
-import { foreignSharedTooOften, RIGHTS_AT_MOST } from '@tinycld/drive/shared/limits'
+import { foreignSharedTooOften, MOST_SHARED_IN_A_MOVE } from '@tinycld/drive/shared/limits'
 import { z } from 'zod'
 import { COPY_MARK, countLost, isInTrash, placeOf } from './tree'
 
@@ -141,8 +141,10 @@ async function isTooLarge(
     folder: Pick<Next, 'id' | 'owner'>,
     skipped: readonly string[]
 ) {
-    const most = RIGHTS_AT_MOST + 1
-    return (await countLost(db, folder.id, '', folder.owner, most, skipped)) > RIGHTS_AT_MOST
+    const most = MOST_SHARED_IN_A_MOVE
+    const before = (await placeOf(db, folder.id, {})).owner ?? folder.owner
+    const owners = { before, after: folder.owner }
+    return (await countLost(db, folder.id, '', owners, most + 1, skipped)) > most
 }
 
 const deleteArgs = z.object({

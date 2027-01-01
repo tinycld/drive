@@ -2,12 +2,27 @@
 // folder, or the document of an attached file. So a walk down that gives each item the rows of the one above it, the
 // upper one first, is right at any time. Rows that a write takes away or hides go in that write.
 //
+// THE INVARIANT, true after each write: when an item has a row of a share that is not on the item itself, the item
+// directly above it (the folder, or the document of an attached file) has a row of that share too. Each writer of
+// `drive/access` must keep it. It gives: no item has a right of a share that is not above it, and when a move takes no
+// row from the moved item itself, it takes none from the items below. A spread can be late, so a folder can lack the row
+// that it must get: a move then takes that row away below it too, and the job, which goes by depth, gives it again.
+//
+// A row of the tree owner (no share) is not part of it: such a row names the owner of the tree of its item, and an item
+// of that owner has none.
+//
 // Each walk down names the index of `parent` or of `attached_to`: with no `INDEXED BY` it reads the full table at each
 // step (G215)
 import { newId, type ReadDb, reject, type Tx } from 'ferrobase:server'
 import { COPY_MARK } from '@tinycld/drive/shared/copy-mark'
-import { RIGHTS_AT_MOST, sharedTooOften, type TreeWrite } from '@tinycld/drive/shared/limits'
+import {
+    MOST_SHARED_IN_A_MOVE,
+    MOST_SHARED_IN_A_TRASH,
+    sharedTooOften,
+    type TreeWrite,
+} from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
+import { hasOwnerRows } from './owner-rows'
 
 // A row with this `trashed_at` is not in the trash, and only server code gives and takes the mark
 export { COPY_MARK }
@@ -192,19 +207,56 @@ export async function insertRights(db: Tx, rows: readonly Row[]) {
         FROM json_each(${values})`
 }
 
+/** The owner of the tree that holds the items of the folder `parent`: in the root, the owner of the item. */
+export async function ownerOfTree(
+    db: Pick<Tx, 'sql'>,
+    parent: string | null | undefined,
+    own: string
+) {
+    return parent ? ((await placeOf(db, parent, {})).owner ?? own) : own
+}
+
+/** The owner of the tree before a move and after it. */
+export interface Owners {
+    before: string
+    after: string
+}
+
 /**
- * The number of rows that a move of an item to `parent` takes away, at most `atMost`: the rows of a share that is
- * neither in the moved tree nor above it then, and the rows of another tree owner. `skipped` are folders that leave
- * the tree before this move.
+ * A move of an item to `parent` takes a row away. A share that gives the item a row from above stays only when `parent`
+ * has a row of it: by the invariant, an item below has such a row only when the item itself has it. A row of the tree
+ * owner says nothing about the items above it, so a new owner of the tree asks for all of them.
+ */
+async function takesAway(
+    db: Pick<Tx, 'sql'>,
+    itemId: string,
+    parent: string,
+    { before, after }: Owners
+) {
+    // Raw SQL: it only reads
+    const lost = await db.sql`SELECT 1 AS found FROM drive_access AS a
+        CROSS JOIN drive_shares AS s ON s.id = a.share
+        WHERE a.item = ${itemId} AND s.item != ${itemId} AND NOT EXISTS (
+            SELECT 1 FROM drive_access AS p WHERE p.item = ${parent} AND p.share = a.share
+        ) LIMIT 1`
+    if (lost.length > 0) return true
+    return before !== after && (await hasOwnerRows(db, before, itemId, { attachedToo: true }))
+}
+
+/**
+ * The number of rows that a move of an item to `parent` takes away, at most `atMost`: the rows of a share that is neither
+ * on an item in the moved tree nor on `parent`, and the rows of another tree owner. `skipped` are folders that leave the
+ * tree before this move.
  */
 export async function countLost(
     db: Pick<Tx, 'sql'>,
     itemId: string,
     parent: string,
-    owner: string,
+    owners: Owners,
     atMost: number,
     skipped: readonly string[] = []
 ) {
+    if (!(await takesAway(db, itemId, parent, owners))) return 0
     // Raw SQL: it only reads, and gives a number to server code
     const [found] = await db.sql<{ n: number }>`WITH RECURSIVE tree(id) AS (
             SELECT ${itemId}
@@ -214,45 +266,43 @@ export async function countLost(
                 AND i.id NOT IN (SELECT value FROM json_each(${JSON.stringify(skipped)}))
             UNION
             SELECT i.id FROM tree CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:attached_to" ON i.attached_to = tree.id
-        ),
-        above(id) AS (
-            SELECT ${parent}
-            UNION
-            SELECT p.parent FROM above CROSS JOIN drive_items AS p ON p.id = above.id WHERE p.parent IS NOT NULL
         )
         SELECT count(*) AS n FROM (
             SELECT 1 FROM drive_access AS a WHERE a.item IN (SELECT id FROM tree) AND (
-                (a.share IS NULL AND a.user IS NOT ${owner})
+                (a.share IS NULL AND a.user IS NOT ${owners.after})
                 OR EXISTS (SELECT 1 FROM drive_shares AS s WHERE s.id = a.share
-                    AND s.item NOT IN (SELECT id FROM tree) AND s.item NOT IN (SELECT id FROM above))
+                    AND s.item NOT IN (SELECT id FROM tree) AND NOT EXISTS (
+                        SELECT 1 FROM drive_access AS p WHERE p.item = ${parent} AND p.share = s.id
+                    ))
             ) LIMIT ${atMost}
         )`
     return Number(found?.n)
 }
 
+/** The rows that the moves of one write of a person took away and hid. The bounds count them together. */
+export interface Changed {
+    lost: number
+    hidden: number
+}
+
 /**
- * Takes away the rows of a moved item and of all below it that the new place does not give. With `isBounded`, a person
- * is the writer, and a write that is too large is refused.
+ * Takes away the rows of a moved item and of all below it that the new place does not give. With `changed`, a person is
+ * the writer, and a write that takes too many rows is refused.
  */
 export async function takeRights(
     db: Tx,
     itemId: string,
     parent: string,
-    owner: string,
-    isBounded: boolean
+    owners: Owners,
+    changed: Changed | null
 ) {
-    // Raw SQL: it only reads. The owner row of the item itself counts too, so an item with no row of another place has
-    // nothing below either
-    const outside = await db.sql`SELECT 1 AS found FROM drive_access AS a WHERE a.item = ${itemId}
-        AND (a.share IS NULL OR NOT EXISTS (
-            SELECT 1 FROM drive_shares AS s WHERE s.id = a.share AND s.item = ${itemId}
-        )) LIMIT 1`
-    if (outside.length === 0) return
-    if (
-        isBounded &&
-        (await countLost(db, itemId, parent, owner, RIGHTS_AT_MOST + 1)) > RIGHTS_AT_MOST
-    ) {
-        throw tooMany('move')
+    // With no row to take away, there is no walk, no count and no bound
+    if (!(await takesAway(db, itemId, parent, owners))) return
+    if (changed) {
+        const left = MOST_SHARED_IN_A_MOVE - changed.lost
+        const lost = await countLost(db, itemId, parent, owners, left + 1)
+        if (lost > left) throw tooMany('move', MOST_SHARED_IN_A_MOVE)
+        changed.lost += lost
     }
     // Raw SQL: it skips the validation and the hooks of `drive/access`, which has no hook. The rows are copies of the
     // shares and of the tree, and the move that ends them is a validated write
@@ -263,16 +313,13 @@ export async function takeRights(
                 WHERE COALESCE(i.attached_to, '') = ''
             UNION
             SELECT i.id FROM tree CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:attached_to" ON i.attached_to = tree.id
-        ),
-        above(id) AS (
-            SELECT ${parent}
-            UNION
-            SELECT p.parent FROM above CROSS JOIN drive_items AS p ON p.id = above.id WHERE p.parent IS NOT NULL
         )
         DELETE FROM drive_access WHERE item IN (SELECT id FROM tree) AND (
-            (share IS NULL AND user IS NOT ${owner})
+            (share IS NULL AND user IS NOT ${owners.after})
             OR EXISTS (SELECT 1 FROM drive_shares AS s WHERE s.id = drive_access.share
-                AND s.item NOT IN (SELECT id FROM tree) AND s.item NOT IN (SELECT id FROM above))
+                AND s.item NOT IN (SELECT id FROM tree) AND NOT EXISTS (
+                    SELECT 1 FROM drive_access AS p WHERE p.item = ${parent} AND p.share = s.id
+                ))
         )`
 }
 
@@ -293,13 +340,16 @@ export async function countShown(db: Pick<Tx, 'sql'>, itemId: string, atMost: nu
     return Number(found?.n)
 }
 
-export const tooMany = (write: TreeWrite) =>
-    reject('too_many_shared_items', sharedTooOften(write, { moreThan: RIGHTS_AT_MOST }))
+export const tooMany = (write: TreeWrite, most: number) =>
+    reject('too_many_shared_items', sharedTooOften(write, { moreThan: most }))
 
 /** Hides the rows of a tree that is in the trash now, so no person but the owner of an item reads it. */
-export async function hideTree(db: Tx, itemId: string, isBounded: boolean) {
-    if (isBounded && (await countShown(db, itemId, RIGHTS_AT_MOST + 1)) > RIGHTS_AT_MOST) {
-        throw tooMany('trash')
+export async function hideTree(db: Tx, itemId: string, changed: Changed | null) {
+    if (changed) {
+        const left = MOST_SHARED_IN_A_TRASH - changed.hidden
+        const hidden = await countShown(db, itemId, left + 1)
+        if (hidden > left) throw tooMany('trash', MOST_SHARED_IN_A_TRASH)
+        changed.hidden += hidden
     }
     // Raw SQL: it skips the validation and the hooks of `drive/access`, which has no hook. The mark is a copy of the
     // trash of one validated, audited write
