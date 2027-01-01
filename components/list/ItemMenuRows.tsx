@@ -11,6 +11,7 @@ import {
     Star,
     StarOff,
     Trash2,
+    UserPlus,
 } from 'lucide-react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import { useItemRights } from '../../hooks/use-drive-rights'
@@ -46,6 +47,10 @@ function ListedRows({ item, page }: Props) {
             <ExportRows item={item} onExport={actions.exportTo} />
             <InfoRow itemId={item.id} />
             <Menu.Separator />
+            <ShareRow
+                isVisible={rights.isOwn || rights.isTreeOwner}
+                onSelect={() => openDialog({ kind: 'share', item })}
+            />
             <StarRow
                 isVisible={rights.canWrite}
                 isStarred={isStarred}
@@ -75,6 +80,11 @@ function ListedRows({ item, page }: Props) {
 function OpenRow({ isVisible, onSelect }: { isVisible: boolean; onSelect: () => void }) {
     if (!isVisible) return null
     return <Menu.Item label="Open" icon={FolderOpen} onSelect={onSelect} />
+}
+
+function ShareRow({ isVisible, onSelect }: { isVisible: boolean; onSelect: () => void }) {
+    if (!isVisible) return null
+    return <Menu.Item label="Share" icon={UserPlus} onSelect={onSelect} />
 }
 
 interface StarRowProps {

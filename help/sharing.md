@@ -7,18 +7,19 @@ order: 70
 
 ## Opening the share dialog
 
-Right-click a file or folder and choose **Share**. Or select it and click the share icon in the toolbar.
+Right-click a file or folder and choose **Share**. Only the owner of the item, and the owner of the top folder above it, have this action. The details panel says who shared an item with you.
 
 ## Adding people
 
-Type a name or email in the **Add people** input. As you type, matching people show up — pick one. For each person you add, choose a role:
+Type a name or email in the **Add people** input. As you type, matching people show up — pick one. A whole email address of a person with no account works too: Drive sends a link by mail. For each person you add, choose a role:
 
 - **Viewer** — can open and download, but not edit, rename, move, or share further.
+- **Commentor** — as a Viewer, and can comment.
 - **Editor** — can do everything Viewer can do, plus edit the file's contents (e.g. edit cells in a Calc workbook), rename, and move (see below).
 
 Each file has one **Owner**, at first the person who made it. That role isn't assigned via this dialog. Owners can do everything an Editor can, plus share the file, delete it and change other people's roles.
 
-Click **Send** to grant access. The other person now sees the file in their **Shared with me** section.
+Click **Done** to grant access. The other person now sees the file in their **Shared with me** section.
 
 ## Sharing with a group
 

@@ -59,8 +59,10 @@ function Location({ folder }: { folder: string | null }) {
 }
 
 function Access({ item, page }: Props) {
-    const isShared = page.marks.shared.has(item.id) || item.ownerId !== page.userId
-    const initial = item.ownerId === page.userId ? 'Y' : (item.owner?.name ?? '').charAt(0)
+    const isOwn = item.ownerId === page.userId
+    const initial = isOwn ? 'Y' : (item.owner?.name ?? '').charAt(0)
+    const ofOwn = page.marks.shared.has(item.id) ? 'Shared with others' : 'Private to you'
+    const text = isOwn ? ofOwn : `Shared by ${item.owner?.name ?? 'another person'}`
     return (
         <View className="gap-2">
             <Heading>Who has access</Heading>
@@ -70,9 +72,7 @@ function Access({ item, page }: Props) {
                         {initial}
                     </Text>
                 </View>
-                <Text className="text-xs text-muted-foreground">
-                    {isShared ? 'Shared with others' : 'Private to you'}
-                </Text>
+                <Text className="text-xs text-muted-foreground">{text}</Text>
             </View>
         </View>
     )

@@ -4,7 +4,7 @@ import type { ActionItem } from '../lib/action-item'
 
 export type ItemDialog =
     | { kind: 'new-folder'; parent: string | null }
-    | { kind: 'rename' | 'delete'; item: ActionItem }
+    | { kind: 'rename' | 'delete' | 'share'; item: ActionItem }
     | { kind: 'move' | 'copy' | 'restore'; item: ActionItem }
 
 interface ItemDialogState {

@@ -19,7 +19,7 @@ Only the **owner** of a file can create, modify, or revoke its public links. Edi
 
 Open the share dialog (right-click → **Share**) and go to **General access**. Select **Restricted** to make the link. The row changes to **Anyone with the link**. Select **Copy public link** to copy the URL.
 
-A link made in the share dialog is view-only: recipients can open and download the file, but they cannot change it.
+A new link is view-only. For a file, you can change its role to **Commentor** or **Editor**. A link to a folder can only view.
 
 ## Link settings
 

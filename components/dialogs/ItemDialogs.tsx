@@ -1,4 +1,5 @@
 import { useItemDialogStore } from '../../stores/item-dialog-store'
+import { ShareDialog } from '../share/ShareDialog'
 import { ChooseFolderDialog } from './ChooseFolderDialog'
 import { DeleteForeverDialog } from './DeleteForeverDialog'
 import { NewFolderDialog } from './NewFolderDialog'
@@ -18,6 +19,9 @@ export function ItemDialogs() {
     }
     if (dialog.kind === 'delete') {
         return <DeleteForeverDialog key={opened} item={dialog.item} onClose={close} />
+    }
+    if (dialog.kind === 'share') {
+        return <ShareDialog key={opened} item={dialog.item} onClose={close} />
     }
     return <ChooseFolderDialog key={opened} mode={dialog.kind} item={dialog.item} onClose={close} />
 }
