@@ -500,6 +500,81 @@ describe('the tree', () => {
     })
 })
 
+// `dav` writes the rows of a COPY with the mark of a copy, and deletes them as the user when the COPY fails
+describe('a COPY that fails', () => {
+    const FIRST = 'a'.repeat(200)
+
+    const number = (sql: string, ...values: string[]) =>
+        database(db => Number(db.prepare(sql).get(...values)?.n ?? 0))
+    const usedBy = (user: { id: string }) =>
+        number('SELECT bytes AS n FROM core_storage_usage WHERE entry = ?', `drive:${user.id}`)
+    const marked = (user: { id: string }) =>
+        number('SELECT count(*) AS n FROM drive_items WHERE owner = ? AND trashed_at = 1', user.id)
+    const filesHeld = () => number('SELECT count(*) AS n FROM _file_refs')
+
+    /** Room for `bytes` more for each user, counted from what `user` uses now. */
+    async function room(user: { id: string }, bytes: number) {
+        const name = 'storage_limit_bytes'
+        const made = (await rows(manager, 'core/settings')).find(row => row.name === name)
+        const row =
+            made ??
+            (await insert(manager, 'core/settings', { id: newId(), app: 'core', name, value: 0 }))
+        const id = String(row.id)
+        const value = usedBy(user)
+        onTestFinished(async () => {
+            await update(manager, 'core/settings', id, { value: 0 })
+        })
+        await update(manager, 'core/settings', id, { value: value + bytes })
+    }
+
+    /** `Source` with a file, and a folder with a second file below: two steps of the COPY. */
+    async function source() {
+        const alice = await computer()
+        for (const folder of ['Source', 'Source/Sub']) await alice.send('MKCOL', folder)
+        await alice.put('Source/a.txt', FIRST)
+        await alice.put('Source/Sub/b.txt', 'second')
+        await server.jobs.idle()
+        const before = { used: usedBy(alice.user), files: filesHeld() }
+        return { alice, before }
+    }
+
+    async function expectNothingLeft(
+        alice: Awaited<ReturnType<typeof computer>>,
+        before: { used: number; files: number }
+    ) {
+        await expect.poll(() => marked(alice.user)).toBe(0)
+        await server.jobs.idle()
+        expect(await named(alice.user, 'Copy')).toEqual([])
+        expect([usedBy(alice.user), filesHeld()]).toEqual([before.used, before.files])
+        expect(hiddenFaults(temporary)).toEqual([])
+    }
+
+    // With room for one byte, the first file lands: a new row has one byte until its size is read
+    test.each([
+        ['first', 0],
+        ['second', 1],
+    ])('at the %s file leaves no row, no file and a free name', async (_, bytes) => {
+        const { alice, before } = await source()
+        await room(alice.user, bytes)
+        expect((await alice.move('Source', 'Copy', 'COPY')).status).toBe(403)
+        await expectNothingLeft(alice, before)
+        expect((await alice.send('MKCOL', 'Copy')).status).toBe(201)
+    })
+
+    test('into the folder of another person leaves nothing there', async () => {
+        const { alice } = await source()
+        const bob = await computer()
+        const team = await makeFolder(bob.user, { name: 'Team' })
+        await share(bob.user, team, alice.user, 'editor')
+        await server.jobs.idle()
+        const before = { used: usedBy(alice.user), files: filesHeld() }
+        await room(alice.user, 1)
+        expect((await alice.move('Source', 'Team/Copy', 'COPY')).status).toBe(403)
+        await expectNothingLeft(alice, before)
+        expect(namesOf(await bob.list('Team'))).toEqual([])
+    })
+})
+
 describe('a DELETE', () => {
     async function treeOf(name: string) {
         const alice = await computer()

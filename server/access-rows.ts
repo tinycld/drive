@@ -160,6 +160,21 @@ hooks.before('drive/items', 'update', async ({ record, old, user, authority, db 
     }
 })
 
+// The delete rule looks only at the row that the write names, and the cascade takes all below it with no check. A user
+// deletes only when `dav` rolls back a copy, which goes from the bottom up, so a row with something below it stays.
+// Not a guard: a guard reads as the user, who may not see that row. The delete of `trash.ts` has full authority
+hooks.before('drive/items', 'delete', async ({ record, authority, db }) => {
+    if (authority !== 'user') return
+    for (const link of ['parent', 'attached_to'] as const) {
+        const below = await db.find('drive/items', {
+            where: { [link]: { _eq: record.id } },
+            fields: [] as const,
+            limit: 1,
+        })
+        if (below.length > 0) throw reject('item_not_empty', 'This still holds files.')
+    }
+})
+
 // Here and not in a guard: a guard reads as the user, who cannot see that another user is disabled
 hooks.before('drive/shares', 'create', async ({ record, user, authority, db }) => {
     // A share of an item with nothing below it is done at once. Else `drive.spread-tree` says when it is

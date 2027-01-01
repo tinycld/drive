@@ -1,6 +1,14 @@
 // The restore by the owner of the tree, and the delete for good. A move to the trash and a restore by the owner of an
 // item are writes of `trashed_at` (`access-rows.ts`)
-import { type Db, jobs, type ReadDb, type RpcContext, reject, type Tx } from 'ferrobase:server'
+import {
+    cron,
+    type Db,
+    jobs,
+    type ReadDb,
+    type RpcContext,
+    reject,
+    type Tx,
+} from 'ferrobase:server'
 import { auditEvent, viaOf } from '@tinycld/core/server/audit'
 import { packageAccessOf, requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { foreignSharedTooOften, RIGHTS_AT_MOST } from '@tinycld/drive/shared/limits'
@@ -139,7 +147,8 @@ async function isTooLarge(
 
 const deleteArgs = z.object({
     item: z.string().min(1),
-    user: z.string().min(1),
+    // The person who deletes. Null: the job of each night, for the rows of a copy that `dav` left
+    user: z.string().min(1).nullable(),
     via: z.enum(['api_token', 'impersonation', 'package']).nullable(),
 })
 
@@ -214,21 +223,36 @@ async function deletePart(
     return true
 }
 
+/**
+ * The owner of the item of the delete, or null when the delete has no right to go on. Each part asks again: the right of
+ * the person can end, and the item can leave the trash. Then what is left stays.
+ */
+async function ownerToDelete(tx: Tx, { item, user }: DeleteArgs) {
+    // No person asks, so no right of a person counts. Only the mark does
+    if (user === null) {
+        const left = await tx.get('drive/items', item, {
+            fields: ['owner', 'trashed_at'] as const,
+        })
+        return left?.trashed_at === COPY_MARK ? left.owner : null
+    }
+    if ((await packageAccessOf(tx, { id: user }, 'drive')) !== 'full') return null
+    const top = await rightsOn(tx, user, item)
+    if (top === null) return null
+    if (!top.ofDocument && !(await isInTrash(tx, item))) return null
+    return top.owner
+}
+
 jobs.define<DeleteArgs>(DELETE, async ({ payload, job, db }) => {
     const args = deleteArgs.parse(payload)
     let moving = ''
     try {
         await db.transaction(async tx => {
-            // Each part asks again: the right of this person can end, and the item can leave the trash. Then what is
-            // left stays in the trash
-            if ((await packageAccessOf(tx, { id: args.user }, 'drive')) !== 'full') return null
-            const top = await rightsOn(tx, args.user, args.item)
-            if (top === null) return null
-            if (!top.ofDocument && !(await isInTrash(tx, args.item))) return null
+            const owner = await ownerToDelete(tx, args)
+            if (owner === null) return null
             const note = (id: string) => {
                 moving = id
             }
-            if (await deletePart(tx, args, top.owner, job.id, note)) {
+            if (await deletePart(tx, args, owner, job.id, note)) {
                 await jobs.enqueue(DELETE, args)
             }
             return null
@@ -240,3 +264,25 @@ jobs.define<DeleteArgs>(DELETE, async ({ payload, job, db }) => {
         await auditEvent(db, stopped(args, moving, job.id))
     }
 })
+
+// `dav` deletes the rows of a copy that failed, as the user. It cannot when the user is disabled or has no full access
+// now, and then no person sees or deletes these rows
+const SWEEP = 'drive.sweep-copies'
+// A copy that runs is younger than this
+const LEFT_AFTER_MS = 24 * 60 * 60 * 1000
+// The rows that one night gives to the delete. The next night takes the rest
+const SWEPT_AT_ONCE = 500
+
+jobs.define(SWEEP, async ({ db }) => {
+    const left = await db.find('drive/items', {
+        where: { trashed_at: { _eq: COPY_MARK }, created_at: { _lt: Date.now() - LEFT_AFTER_MS } },
+        fields: [] as const,
+        limit: SWEPT_AT_ONCE,
+    })
+    for (const { id } of left) {
+        const args: DeleteArgs = { item: id, user: null, via: null }
+        await jobs.enqueue(DELETE, args, { key: `${DELETE}:${id}:left` })
+    }
+})
+
+cron.schedule(SWEEP, '40 3 * * *', SWEEP)

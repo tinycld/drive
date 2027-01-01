@@ -164,6 +164,87 @@ test('a spread and a delete for good go on after a stop, and miss no row', async
     await untilPasses(() => expect(count(left, id)).toBe(0))
 }, 180_000)
 
+const COPY_MARK = 1
+
+/** Rows that a WebDAV COPY leaves when the server stops in it: its record and the mark. The server must be stopped. */
+function cutCopy(owner: string, root: string, marked: readonly string[]) {
+    database(db => {
+        const mark = db.prepare('UPDATE drive_items SET trashed_at = ? WHERE id = ?')
+        for (const row of marked) mark.run(COPY_MARK, row)
+        db.prepare(
+            `INSERT INTO _dav_copies (id, user, entry, root, mark, phase, created_at)
+             VALUES (?, ?, 'drive', ?, ?, 'copy', ?)`
+        ).run(newId(), owner, root, COPY_MARK, Date.now())
+    })
+}
+
+/** No COPY and no walk of a roll back is left. */
+const walksDone = () =>
+    untilPasses(() => {
+        const sql = `SELECT (SELECT count(*) FROM _dav_copies) + (SELECT count(*) FROM _dav_walks) AS n
+             WHERE ? IS NOT NULL`
+        expect(count(sql, '')).toBe(0)
+    })
+
+const marked = 'SELECT count(*) AS n FROM drive_items WHERE trashed_at = 1 AND owner = ?'
+const present = 'SELECT count(*) AS n FROM drive_items WHERE id = ?'
+
+/** A folder with a file, and a folder with a file below. */
+async function tree(user: { id: string; connection: Connection }, owner: string) {
+    const root = item({ is_folder: true, owner })
+    const file = item({ parent: root.id, owner })
+    const sub = item({ is_folder: true, parent: root.id, owner })
+    const deep = item({ parent: sub.id, owner })
+    const all = [root, file, sub, deep]
+    for (const row of all) await insert(user, ITEMS, row)
+    return { root, file, sub, deep, ids: all.map(row => row.id) }
+}
+
+test('a COPY that a stop cut leaves no row', async () => {
+    await stop()
+    let user = await signIn(await start())
+    const copy = await tree(user, id)
+    await stop()
+    cutCopy(id, copy.root.id, copy.ids)
+    user = await signIn(await start())
+    await walksDone()
+    expect(count(marked, id)).toBe(0)
+    for (const row of copy.ids) expect(count(present, row)).toBe(0)
+}, 120_000)
+
+// A client cannot attach a file to a row of a copy that runs. The delete of the row would take that file with it
+test('the roll back deletes no row that takes an attached file with it', async () => {
+    await stop()
+    let user = await signIn(await start())
+    const root = item({ is_folder: true })
+    const file = item({ parent: root.id })
+    const image = item({ attached_to: file.id })
+    for (const row of [root, file, image]) await insert(user, ITEMS, row)
+    await stop()
+    cutCopy(id, root.id, [root.id, file.id])
+    user = await signIn(await start())
+    await walksDone()
+    for (const row of [root, file, image]) expect(count(present, row.id)).toBe(1)
+}, 120_000)
+
+// `dav` drops the walk of a disabled user, so only the job of each night removes such rows (`trash.test.ts`)
+test('the roll back of `dav` does not reach the rows of a disabled user', async () => {
+    await stop()
+    const gone = newId()
+    createUser(gone, 'd@example.test')
+    const token = auth(['token', '--user', gone])
+    const url = await start()
+    connection = connect({ url: `${url.replace(/^http/, 'ws')}/ws`, auth: () => token })
+    await untilPasses(() => expect(connection.status()).toBe('open'))
+    const copy = await tree({ id: gone, connection }, gone)
+    await stop()
+    cutCopy(gone, copy.root.id, copy.ids)
+    auth(['disable', '--user', gone])
+    await start()
+    await walksDone()
+    expect(count(marked, gone)).toBe(4)
+}, 120_000)
+
 // The harness of the tests does not give the log of its server
 test('the count of the shared rows of a write is in the log of the server', async () => {
     await stop()

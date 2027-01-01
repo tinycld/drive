@@ -5,11 +5,12 @@
 // Each walk down names the index of `parent` or of `attached_to`: with no `INDEXED BY` it reads the full table at each
 // step (G215)
 import { newId, type ReadDb, reject, type Tx } from 'ferrobase:server'
+import { COPY_MARK } from '@tinycld/drive/shared/copy-mark'
 import { RIGHTS_AT_MOST, sharedTooOften, type TreeWrite } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 
-/** `trashed_at` of a WebDAV copy that runs. It is not in the trash, and only server code gives and takes the mark. */
-export const COPY_MARK = 1
+// A row with this `trashed_at` is not in the trash, and only server code gives and takes the mark
+export { COPY_MARK }
 
 const ROWS_AT_ONCE = 200
 const DEPTH_AT_MOST = 256

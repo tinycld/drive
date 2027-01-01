@@ -15,11 +15,13 @@ import {
     json,
     or,
     relation,
+    session,
     text,
     user,
 } from '@ferrobase/client/schema'
 import { canReadItem, canWriteItem } from './schema/drive-rules'
 import { throughGroup } from './schema/through-group'
+import { COPY_MARK } from './shared/copy-mark'
 import type { VersionEditor } from './shared/retention'
 import { ITEM_ROLES, SHARE_ROLES } from './shared/roles'
 
@@ -100,7 +102,10 @@ const items: CollectionDefinition<typeof itemFields, never> = collection({
                     and(eq(a.item, row.id), eq(a.can_write, true), eq(a.hidden, false))
                 )
             ),
-        // No `delete`: a delete takes all below the item with it, also the items of other people. The server deletes
+        // No client deletes an item: a delete takes all below it with it, also the items of other people. The server
+        // deletes. Only `dav` deletes as the user: the rows of a copy that failed (`server/access-rows.ts`)
+        delete: row =>
+            and(eq(row.trashed_at, COPY_MARK), eq(row.owner, user.id), eq(session.kind, 'server')),
     },
     // `owner` and `attached_to` come with the create, so `server/guards.ts` holds them after it
     fieldRules: { created_by: ofServer, trashed_root: ofServer, preview: ofServer },

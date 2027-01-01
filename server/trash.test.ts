@@ -110,6 +110,18 @@ afterEach(async () => {
 
 const member = () => clients.signIn('member')
 
+async function disable(user: SignedInClient) {
+    const session = createAuth({
+        url: server.url,
+        storage: memoryStorage(),
+        plainStorage: memoryStorage(),
+    })
+    await session.signIn('admin@tinycld.org', 'AdminPass1234!')
+    await session.reauth({ password: 'AdminPass1234!' })
+    user.connection.close()
+    await session.admin.update(user.id, { disabled: true })
+}
+
 const itemOf = (owner: { id: string }, values: Row = {}): Row & { id: string } => ({
     id: newId(),
     name: `File ${newId()}`,
@@ -807,6 +819,49 @@ describe('the delete for good', () => {
         expect(await server.records.get(ITEMS, child.id)).not.toBeNull()
     })
 
+    // Only the roll back of a WebDAV copy deletes a row, as a session of the kind `server` (`dav.test.ts`)
+    test('no client deletes a row, also not one with the mark of a copy', async () => {
+        const alice = await member()
+        const bob = await member()
+        const copy = itemOf(alice, { trashed_at: 1 })
+        await server.records.create(ITEMS, copy)
+        const normal = await make(alice)
+        const trashed = await make(alice)
+        await trash(alice, trashed)
+        for (const item of [copy, normal, trashed]) {
+            await expect(remove(alice, ITEMS, item.id)).rejects.toMatchObject(denied)
+        }
+        await expect(remove(bob, ITEMS, copy.id)).rejects.toMatchObject(unseen)
+        await server.jobs.idle()
+        for (const item of [copy, normal, trashed]) expect(exists(item)).toBe(true)
+    })
+
+    // `dav` does not roll back the copy of a user who is disabled (`restart.test.ts`), or of one with no full access now
+    test('the job of each night deletes the rows of a copy that is older than a day', async () => {
+        const alice = await member()
+        const day = 24 * 60 * 60 * 1000
+        // The time of the server, which is ahead after a test that moved its clock
+        const probe = await make(alice)
+        const now = Number((await server.records.get(ITEMS, probe.id))?.created_at)
+        const old = { trashed_at: 1, created_at: now - day - 60_000 }
+        const folder = itemOf(alice, { is_folder: true, ...old })
+        await server.records.create(ITEMS, folder)
+        const file = await upload(alice, 'copied')
+        const child = itemOf(alice, { parent: folder.id, file, size: 6, ...old })
+        await server.records.create(ITEMS, child)
+        const young = itemOf(alice, { trashed_at: 1, created_at: now - day + 60_000 })
+        await server.records.create(ITEMS, young)
+        const trashed = await make(alice)
+        await trash(alice, trashed)
+        await disable(alice)
+
+        await server.cron.run('drive', 'drive.sweep-copies')
+        await server.jobs.idle()
+
+        expect([folder, child, young, trashed].map(exists)).toEqual([false, false, true, true])
+        expect(countOf('SELECT count(*) AS n FROM _file_refs WHERE record = ?', child.id)).toBe(0)
+    })
+
     test('the owner of a document deletes an attached image with no trash, its editor not', async () => {
         const alice = await member()
         const bob = await member()
@@ -910,15 +965,7 @@ describe('the delete for good', () => {
 
     test('stops when the person who started it is disabled', async () => {
         const held = await heldDelete()
-        const session = createAuth({
-            url: server.url,
-            storage: memoryStorage(),
-            plainStorage: memoryStorage(),
-        })
-        await session.signIn('admin@tinycld.org', 'AdminPass1234!')
-        await session.reauth({ password: 'AdminPass1234!' })
-        held.alice.connection.close()
-        await session.admin.update(held.alice.id, { disabled: true })
+        await disable(held.alice)
         await release()
         await kept(held)
     })
