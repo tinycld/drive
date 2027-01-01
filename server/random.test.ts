@@ -127,17 +127,21 @@ function fresh(items: Item[], shares: Share[]) {
         }
         const hidden = chain.some(at => at.trashed_at && !at.trashed_root) ? 1 : 0
         const isAttached = Boolean(item.attached_to)
-        const give = (share: string | null, user: string, role: string) =>
+        // What an attached file takes from above lets nobody write. A share of the file itself gives its own role
+        const give = (share: string | null, user: string, role: string, isOwnShare = false) => {
+            const isReadOnly = isAttached && !isOwnShare
             expected.set(keyOf(item.id, share), {
                 user,
                 hidden,
-                role: isAttached ? 'viewer' : role,
-                can_write: isAttached || role === 'viewer' || role === 'commenter' ? 0 : 1,
+                role: isReadOnly ? 'viewer' : role,
+                can_write: isReadOnly || role === 'viewer' || role === 'commentor' ? 0 : 1,
             })
+        }
         const top = chain.at(-1)
         if (top && top.owner !== item.owner) give(null, top.owner, 'owner')
         for (const share of shares) {
-            if (chain.some(at => at.id === share.item)) give(share.id, share.user, share.role)
+            if (!chain.some(at => at.id === share.item)) continue
+            give(share.id, share.user, share.role, share.item === item.id)
         }
     }
     return expected
@@ -278,6 +282,18 @@ async function step(world: World, { below, pick }: Random) {
     )
     const target = () => (below(5) ? pick(reached.length && below(8) ? reached : folders).id : null)
     const moveTo = () => ({ parent: target() })
+    const newShare = (found: Item) => ({
+        id: newId(),
+        item: found.id,
+        user: pick(world.people).id,
+        role: pick(['viewer', 'editor']),
+    })
+    const shareOp = (found: Item) => ({
+        op: 'insert' as const,
+        collection: SHARES,
+        row: newShare(found),
+    })
+    const bothOrders = <T>(ops: T[]) => (below(2) ? ops : [...ops].reverse())
 
     const writes: Record<string, () => Promise<unknown>> = {
         move: () => user.connection.write([setOp(item.id, moveTo())]),
@@ -293,15 +309,22 @@ async function step(world: World, { below, pick }: Random) {
             await insert(user, ITEMS, row)
             world.ids.push(String(row.id))
         },
-        // Not a share of an attached file itself: its row takes the role of the share, and no screen makes one
-        share: () => {
-            const found = item.attached_to ? (named.find(at => !at.attached_to) as Item) : item
-            return insert(person(found.owner), SHARES, {
-                id: newId(),
-                item: found.id,
-                user: pick(world.people).id,
-                role: pick(['viewer', 'editor']),
-            })
+        share: () => insert(person(item.owner), SHARES, newShare(item)),
+        // The two collections of one write, in both orders
+        shareAndMove: () => {
+            // Mostly the case that a spread must see: an item goes into the folder that gets the share
+            const folder = pick(folders.filter(at => at.owner === item.owner))
+            const parent = below(4) ? folder.id : target()
+            const ops = [shareOp(folder), setOp(item.id, { parent })]
+            return person(item.owner).connection.write(bothOrders(ops))
+        },
+        shareAndCreate: async () => {
+            const folder = pick(folders)
+            const row = itemRow(folder.owner, { parent: folder.id, is_folder: below(2) === 0 })
+            await person(folder.owner).connection.write(
+                bothOrders([shareOp(folder), { op: 'insert' as const, collection: ITEMS, row }])
+            )
+            world.ids.push(String(row.id))
         },
         role: () => {
             const share = pick(shares)
@@ -364,7 +387,7 @@ async function step(world: World, { below, pick }: Random) {
     }
 
     const names = ['move', 'move', 'move', 'move', 'moveTwo', 'create', 'share', 'share', 'trash']
-    names.push('restore', 'restore')
+    names.push('restore', 'restore', 'shareAndMove', 'shareAndMove', 'shareAndCreate')
     if (shares.length) names.push('role', 'unshare')
     if (full.length) names.push('spread', 'spread')
     if (lacking.length) names.push('below', 'below', 'below', 'below')
