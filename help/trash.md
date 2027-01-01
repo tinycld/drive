@@ -17,7 +17,7 @@ When a folder goes to the trash, all other people lose it at once, with everythi
 
 ## Restoring
 
-The owner of the item, or the owner of the top folder above it, can restore it. Open **Trash**, right-click the item, and choose **Restore**. The item goes back to its place.
+The owner of the item, or the owner of the top folder above it, can restore it. Open **Trash**, right-click the item, and choose **Restore**. The item goes back to its place. An item in the trash does not keep its name free for itself: when another item has the name now, the restored item gets a number, such as `report (1).pdf`.
 
 The owner of an item in a restored folder has it at once. Other people get the files back within a short time. A restore gives back the access of before, and no more. A share that ended in the meantime does not come back, and a changed role stays changed. An item that was already in the trash before you trashed its folder stays in the trash.
 

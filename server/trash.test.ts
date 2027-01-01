@@ -507,6 +507,43 @@ describe('who uses the trash', () => {
     })
 })
 
+describe('a name in the trash', () => {
+    const nameOf = async (user: SignedInClient, item: { id: string }) =>
+        (await rowOf(user, item))?.name
+
+    test('is free for a new and for a moved item, and a restore gives a free name', async () => {
+        const alice = await member()
+        const folder = await makeFolder(alice)
+        const old = await make(alice, { name: 'report.pdf', parent: folder.id })
+        await trash(alice, old)
+        const made = await make(alice, { name: 'report.pdf', parent: folder.id })
+        expect(made.name).toBe('report.pdf')
+        await trash(alice, made)
+        const outside = await make(alice, { name: 'report.pdf' })
+        await update(alice, ITEMS, outside.id, { parent: folder.id })
+        expect(await nameOf(alice, outside)).toBe('report.pdf')
+        await restore(alice, old)
+        await restore(alice, made)
+        await server.jobs.idle()
+        expect(await nameOf(alice, old)).toBe('report (1).pdf')
+        expect(await nameOf(alice, made)).toBe('report (2).pdf')
+    })
+
+    test('the restore by the owner of the tree gives a free name too', async () => {
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(alice)
+        await share(alice, folder, { user: bob.id })
+        await server.jobs.idle()
+        const ofBob = await make(bob, { name: 'plan.txt', parent: folder.id })
+        await trash(bob, ofBob)
+        await make(alice, { name: 'plan.txt', parent: folder.id })
+        await call(alice, 'drive.restore', { item: ofBob.id })
+        await server.jobs.idle()
+        expect(await nameOf(bob, ofBob)).toBe('plan (1).txt')
+    })
+})
+
 /** Items and their access rows, written to the database file: the write of each through the server takes too long. */
 function fill(
     owner: string,

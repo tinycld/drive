@@ -17,6 +17,8 @@ These are the same files that you see in the web app. A change on one side shows
 https://{{server-host}}/dav/files/<your user ID>/drive/
 ```
 
+The app does not show your user ID yet, and a shorter address does not open your files.
+
 The root of the folder has the items that you own and the items that a person shared with you by name. A folder that is shared only with a group is not there. Images that are attached to your documents are in the root too.
 
 ## Signing in
@@ -60,9 +62,7 @@ A download or a copy can miss the last seconds of typing in a document that is o
 
 ## Limits
 
-- A new name cannot be the name of an item in the same folder, also when that item is in the trash. Restore it, delete it forever, or use another name.
-- You cannot move or copy an item onto an item that exists. Delete the target first, then delete it forever.
-- Some apps save a file with a temporary file and a rename. Such a save is refused. Save the file with another name, or upload it.
+- A move or a copy onto a file puts the old file in the trash. Some apps save in this way. The new file does not have the shares, links, stars and versions of the old one: restore the old file to get them.
 - The largest upload is the limit of the server (100 MB if your administrator did not change it).
 - A folder that is shared with very many people cannot go to the trash in one step.
 - Sharing, public links, version history and search in content are only in the web app.

@@ -147,7 +147,10 @@ hooks.before('drive/items', 'update', async ({ record, old, user, authority, db 
     await giveMarks(db, change)
 
     if (record.name !== old.name) record.name = record.name.normalize('NFC')
-    if (isMoved || record.name !== old.name) record.name = await freeNameOf(db, record)
+    // A restore too: another item can have the name now
+    if (isMoved || isRestore(change) || record.name !== old.name) {
+        record.name = await freeNameOf(db, record)
+    }
     if (byUser) {
         const changed = CHANGES_UPDATED.some(field => (record[field] ?? '') !== (old[field] ?? ''))
         record.created_at = old.created_at

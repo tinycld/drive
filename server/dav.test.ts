@@ -299,33 +299,65 @@ describe('the tree', () => {
         ])
     })
 
-    // A MOVE or a COPY never gets another name than the one that the client asks for
-    test('a name that an item in the trash has is refused', async () => {
+    // An item in the trash does not hold its name
+    test('a PUT, a MOVE and a COPY take the name of an item in the trash', async () => {
         const alice = await computer()
-        await alice.put('Taken.txt', 'old')
-        expect((await alice.send('DELETE', 'Taken.txt')).status).toBe(204)
-        await alice.put('Other.txt', 'other')
-        for (const answer of [
-            await alice.put('Taken.txt', 'new'),
-            await alice.move('Other.txt', 'Taken.txt'),
-            await alice.move('Other.txt', 'Taken.txt', 'COPY'),
-        ]) {
-            expect(answer.status).toBe(409)
-            expect(answer.text).toContain('in the trash')
+        for (const name of ['Put.txt', 'Move.txt', 'Copy.txt']) {
+            await alice.put(name, 'old')
+            expect((await alice.send('DELETE', name)).status).toBe(204)
         }
-        expect(namesOf(await alice.list())).toEqual(['Other.txt'])
+        await alice.put('Other.txt', 'other')
+        expect((await alice.put('Put.txt', 'new')).status).toBe(201)
+        expect((await alice.move('Other.txt', 'Copy.txt', 'COPY')).status).toBe(201)
+        expect((await alice.move('Other.txt', 'Move.txt')).status).toBe(201)
+        expect(namesOf(await alice.list())).toEqual(['Copy.txt', 'Move.txt', 'Put.txt'])
     })
 
-    test('a MOVE or a COPY over an existing file is refused, and changes nothing', async () => {
+    // Many programs save in this way
+    test('a save by a MOVE of a temporary file over the file, and a restore of the old files', async () => {
+        const alice = await computer()
+        await alice.put('Doc.txt', 'first')
+        for (const text of ['second', 'third']) {
+            await alice.put('Doc.tmp', text)
+            expect((await alice.move('Doc.tmp', 'Doc.txt')).status).toBe(204)
+            expect(namesOf(await alice.list())).toEqual(['Doc.txt'])
+            expect((await alice.send('GET', 'Doc.txt')).text).toBe(text)
+        }
+        const old = (await rows(alice.user, ITEMS)).filter(row => row.trashed_at !== null)
+        expect(old.map(row => row.name)).toEqual(['Doc.txt', 'Doc.txt'])
+        for (const item of old) {
+            await update(alice.user, ITEMS, String(item.id), { trashed_at: null })
+        }
+        await server.jobs.idle()
+        expect(namesOf(await alice.list())).toEqual(['Doc (1).txt', 'Doc (2).txt', 'Doc.txt'])
+        expect((await alice.send('GET', 'Doc.txt')).text).toBe('third')
+    })
+
+    // `dav` moves the old item to the trash and keeps the moved one, so what hangs on the old id stays there
+    test('a MOVE over a file gives it a new id, and the shares stay with the old item', async () => {
+        const alice = await computer()
+        const bob = await computer()
+        await alice.put('Shared.txt', 'old')
+        const old = await one(alice.user, 'Shared.txt')
+        await share(alice.user, old, bob.user, 'viewer')
+        await alice.put('Shared.tmp', 'new')
+        await alice.move('Shared.tmp', 'Shared.txt')
+        const live = (await named(alice.user, 'Shared.txt')).filter(row => row.trashed_at === null)
+        expect(live.map(row => row.id)).not.toContain(old.id)
+        const shared = (await rows(alice.user, 'drive/shares')).map(row => row.item)
+        expect(shared).toContain(old.id)
+        expect(shared).not.toContain(live[0]?.id)
+        expect(namesOf(await bob.list())).toEqual([])
+    })
+
+    test('a COPY over an existing file takes its place', async () => {
         const alice = await computer()
         await alice.put('A.txt', 'a')
         await alice.put('B.txt', 'b')
-        for (const method of ['MOVE', 'COPY'] as const) {
-            const answer = await alice.move('A.txt', 'B.txt', method)
-            expect(answer.status).toBe(409)
-        }
+        expect((await alice.move('A.txt', 'B.txt', 'COPY')).status).toBe(204)
+        await server.jobs.idle()
         expect(namesOf(await alice.list())).toEqual(['A.txt', 'B.txt'])
-        expect((await alice.send('GET', 'B.txt')).text).toBe('b')
+        expect((await alice.send('GET', 'B.txt')).text).toBe('a')
     })
 
     // The item is attached to a document and is in no folder, so it is in the root of its owner

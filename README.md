@@ -20,6 +20,7 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 
 - The rows of `drive/access` that a write takes away go in that write. Jobs only add rows: `drive.spread-tree` gives the items below a new share or a moved folder their rows. `shares.spread_at` is null until it is done.
 - `trashed_at` with no `trashed_root` says that a person put this item in the trash. The items below are in the trash from that write on. `drive.mark-tree` gives them `trashed_at` and `trashed_root` later, for the lists only.
+- An item that a person put in the trash does not hold its name. A restore gives it a free one.
 - A restore shows only the top item in its write. `drive.mark-tree` shows the rows of the items below, in parts. The owner of an item reads it at once.
 - The owner of a document deletes an attached image with no trash.
 - A client trashes and restores with a write of `trashed_at`. The owner of the top folder does not see a trashed item of another person, and restores it with `drive.restore`.
@@ -45,14 +46,14 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - The address of the files of a user is `/dav/files/<user id>/drive/`. A list of `/drive/` or `/dav/` does not show `files/`, and the app shows no user id yet.
 - A PUT over a file keeps the old content as a version. With no room, or above 1 GiB, it answers 507.
 - A new file has `size` 1 until the job reads the real size, so a full storage refuses it (403, no text).
-- A name that a trashed item has is refused (409). So a MOVE or a COPY onto an item that exists is refused too.
+- A MOVE or a COPY onto an item puts that item in the trash. The shares, links, stars and versions stay with it.
 - A DELETE writes `trashed_at`, and a walk of `dav` marks the items below.
 - The home has no item that is shared only with a group, until G161 of Ferrobase. It has the attached images of the user in its root.
 - `dav` does not make names NFC. A client that sends NFD names does not find its file by that name.
 
 ## Rules of automation
 
-- `server/automation.ts` has the triggers `file-added`, `file-shared` and `share-link-created`. `help/rules.md` also describes a mention trigger and the action "Move to folder". They are not there.
+- `server/automation.ts` has the triggers `file-added`, `file-shared` and `share-link-created`. There is no mention trigger and no action "Move to folder".
 - The mention trigger needs core: a personal rule sees only a record that its owner reads, and no client reads `core/comment_mentions`.
 - The move action needs Ferrobase: a write of a rule is a write of a job, and a hook gets no user for it. So `checkMove` cannot apply the move rules of the owner of the rule.
 - `server/shape.ts` has the fields that the rules use. A test compares it with the schema.
