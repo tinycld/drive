@@ -370,12 +370,18 @@ describe('a file of another person below an attached folder', () => {
         await server.jobs.idle()
         await update(alice, ITEMS, theirs.id, { parent: attached.id })
         const target = await make(carol)
-        await insert(carol, SHARES, { id: newId(), item: target.id, user: alice.id, role: 'editor' })
+        await insert(carol, SHARES, {
+            id: newId(),
+            item: target.id,
+            user: alice.id,
+            role: 'editor',
+        })
         await server.jobs.idle()
         fill({ folder: team, count: others, owner: bob, grant: null, reader: alice })
 
-        await expect(
-            update(alice, ITEMS, folder.id, { parent: target.id })
-        ).rejects.toMatchObject({ code: 'rejected', reason: 'folder_has_others_items' })
+        await expect(update(alice, ITEMS, folder.id, { parent: target.id })).rejects.toMatchObject({
+            code: 'rejected',
+            reason: 'folder_has_others_items',
+        })
     })
 })

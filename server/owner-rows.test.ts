@@ -126,7 +126,8 @@ describe('both forms of hasOwnerRows', () => {
     test('answer the same for 200 random trees', async () => {
         const wrong: string[] = []
         for (let seed = 1; seed <= 200; seed += 1) {
-            for (const found of await compare(randomTree(seed))) wrong.push(`seed ${seed}: ${found}`)
+            for (const found of await compare(randomTree(seed)))
+                wrong.push(`seed ${seed}: ${found}`)
         }
         expect(wrong).toEqual([])
     })
