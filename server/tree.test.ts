@@ -260,6 +260,53 @@ describe('a folder that leaves its tree with its owner', () => {
     })
 })
 
+const cycle = refused('folder_cycle')
+
+describe('a folder does not go into itself', () => {
+    /** A chain of folders of Alice, the top first. Bob edits the top one. */
+    async function chain() {
+        const { alice, bob, folder } = await sharedFolder()
+        const top = await makeFolder(alice, { parent: folder.id })
+        const child = await makeFolder(alice, { parent: top.id })
+        const second = await makeFolder(alice, { parent: child.id })
+        const third = await makeFolder(alice, { parent: second.id })
+        return { alice, bob, folder, top, child, third }
+    }
+
+    test('not into itself, a child or a folder three levels below', async () => {
+        const { alice, bob, folder, top, child, third } = await chain()
+        for (const user of [alice, bob]) {
+            for (const parent of [top.id, child.id, third.id]) {
+                await expect(update(user, ITEMS, top.id, { parent })).rejects.toMatchObject(cycle)
+            }
+        }
+        expect(await parentOf(alice, top)).toBe(folder.id)
+    })
+
+    test('not with full authority', async () => {
+        const { alice, folder, top, third } = await chain()
+        await expect(server.records.update(ITEMS, top.id, { parent: third.id })).rejects.toThrow(
+            // This answer has the text of the refusal, not its code
+            'You cannot move a folder into itself'
+        )
+        expect(await parentOf(alice, top)).toBe(folder.id)
+    })
+
+    test.each([
+        ['the first folder first', false],
+        ['the second folder first', true],
+    ])('not with two moves of one write, %s', async (_name, isReversed) => {
+        const owner = await member()
+        const a = await makeFolder(owner)
+        const b = await makeFolder(owner)
+        const moves = [moveOf(a, b.id), moveOf(b, a.id)]
+        const write = owner.connection.write(isReversed ? moves.reverse() : moves)
+        await expect(write).rejects.toMatchObject(cycle)
+        expect(await parentOf(owner, a)).toBeNull()
+        expect(await parentOf(owner, b)).toBeNull()
+    })
+})
+
 describe('the owner of the tree', () => {
     test('after the end of the share, the editor reaches only the own items', async () => {
         const { alice, bob, folder, grant } = await sharedFolder()

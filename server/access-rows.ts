@@ -37,11 +37,15 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
 // A `before` hook and not `beforeCommit`: it sees the tree as it is before this move, also after other moves of the same
 // write. At the end of a write, two moves can each look correct
 hooks.before('drive/items', 'update', async ({ record, old, user, authority, db }) => {
-    if (authority !== 'user' || (record.parent || null) === (old.parent || null)) return
-    // With no caller, nothing says who writes
-    if (user === null) throw noFolder()
-    if (record.parent) await requireFolder(db, user.id, record.parent)
-    await keepInTree(db, user.id, record, old)
+    if ((record.parent || null) === (old.parent || null)) return
+    if (authority === 'user') {
+        // With no caller, nothing says who writes
+        if (user === null) throw noFolder()
+        if (record.parent) await requireFolder(db, user.id, record.parent)
+    }
+    // For each authority: no code may detach a tree
+    if (record.parent) await treeOwner(db, record.parent, { moved: record.id })
+    if (authority === 'user' && user) await keepInTree(db, user.id, record, old)
 })
 
 // Here and not in a guard: a guard reads as the user, who cannot see that another user is disabled
@@ -83,11 +87,18 @@ async function grantsOf(db: Tx, itemId: string) {
 
 /**
  * The owner of the topmost folder above the item, or of the item itself. With `viaDocument`, the walk goes from an
- * attached file to its document.
+ * attached file to its document. A walk that meets `moved` refuses: the move would make a loop.
  */
-async function treeOwner(db: Tx, itemId: string, { viaDocument = false } = {}) {
+async function treeOwner(db: Tx, itemId: string, { viaDocument = false, moved = '' } = {}) {
     let id = itemId
     for (let step = 0; step < DEPTH_AT_MOST; step += 1) {
+        if (id === moved) {
+            throw reject(
+                'folder_cycle',
+                'You cannot move a folder into itself or into a folder inside it.',
+                { field: 'parent' }
+            )
+        }
         const fields = ['owner', 'parent', 'attached_to'] as const
         const item = await db.get('drive/items', id, { fields })
         if (item === null) return null
