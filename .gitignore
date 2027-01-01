@@ -15,3 +15,9 @@ server/tsconfig.json
 ferrobase-slots.ts
 tsconfig.ferrobase.json
 ferrobase-optional.d.ts
+tests/fixtures/packages/*/server/ferrobase-env.d.ts
+tests/fixtures/packages/*/server/ferrobase-fields.ts
+tests/fixtures/packages/*/server/tsconfig.json
+tests/fixtures/packages/*/ferrobase-slots.ts
+tests/fixtures/packages/*/tsconfig.ferrobase.json
+tests/fixtures/packages/*/ferrobase-optional.d.ts
