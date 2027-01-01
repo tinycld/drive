@@ -1,4 +1,5 @@
 import { useFerrobase } from '@ferrobase/client/react'
+import { useIsFocused } from 'one'
 import { openFolder, SECTION_TITLES, type Section } from '../lib/drive-hrefs'
 import { type Sort, sortRows } from '../lib/list-sort'
 import { useDriveUIStore } from '../stores/drive-ui-store'
@@ -19,7 +20,9 @@ export function useDrivePage(section: Section, folder: string | null) {
     const typed = useDriveUIStore(s => s.searchQuery)
     const setSearchQuery = useDriveUIStore(s => s.setSearchQuery)
     const listed = useItems({ section, folder, sort: view.sort })
-    const found = useSearchItems(typed)
+    // A page stays mounted behind another one. Only the page in front searches: a connection has few live searches
+    const isInFront = useIsFocused()
+    const found = useSearchItems(isInFront ? typed : '')
     const isSearching = isSearch(typed)
     const path = useBreadcrumb(folder)
     const rights = useDriveRights(folder)
@@ -52,6 +55,7 @@ export function useDrivePage(section: Section, folder: string | null) {
         notice: noticeOf(isSearching, isSearching ? found : listed),
         emptyText: emptyTextOf(section, isSearching ? typed : null),
         canWrite: rights.canWrite,
+        isRightKnown: rights.isKnown,
         /** A file goes into a folder or into My Files, so the other lists have no upload. */
         canUpload: rights.canWriteFolder && section === 'files' && !path.isGone,
         toggleStar: mutations.toggleStar,
@@ -66,15 +70,18 @@ export type DrivePage = ReturnType<typeof useDrivePage>
 
 interface Cuts {
     isCut: boolean
+    isGroupsCut?: boolean
     isStraysCut?: boolean
     isStraysError?: boolean
 }
 
-function noticeOf(isSearching: boolean, { isCut, isStraysCut, isStraysError }: Cuts) {
+function noticeOf(isSearching: boolean, cuts: Cuts) {
+    const { isCut, isGroupsCut, isStraysCut, isStraysError } = cuts
     if (isSearching) {
         return isCut ? 'Showing the first 200 results. Type more to narrow the search.' : null
     }
     if (isCut) return 'Showing the first 9,500 items. Search to find others.'
+    if (isGroupsCut) return 'Not all files that are shared with your groups show here.'
     if (isStraysError) return 'Your files from folders that you cannot open did not load.'
     return isStraysCut ? 'Not all your files from folders that you cannot open show here.' : null
 }

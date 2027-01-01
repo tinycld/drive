@@ -1,8 +1,7 @@
-import { errorToString } from '@tinycld/core/client/lib/errors'
-import { log } from '@tinycld/core/client/lib/logger'
 import { useCallback, useRef, useState } from 'react'
 import type { ViewInstance } from 'react-native'
 import { type Dropped, readDrop } from '../lib/dropped-entries'
+import { showUploadFailure } from '../lib/upload-failure'
 
 interface Options {
     isEnabled: boolean
@@ -43,9 +42,7 @@ export function useTreeDrop(options: Options) {
             setIsDragging(false)
             readDrop(event.dataTransfer)
                 .then(dropped => latest.current.onDrop(dropped))
-                .catch(error => {
-                    log.error('drive.drop', errorToString(error))
-                })
+                .catch(error => showUploadFailure('The dropped files could not be read', error))
         }
         const handlers = { dragenter: over, dragover: over, dragleave: leave, drop }
         const names = Object.keys(handlers) as (keyof typeof handlers)[]

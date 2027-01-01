@@ -1,5 +1,6 @@
 import { and, inArray, isNull } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
+import { pageOf } from '../lib/page-of'
 import { itemRows } from './item-query'
 import { useSources } from './use-sources'
 
@@ -19,17 +20,15 @@ function usePage(ids: string[]) {
     })
 }
 
-const pageOf = (ids: string[], number: number) => ids.slice(number * PAGE, (number + 1) * PAGE)
-
 /** The rows of at most 500 items, which is the most that the server gives for `drive.strayItems`. */
 export function useStrayRows(ids: string[]) {
     // A fixed number of hooks. A page with no id has no query
     const pages = [
-        usePage(pageOf(ids, 0)),
-        usePage(pageOf(ids, 1)),
-        usePage(pageOf(ids, 2)),
-        usePage(pageOf(ids, 3)),
-        usePage(pageOf(ids, 4)),
+        usePage(pageOf(ids, 0, PAGE)),
+        usePage(pageOf(ids, 1, PAGE)),
+        usePage(pageOf(ids, 2, PAGE)),
+        usePage(pageOf(ids, 3, PAGE)),
+        usePage(pageOf(ids, 4, PAGE)),
     ]
     return {
         rows: pages.flatMap(page => page.data ?? []),

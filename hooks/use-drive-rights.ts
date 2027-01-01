@@ -11,8 +11,8 @@ import schema from '../schema'
  */
 export function useDriveRights(folder: string | null = null) {
     const canWrite = usePkgAccess('drive') === 'full'
-    const canWriteHere = useFolderRight(folder)
-    return { canWrite, canWriteFolder: canWrite && canWriteHere }
+    const here = useFolderRight(folder)
+    return { canWrite, canWriteFolder: canWrite && here.canWrite, isKnown: here.isKnown }
 }
 
 /**
@@ -26,7 +26,7 @@ function useFolderRight(folder: string | null) {
     const { record } = useRecord(items, folder)
     const isOwn = record?.owner === userId
     const isAsked = Boolean(record) && !isOwn
-    const { data } = useLiveQuery({
+    const { data, isReady } = useLiveQuery({
         queryKey: ['drive-folder-right', folder ?? '', isAsked],
         query: q =>
             folder && isAsked
@@ -41,5 +41,10 @@ function useFolderRight(folder: string | null) {
                       )
                 : null,
     })
-    return folder === null || isOwn || (isAsked && (data?.length ?? 0) > 0)
+    const isSettled = folder === null || isOwn
+    return {
+        canWrite: isSettled || (isAsked && (data?.length ?? 0) > 0),
+        /** The folder and, for a folder of another person, its rows of access are there. */
+        isKnown: isSettled || (isAsked && isReady),
+    }
 }

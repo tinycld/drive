@@ -25,5 +25,9 @@ export function planTree(entries: readonly DroppedEntry[]) {
         .map(entry => placeOf(entry.path))
         .sort((a, b) => depthOf(a.path) - depthOf(b.path) || a.path.localeCompare(b.path))
     const files = entries.flatMap(({ path, file }) => (file ? [{ ...placeOf(path), file }] : []))
-    return { folders, files }
+    // A folder with a file is made by the upload of that file
+    const emptyFolders = folders.filter(
+        folder => !files.some(file => file.path.startsWith(`${folder.path}/`))
+    )
+    return { folders, files, emptyFolders }
 }

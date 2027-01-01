@@ -15,10 +15,11 @@ interface Props {
     folder: string | null
     /** The ids of the items of the list. */
     shownIds: string[]
+    isVisible: boolean
 }
 
 /** The uploads that run or failed, above the items of their folder. */
-export function UploadRows({ folder, shownIds }: Props) {
+export function UploadRows({ folder, shownIds, isVisible }: Props) {
     const uploads = useUploadsForScope(uploadScope(folder))
     const { retry, cancel } = useUploads(folder)
     const shown = new Set(shownIds)
@@ -27,7 +28,7 @@ export function UploadRows({ folder, shownIds }: Props) {
     const rows = pending.map(upload => (
         <UploadRow key={upload.id} upload={upload} onRetry={retry} onCancel={cancel} />
     ))
-    if (pending.length === 0) return null
+    if (!isVisible || pending.length === 0) return null
     return (
         <ScrollView className="max-h-64 shrink-0 grow-0 border-b border-border">{rows}</ScrollView>
     )

@@ -9,13 +9,13 @@ export function useItems(view: ItemsView) {
     const shared = useSharedItems(view.section === 'shared')
     const starred = useStarredItems(view.section === 'starred')
     const sources = { files: folder, recent: folder, trash: folder, shared, starred }
-    const { rows, isLoading, isError } = sources[view.section]
-    const isCut = view.section !== 'shared' && view.section !== 'starred' && folder.isCut
+    const { rows, isLoading, isError, isCut } = sources[view.section]
     return {
         items: rows,
         isLoading,
         isError,
         isCut,
+        isGroupsCut: shared.isGroupsCut,
         isStraysCut: folder.isStraysCut,
         isStraysError: folder.isStraysError,
     }

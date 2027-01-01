@@ -10,7 +10,7 @@ export function ItemsBody({ page }: { page: DrivePage }) {
     if (page.isLoading && page.items.length === 0) {
         return <LoadingState message={page.isSearching ? 'Searching…' : undefined} />
     }
-    if (page.items.length === 0) return <EmptyState message={page.emptyText} />
+    // Also above an empty list: it can say that a part of the list did not load
     return (
         <View className="min-h-0 flex-1">
             <Notice text={page.notice} />
@@ -25,6 +25,7 @@ function Notice({ text }: { text: string | null }) {
 }
 
 function Items({ page }: { page: DrivePage }) {
+    if (page.items.length === 0) return <EmptyState message={page.emptyText} />
     if (page.view.mode === 'grid') return <ItemsGrid page={page} />
     return <ItemsList page={page} />
 }

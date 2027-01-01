@@ -76,6 +76,7 @@ test('a viewer of a folder sees no upload button, and an editor through a group 
     await clickSidebarItem(page, 'Shared with me')
     await openItem(page, 'Looks')
     await expect(page.getByText('No files in this location')).toBeVisible()
+    await expect(page.getByTestId('drive-rights-known').filter({ visible: true })).toBeVisible()
     await expect(uploadButton(page)).toHaveCount(0)
 
     await clickSidebarItem(page, 'Shared with me')
@@ -109,4 +110,39 @@ test('My Files shows an own file whose folder I cannot read', async ({
     await openDriveAs(page, member)
     await expect(item(page, 'kept.txt')).toBeVisible()
     await expect(item(page, 'Lent')).toHaveCount(0)
+})
+
+test('a person of 300 groups sees the files that are shared with one of them', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const asBoss = await signInOnDevice(server, boss)
+    const asManager = await ownerOf(server)
+    const groups = Array.from({ length: 300 }, () => newUserId()).sort()
+    await write(
+        asManager,
+        ...groups.flatMap((id): Op[] => [
+            { op: 'insert', collection: 'user_groups', row: { id, name: `Crew ${id}` } },
+            {
+                op: 'insert',
+                collection: 'group_members',
+                row: { id: newUserId(), group_id: id, user: member.id },
+            },
+        ])
+    )
+    // The first and the last group are in different queries of the screen
+    for (const [name, group] of [
+        ['of the first', groups[0]],
+        ['of the last', groups[299]],
+    ]) {
+        const folder = await insert(asBoss, 'drive/items', folderRow(String(name), boss.id))
+        await insert(asBoss, 'drive/shares', { item: folder, group_id: group, role: 'viewer' })
+    }
+
+    await openDriveAs(page, member)
+    await clickSidebarItem(page, 'Shared with me')
+    await expect(item(page, 'of the first')).toBeVisible()
+    await expect(item(page, 'of the last')).toBeVisible()
 })

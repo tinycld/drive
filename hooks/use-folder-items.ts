@@ -3,6 +3,7 @@ import { useMyLiveQuery } from '@tinycld/core/client/lib/use-my-live-query'
 import { COPY_MARK } from '@tinycld/drive/shared/copy-mark'
 import type { Section } from '../lib/drive-hrefs'
 import type { Sort, SortField } from '../lib/list-sort'
+import { mergeStrays } from '../lib/merge-strays'
 import { itemRows } from './item-query'
 import { useSources } from './use-sources'
 import { useStrayIds } from './use-stray-items'
@@ -87,7 +88,7 @@ export function useFolderItems({ section, folder, sort }: ItemsView) {
     )
     const rows = data ?? []
     return {
-        rows: [...rows.slice(0, MOST_ITEMS), ...strayed.rows],
+        rows: mergeStrays(rows.slice(0, MOST_ITEMS), strayed.rows),
         isCut: rows.length > MOST_ITEMS,
         isStraysCut: strays.isCut,
         isStraysError: strays.isError || strayed.isError,

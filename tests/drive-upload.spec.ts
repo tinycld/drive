@@ -124,3 +124,18 @@ test('a dropped folder keeps its tree', async ({ page, newMember }, testInfo) =>
     await openItem(page, 'photos')
     await expect(item(page, 'list.txt')).toBeVisible()
 })
+
+test('an empty folder that the server refuses gives a message', async ({
+    page,
+    newMember,
+}, testInfo) => {
+    const writes = await holdWrites(page)
+    await openDriveAs(page, await newMember())
+    const empty = testInfo.outputPath('empty')
+    mkdirSync(empty)
+    writes.start()
+    await dropPaths(page, [empty])
+    await writes.arrived()
+    await writes.refuse('rejected')
+    await expect(page.getByText('A dropped folder was not made')).toBeVisible()
+})

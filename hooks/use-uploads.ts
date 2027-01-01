@@ -1,14 +1,13 @@
 import { useFerrobase, usePackage } from '@ferrobase/client/react'
 import { type UploadingFile, useUploadStore } from '@tinycld/core/client/file-viewer/upload-store'
-import { errorToString } from '@tinycld/core/client/lib/errors'
-import { log } from '@tinycld/core/client/lib/logger'
 import { useStorageHeadroom } from '@tinycld/core/client/lib/quota/use-storage-headroom'
 import { useFiles } from '@tinycld/core/client/lib/use-files'
 import { uploadRefusal } from '@tinycld/core/shared/lib/quota/upload-refusal'
+import { showUploadFailure } from '../lib/upload-failure'
 import {
     type FolderJob,
+    folderFor,
     folderJob,
-    makeFolder,
     runUpload,
     type Target,
     type UploadJob,
@@ -61,13 +60,13 @@ export function useUploads(folder: string | null) {
         })
         const done = await Promise.all(running)
         done.forEach((isDone, index) => {
-            if (isDone) uploadJobs().delete(jobs[index].id)
+            if (isDone) uploadJobs.remove(jobs[index].id)
         })
         refresh()
     }
 
     function queue(jobs: UploadJob[], names: string[]) {
-        for (const job of jobs) uploadJobs().set(job.id, job)
+        uploadJobs.put(jobs)
         useUploadStore
             .getState()
             .add(jobs.map((job, index) => rowOf(job.id, names[index], job.size, folder)))
@@ -82,7 +81,7 @@ export function useUploads(folder: string | null) {
         )
     }
 
-    /** The folders of a dropped tree come first, and then the files. One failure does not stop the others. */
+    /** One failure does not stop the others. A folder with files is made by their uploads, which also show a failure. */
     async function addTree(entries: DroppedEntry[]) {
         if (!target) return
         const plan = planTree(entries)
@@ -92,11 +91,10 @@ export function useUploads(folder: string | null) {
         for (const { path, name, parentPath } of plan.folders) {
             folders.set(path, folderJob(name, folderOf(parentPath), folder))
         }
-        // A folder with a file is made by its file, which also shows a failure. This makes the empty ones too
-        const made = [...folders.values()].map(job =>
-            makeFolder(job, target).catch(error => {
-                log.warn('drive.upload', 'a folder was not made', { error: errorToString(error) })
-            })
+        const empty = plan.emptyFolders.map(({ path }) =>
+            folderFor(folderOf(path), folder, target).catch(error =>
+                showUploadFailure('A dropped folder was not made', error)
+            )
         )
         const jobs = plan.files.map(({ file, name, parentPath }) =>
             uploadJob(
@@ -109,17 +107,16 @@ export function useUploads(folder: string | null) {
             jobs,
             plan.files.map(file => file.path)
         )
-        await Promise.all(made)
+        await Promise.all(empty)
     }
 
     function retry(id: string) {
-        const job = uploadJobs().get(id)
+        const job = uploadJobs.get(id)
         if (job) void start([job])
     }
 
     function cancel(id: string) {
-        uploadJobs().get(id)?.controller.abort()
-        uploadJobs().delete(id)
+        uploadJobs.remove(id)
         useUploadStore.getState().remove(id)
     }
 

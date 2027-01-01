@@ -11,11 +11,28 @@ import { useDriveUIStore } from '../stores/drive-ui-store'
 
 /** The folders of one level. Each level is read when its folder opens. */
 export function FolderTree({ parent, depth }: { parent: string | null; depth: number }) {
-    const folders = useChildFolders(parent)
+    const { folders, isCut } = useChildFolders(parent)
     const nodes = folders.map(folder => (
         <FolderNode key={folder.id} id={folder.id} name={folder.name} depth={depth} />
     ))
-    return <View>{nodes}</View>
+    return (
+        <View>
+            {nodes}
+            <CutNotice isVisible={isCut} depth={depth} />
+        </View>
+    )
+}
+
+function CutNotice({ isVisible, depth }: { isVisible: boolean; depth: number }) {
+    if (!isVisible) return null
+    return (
+        <Text
+            className="py-1 pr-3 text-xs text-muted-foreground"
+            style={{ marginLeft: depth * 16 }}
+        >
+            Only the first 1,000 folders show here.
+        </Text>
+    )
 }
 
 function FolderNode({ id, name, depth }: { id: string; name: string; depth: number }) {

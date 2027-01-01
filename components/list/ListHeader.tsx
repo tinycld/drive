@@ -19,7 +19,11 @@ export function ListHeader({ page }: { page: DrivePage }) {
     const placeholderColor = useThemeColor('field-placeholder')
     const isInFolder = page.folder !== null
     return (
-        <View className="gap-1 border-b border-border px-3 py-3 md:px-4">
+        <View
+            // The buttons that write show only after this, so a spec can say that one is not there
+            testID={page.isRightKnown ? 'drive-rights-known' : undefined}
+            className="gap-1 border-b border-border px-3 py-3 md:px-4"
+        >
             <Breadcrumb page={page} isVisible={isInFolder && !isPhone} />
             <View className="flex-row flex-wrap items-center justify-between gap-2">
                 <View className="min-w-0 flex-row items-center gap-2">

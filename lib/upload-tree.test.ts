@@ -32,3 +32,15 @@ describe('planTree', () => {
         ])
     })
 })
+
+test('only a folder with no file below it is empty', () => {
+    const file = new File([], 'a.txt')
+    const plan = planTree([
+        { path: 'top', file: null },
+        { path: 'top/full', file: null },
+        { path: 'top/full/a.txt', file },
+        { path: 'top/empty', file: null },
+        { path: 'top/fully', file: null },
+    ])
+    expect(plan.emptyFolders.map(folder => folder.path)).toEqual(['top/empty', 'top/fully'])
+})

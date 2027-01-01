@@ -1,10 +1,9 @@
 import { usePickFiles } from '@tinycld/core/client/file-viewer/use-pick-files'
-import { errorToString } from '@tinycld/core/client/lib/errors'
-import { log } from '@tinycld/core/client/lib/logger'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { Upload } from 'lucide-react-native'
 import { useUploads } from '../../hooks/use-uploads'
+import { showUploadFailure } from '../../lib/upload-failure'
 
 export function UploadButton({ folder, isVisible }: { folder: string | null; isVisible: boolean }) {
     const pick = usePickUpload(folder)
@@ -27,8 +26,6 @@ export function usePickUpload(folder: string | null) {
             .then(picked => {
                 if (picked.length > 0) add(picked)
             })
-            .catch(error => {
-                log.error('drive.upload', errorToString(error))
-            })
+            .catch(error => showUploadFailure('The files could not be added', error))
     }
 }

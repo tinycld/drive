@@ -22,7 +22,12 @@ export function SectionPage({ section, folder }: { section: Section; folder: str
             />
             <ListHeader page={page} />
             <TreeDropZone folder={folder} isEnabled={page.canUpload}>
-                <UploadRows folder={folder} shownIds={shownIds} />
+                <UploadRows
+                    folder={folder}
+                    shownIds={shownIds}
+                    // A file goes into a folder or into My Files
+                    isVisible={section === 'files'}
+                />
                 <ItemsBody page={page} />
             </TreeDropZone>
         </View>

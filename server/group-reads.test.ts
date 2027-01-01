@@ -1,12 +1,13 @@
 // A member of a group reads the share and the access row of the group: "Shared with me" and the upload button need them
 import { newId, type Row } from '@ferrobase/client'
 import { denied, insert, remove, rows, update } from '@tinycld/core/server-test-helpers'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import {
     adminChange,
     clients,
     database,
     folder,
+    ITEMS,
     manager,
     member,
     SHARES,
@@ -29,7 +30,39 @@ async function groupFolder() {
     const item = await folder(owner, `Team ${newId()}`)
     const grant = await share(owner, item, { group_id: group.id, role: 'editor' })
     await server.jobs.idle()
-    return { owner, person, group, item, grant }
+    return { owner, person, group, item, grant, seat }
+}
+
+/** A row of the item: the item itself, or a share or a row of access of it. */
+const isOf = (item: Row, row: Row) => row.id === item.id || row.item === item.id
+
+/** The rows of an open query, as they are now. */
+async function live({ connection }: User, address: string) {
+    const found = new Map<unknown, Row>()
+    const add = (row: Row) => found.set(row.id, row)
+    await new Promise<void>((resolve, reject) => {
+        const end = connection.subscribe(
+            address,
+            { where: null },
+            {
+                onSnapshot(all) {
+                    found.clear()
+                    all.forEach(add)
+                    resolve()
+                },
+                onDelta(changed, deletes) {
+                    changed.forEach(add)
+                    for (const id of deletes) found.delete(id)
+                },
+                onInsert: add,
+                onUpdate: add,
+                onDelete: id => found.delete(id),
+                onError: reject,
+            }
+        )
+        onTestFinished(() => end())
+    })
+    return found
 }
 
 const ofItem = async (user: User, collection: string, item: Row) =>
@@ -72,4 +105,23 @@ test('a member of the group gets no right to change or remove them', async () =>
     await expect(remove(person, SHARES, String(grant.id))).rejects.toMatchObject(denied)
     await expect(remove(person, ACCESS, String(access?.id))).rejects.toMatchObject(denied)
     expect((await ofItem(owner, SHARES, item)).map(row => row.role)).toEqual(['editor'])
+})
+
+test('a removed member reads no more of them, also in an open query', async () => {
+    const { person, item, seat } = await groupFolder()
+    const open = [await live(person, SHARES), await live(person, ACCESS), await live(person, ITEMS)]
+    const held = () => open.map(found => [...found.values()].some(row => isOf(item, row)))
+    expect(held()).toEqual([true, true, true])
+    await remove(manager, 'group_members', seat.id)
+    await vi.waitFor(() => expect(held()).toEqual([false, false, false]))
+    expect(await ofItem(person, SHARES, item)).toEqual([])
+    expect(await ofItem(person, ACCESS, item)).toEqual([])
+})
+
+test('a hidden row gives a member no read of the item', async () => {
+    const { owner, person, item } = await groupFolder()
+    await update(owner, ITEMS, String(item.id), { trashed_at: Date.now() })
+    await server.jobs.idle()
+    expect(await ofItem(person, ACCESS, item)).toMatchObject([{ hidden: true }])
+    expect((await rows(person, ITEMS)).map(row => row.id)).not.toContain(item.id)
 })

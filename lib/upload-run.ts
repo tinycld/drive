@@ -1,6 +1,6 @@
 // The upload of one file or folder: the bytes first, then the item with the id of the stored file. The id of the item
 // is made before the first try, so a second try after a lost answer makes no second item
-import type { FerrobaseCollection } from '@ferrobase/client'
+import { type FerrobaseCollection, FerrobaseError } from '@ferrobase/client'
 import { useUploadStore } from '@tinycld/core/client/file-viewer/upload-store'
 import { errorToString } from '@tinycld/core/client/lib/errors'
 import { log } from '@tinycld/core/client/lib/logger'
@@ -73,12 +73,12 @@ export function uploadJob(file: NewFile, folder: FolderJob | null, root: string 
     }
 }
 
-const parentOf = (job: UploadJob | FolderJob, target: Target) =>
-    job.folder ? makeFolder(job.folder, target) : Promise.resolve(job.root)
-
-async function insertFolder(job: FolderJob, target: Target): Promise<string> {
+async function insertFolder(
+    job: FolderJob,
+    parent: string | null,
+    target: Target
+): Promise<string> {
     const { items, userId } = target
-    const parent = await parentOf(job, target)
     const values = { name: job.name, parent, is_folder: true }
     await saveNewRecord(items, job.record, {
         values,
@@ -91,24 +91,46 @@ async function insertFolder(job: FolderJob, target: Target): Promise<string> {
     return job.id
 }
 
-/** Makes the folder of a dropped tree, and the folders above it first. Each is made one time. */
-export function makeFolder(job: FolderJob, target: Target): Promise<string> {
-    job.made ??= insertFolder(job, target).catch(error => {
+// Each folder is made one time, and many files can wait for it
+function makeFolder(job: FolderJob, parent: string | null, target: Target): Promise<string> {
+    job.made ??= insertFolder(job, parent, target).catch(error => {
         job.made = null
         throw error
     })
     return job.made
 }
 
-async function send(job: UploadJob, target: Target, signal: AbortSignal) {
-    const { items, uploadFile, userId } = target
-    const parent = await parentOf(job, target)
-    signal.throwIfAborted()
+/**
+ * Makes the folder of a dropped tree, and the folders above it first. A cancel stops before the next folder. With no
+ * folder it gives `root`.
+ */
+export async function folderFor(
+    job: FolderJob | null,
+    root: string | null,
+    target: Target,
+    signal?: AbortSignal
+): Promise<string | null> {
+    if (!job) return root
+    const parent = await folderFor(job.folder, root, target, signal)
+    signal?.throwIfAborted()
+    return makeFolder(job, parent, target)
+}
+
+// The server deletes a stored file that no item has after some time. It answers so for each file that cannot be attached
+const isGoneFile = (error: unknown) =>
+    error instanceof FerrobaseError && error.code === 'invalid_row' && error.field === 'file'
+
+async function storeFile(job: UploadJob, target: Target, signal: AbortSignal) {
     const onProgress = throttleProgress(loaded =>
         useUploadStore.getState().update(job.id, { status: 'uploading', loaded })
     )
-    job.fileId ??= (await uploadFile(job.file, { onProgress, signal })).id
+    const stored = await target.uploadFile(job.file, { onProgress, signal })
     signal.throwIfAborted()
+    return stored.id
+}
+
+async function saveItem(job: UploadJob, parent: string | null, target: Target) {
+    const { items, userId } = target
     const values = {
         name: job.name,
         parent,
@@ -125,6 +147,21 @@ async function send(job: UploadJob, target: Target, signal: AbortSignal) {
                 Object.assign(draft, changed)
             }),
     })
+}
+
+async function send(job: UploadJob, target: Target, signal: AbortSignal) {
+    const parent = await folderFor(job.folder, job.root, target, signal)
+    signal.throwIfAborted()
+    const isStored = job.fileId !== null
+    job.fileId ??= await storeFile(job, target, signal)
+    try {
+        await saveItem(job, parent, target)
+    } catch (error) {
+        // Only a file of an earlier try can be too old
+        if (!isStored || !isGoneFile(error)) throw error
+        job.fileId = await storeFile(job, target, signal)
+        await saveItem(job, parent, target)
+    }
 }
 
 /** Runs one job and keeps its row of the upload store. It gives true when the item is there. */

@@ -1,6 +1,8 @@
 import type { Connection } from '@ferrobase/client'
 import { useFerrobase } from '@ferrobase/client/react'
 import { useQuery } from '@tanstack/react-query'
+import { useFocusEffect } from 'one'
+import { useCallback } from 'react'
 import type { Rpc } from '../ferrobase-rpc'
 
 const NONE: string[] = []
@@ -11,13 +13,19 @@ const NONE: string[] = []
  */
 export function useStrayIds(isEnabled: boolean) {
     const { connection, userId } = useFerrobase()
-    const { data, isError } = useQuery({
+    const isAsked = isEnabled && Boolean(userId)
+    const { data, isError, refetch } = useQuery({
         queryKey: ['drive', 'stray-items', userId],
         // The app has one type of connection, which knows no function
         queryFn: () => (connection as Connection<Rpc>).call('drive.strayItems', null),
-        enabled: isEnabled && Boolean(userId),
-        refetchOnMount: 'always',
+        enabled: isAsked,
     })
+    // A page stays mounted behind another one, so the mount does not say that the list opens
+    useFocusEffect(
+        useCallback(() => {
+            if (isAsked) void refetch({ cancelRefetch: false })
+        }, [isAsked, refetch])
+    )
     return {
         ids: isEnabled ? (data?.ids ?? NONE) : NONE,
         isCut: isEnabled && (data?.isCut ?? false),
