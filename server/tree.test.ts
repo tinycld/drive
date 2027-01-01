@@ -151,6 +151,115 @@ describe('a move by a person who is not the owner', () => {
     })
 })
 
+const moveOf = (item: { id: string }, parent: string | null) => ({
+    op: 'update' as const,
+    collection: ITEMS,
+    id: item.id,
+    set: { parent },
+})
+
+/** The owner of `mine` shares it with the owner of the folder, who is then "a person with a right" on it. */
+async function attack() {
+    const alice = await member()
+    const mallory = await member()
+    const folder = await makeFolder(alice)
+    const grant = await share(alice, folder, mallory)
+    const mine = itemOf(mallory, { is_folder: true })
+    const back = { id: newId(), item: mine.id, user: alice.id, role: 'viewer' }
+    return { alice, mallory, folder, grant, mine, back }
+}
+
+describe('a move that takes a folder from the owner of the tree', () => {
+    test('is refused, also when that person has a right on the new parent', async () => {
+        const { alice, mallory, folder, grant, mine, back } = await attack()
+        await insert(mallory, ITEMS, mine)
+        await insert(mallory, SHARES, back)
+        await expect(update(mallory, ITEMS, folder.id, { parent: mine.id })).rejects.toMatchObject(
+            noFolder
+        )
+        expect(await parentOf(alice, folder)).toBeNull()
+
+        const later = await make(alice, { parent: folder.id })
+        const held = await ofItem(alice, ACCESS, later)
+        expect(held.filter(row => row.role === 'owner')).toEqual([])
+        await remove(alice, SHARES, grant.id)
+        expect(await ids(mallory)).not.toContain(later.id)
+    })
+
+    test('is refused as one write', async () => {
+        const { alice, mallory, folder, mine, back } = await attack()
+        const write = mallory.connection.write([
+            { op: 'insert', collection: ITEMS, row: mine },
+            { op: 'insert', collection: SHARES, row: back },
+            moveOf(folder, mine.id),
+        ])
+        await expect(write).rejects.toMatchObject(noFolder)
+        expect(await parentOf(alice, folder)).toBeNull()
+    })
+
+    test('the owner of the tree moves the file of another person to an own folder', async () => {
+        const { alice, bob, folder } = await sharedFolder()
+        const ofBob = await make(bob, { parent: folder.id })
+        const other = await makeFolder(alice)
+        await update(alice, ITEMS, ofBob.id, { parent: other.id })
+        expect(await parentOf(alice, ofBob)).toBe(other.id)
+    })
+})
+
+const hasOthers = refused('folder_has_others_items')
+
+describe('a folder that leaves its tree with its owner', () => {
+    test('goes with the items of its owner only', async () => {
+        const { bob, folder } = await sharedFolder()
+        const ofBob = await makeFolder(bob, { parent: folder.id })
+        await make(bob, { parent: ofBob.id })
+        await update(bob, ITEMS, ofBob.id, { parent: null })
+        expect(await parentOf(bob, ofBob)).toBeNull()
+    })
+
+    test('does not take the file of another person with it', async () => {
+        const { alice, bob, folder } = await sharedFolder()
+        const ofBob = await makeFolder(bob, { parent: folder.id })
+        const deeper = await makeFolder(bob, { parent: ofBob.id })
+        await make(alice, { parent: deeper.id })
+        const elsewhere = await makeFolder(bob)
+        for (const parent of [null, elsewhere.id]) {
+            await expect(update(bob, ITEMS, ofBob.id, { parent })).rejects.toMatchObject(hasOthers)
+        }
+        expect(await parentOf(bob, ofBob)).toBe(folder.id)
+
+        // Inside the same tree it moves
+        const inside = await makeFolder(alice, { parent: folder.id })
+        await update(bob, ITEMS, ofBob.id, { parent: inside.id })
+    })
+
+    // Bob has the folder `outer` in the tree of Alice, `inner` in it, and a file of Alice in `inner`
+    test.each([
+        ['the inner folder first', true],
+        ['the outer folder first', false],
+    ])('does not take it with two moves of one write, %s', async (_name, innerFirst) => {
+        const { alice, bob, folder } = await sharedFolder()
+        const outer = await makeFolder(bob, { parent: folder.id })
+        const inner = await makeFolder(bob, { parent: outer.id })
+        await make(alice, { parent: inner.id })
+        const mine = await makeFolder(bob)
+        const moves = [moveOf(inner, mine.id), moveOf(outer, null)]
+        const write = bob.connection.write(innerFirst ? moves : moves.reverse())
+        await expect(write).rejects.toMatchObject(hasOthers)
+        expect(await parentOf(bob, inner)).toBe(outer.id)
+        expect(await parentOf(bob, outer)).toBe(folder.id)
+    })
+
+    test('an own item goes into a folder of another person that the owner can write', async () => {
+        const { alice, bob, folder } = await sharedFolder()
+        const own = await makeFolder(bob)
+        await make(bob, { parent: own.id })
+        await update(bob, ITEMS, own.id, { parent: folder.id })
+        expect(await parentOf(bob, own)).toBe(folder.id)
+        expect(await ids(alice)).toContain(folder.id)
+    })
+})
+
 describe('the owner of the tree', () => {
     test('after the end of the share, the editor reaches only the own items', async () => {
         const { alice, bob, folder, grant } = await sharedFolder()

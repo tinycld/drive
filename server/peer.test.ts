@@ -132,6 +132,11 @@ const roleOfUser = async (
     return (await connection.call('drivestub.roleOfUser' as never, ask as never)) as unknown
 }
 
+const moveAs = ({ connection }: SignedInClient, item: { id: string }, parent: { id: string }) => {
+    const ask = { item: item.id, parent: parent.id }
+    return connection.call('drivestub.move' as never, ask as never)
+}
+
 const commentIds = async (user: SignedInClient) => (await rows(user, COMMENTS)).map(row => row.id)
 
 describe('a peer of drive', () => {
@@ -235,6 +240,25 @@ describe('a peer of drive', () => {
         expect(await roleOf(person, item)).toBeNull()
         expect(await commentIds(owner)).toContain(comment.id)
         expect(await roleOf(owner, item)).toBe('owner')
+    })
+
+    test('a move of server code as the caller has the checks of a move', async () => {
+        const alice = await member()
+        const mallory = await member()
+        const folder = await make(alice, { is_folder: true })
+        await share(alice, folder, { user: mallory.id, role: 'editor' })
+        const mine = await make(mallory, { is_folder: true })
+        await share(mallory, mine, { user: alice.id })
+        const inside = await make(mallory, { is_folder: true, parent: folder.id })
+        const file = await make(alice, { parent: folder.id })
+
+        await expect(moveAs(mallory, folder, mine)).rejects.toMatchObject({
+            code: 'rejected',
+            reason: 'no_such_folder',
+        })
+        await moveAs(mallory, file, inside)
+        const moved = (await rows(alice, ITEMS)).find(row => row.id === file.id)
+        expect(moved?.parent).toBe(inside.id)
     })
 
     test('a group gives a guest nothing', async () => {
