@@ -1,6 +1,7 @@
 // The writes of the tree: the checks that a rule cannot make, the fields that the server gives, and the rows of
 // `drive/access` that a write changes. A rule for "can write the parent, also through a group" needs two join steps.
 import { hooks, reject, type Tx } from 'ferrobase:server'
+import { MOST_SHARED_IN_A_ROLE_CHANGE, roleChangeTooLarge } from '@tinycld/drive/shared/limits'
 import { mimeOf } from '@tinycld/drive/shared/mime'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
@@ -342,6 +343,8 @@ hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
 })
 
 hooks.beforeCommit('drive/shares', async ({ changes, db }) => {
+    // The rows of all new roles of this write, as the hooks of one write share their time
+    let changed = 0
     for (const { operation, record, old } of changes) {
         // A delete needs nothing: the rows of the share go with it
         if (record === null) continue
@@ -359,6 +362,13 @@ hooks.beforeCommit('drive/shares', async ({ changes, db }) => {
             // The items below get their rows in parts
             if (!spread_at) await enqueueSpread(item, id)
         } else if (role !== old?.role) {
+            const most = MOST_SHARED_IN_A_ROLE_CHANGE
+            // Raw SQL: it only reads, and stops one row above the bound
+            const [found] = await db.sql<{ n: number }>`SELECT count(*) AS n FROM (
+                    SELECT 1 FROM drive_access WHERE share = ${id} LIMIT ${most + 1}
+                )`
+            changed += Number(found?.n)
+            if (changed > most) throw reject('too_many_shared_items', roleChangeTooLarge)
             const { can_write } = roleRow(role)
             // Raw SQL: the share can have a row for each item of a large folder. It skips the checks and the hooks of
             // `drive/access`. This is safe: the two values come from the share, which was validated, and

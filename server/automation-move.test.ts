@@ -15,7 +15,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import { MOST_SHARED_IN_A_MOVE, sharedTooOften } from '../shared/limits'
 import { definitions } from './automation-definitions'
 
 const ITEMS = 'drive/items'
@@ -281,16 +281,17 @@ describe('the action that moves a file', () => {
 
     // The write of the action has full authority, which has no bound of its own
     test('refuses a move that takes more rows of rights than one write can', async () => {
-        const { run, folder, team } = await moveFullFolder(RIGHTS_AT_MOST)
+        // With the row of the folder, one row above the bound
+        const { run, folder, team } = await moveFullFolder(MOST_SHARED_IN_A_MOVE)
         expect(run).toMatchObject({
             status: 'error',
-            message: sharedTooOften('move', { moreThan: RIGHTS_AT_MOST }),
+            message: sharedTooOften('move', { moreThan: MOST_SHARED_IN_A_MOVE }),
         })
         expect(await parentOf(folder)).toBe(team.id)
     })
 
     test('moves a folder at the bound', async () => {
-        const { run, folder, out } = await moveFullFolder(RIGHTS_AT_MOST - 10)
+        const { run, folder, out } = await moveFullFolder(MOST_SHARED_IN_A_MOVE - 1)
         expect(run).toMatchObject({ status: 'ok' })
         expect(await parentOf(folder)).toBe(out.id)
     })

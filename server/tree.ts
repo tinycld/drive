@@ -6,7 +6,13 @@
 // step (G215)
 import { newId, type ReadDb, reject, type Tx } from 'ferrobase:server'
 import { COPY_MARK } from '@tinycld/drive/shared/copy-mark'
-import { RIGHTS_AT_MOST, sharedTooOften, type TreeWrite } from '@tinycld/drive/shared/limits'
+import {
+    MOST_SHARED_IN_A_MOVE,
+    MOST_SHARED_IN_A_MOVE_INSIDE,
+    MOST_SHARED_IN_A_TRASH,
+    sharedTooOften,
+    type TreeWrite,
+} from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 
 // A row with this `trashed_at` is not in the trash, and only server code gives and takes the mark
@@ -248,12 +254,8 @@ export async function takeRights(
             SELECT 1 FROM drive_shares AS s WHERE s.id = a.share AND s.item = ${itemId}
         )) LIMIT 1`
     if (outside.length === 0) return
-    if (
-        isBounded &&
-        (await countLost(db, itemId, parent, owner, RIGHTS_AT_MOST + 1)) > RIGHTS_AT_MOST
-    ) {
-        throw tooMany('move')
-    }
+    // With no row to take away, the delete would only walk the tree again
+    if (isBounded && !(await takesRows(db, itemId, parent, owner))) return
     // Raw SQL: it skips the validation and the hooks of `drive/access`, which has no hook. The rows are copies of the
     // shares and of the tree, and the move that ends them is a validated write
     await db.sql`WITH RECURSIVE tree(id) AS (
@@ -276,8 +278,23 @@ export async function takeRights(
         )`
 }
 
+/** Refuses a move of a person that is too large for one write. False when the move takes no row away. */
+async function takesRows(db: Tx, itemId: string, parent: string, owner: string) {
+    const lost = await countLost(db, itemId, parent, owner, MOST_SHARED_IN_A_MOVE + 1)
+    if (lost > MOST_SHARED_IN_A_MOVE) throw tooMany('move', MOST_SHARED_IN_A_MOVE)
+    if (lost > 0) return true
+    const most = MOST_SHARED_IN_A_MOVE_INSIDE
+    if ((await countRows(db, itemId, most + 1)) > most) throw tooMany('move', most)
+    return false
+}
+
 /** The number of rows that a move of an item to the trash hides, at most `atMost` (-1: all). */
-export async function countShown(db: Pick<Tx, 'sql'>, itemId: string, atMost: number) {
+export function countShown(db: Pick<Tx, 'sql'>, itemId: string, atMost: number) {
+    return countRows(db, itemId, atMost, true)
+}
+
+async function countRows(db: Pick<Tx, 'sql'>, itemId: string, atMost: number, shownOnly = false) {
+    const hidden = shownOnly ? 0 : 1
     // Raw SQL: it only reads, and gives a number to server code
     const [found] = await db.sql<{ n: number }>`WITH RECURSIVE tree(id) AS (
             SELECT ${itemId}
@@ -288,19 +305,18 @@ export async function countShown(db: Pick<Tx, 'sql'>, itemId: string, atMost: nu
             SELECT i.id FROM tree CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:attached_to" ON i.attached_to = tree.id
         )
         SELECT count(*) AS n FROM (
-            SELECT 1 FROM drive_access WHERE hidden = 0 AND item IN (SELECT id FROM tree) LIMIT ${atMost}
+            SELECT 1 FROM drive_access WHERE hidden <= ${hidden} AND item IN (SELECT id FROM tree) LIMIT ${atMost}
         )`
     return Number(found?.n)
 }
 
-export const tooMany = (write: TreeWrite) =>
-    reject('too_many_shared_items', sharedTooOften(write, { moreThan: RIGHTS_AT_MOST }))
+export const tooMany = (write: TreeWrite, most: number) =>
+    reject('too_many_shared_items', sharedTooOften(write, { moreThan: most }))
 
 /** Hides the rows of a tree that is in the trash now, so no person but the owner of an item reads it. */
 export async function hideTree(db: Tx, itemId: string, isBounded: boolean) {
-    if (isBounded && (await countShown(db, itemId, RIGHTS_AT_MOST + 1)) > RIGHTS_AT_MOST) {
-        throw tooMany('trash')
-    }
+    const most = MOST_SHARED_IN_A_TRASH
+    if (isBounded && (await countShown(db, itemId, most + 1)) > most) throw tooMany('trash', most)
     // Raw SQL: it skips the validation and the hooks of `drive/access`, which has no hook. The mark is a copy of the
     // trash of one validated, audited write
     await db.sql`WITH RECURSIVE tree(id) AS (

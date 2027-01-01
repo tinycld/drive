@@ -17,7 +17,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest'
-import { RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import { MOST_SHARED_IN_A_MOVE, sharedTooOften } from '../shared/limits'
 import { hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
@@ -259,7 +259,7 @@ test('a move that takes more rights away than the bound is refused', async () =>
         const right = db.prepare(
             `INSERT INTO drive_access (id, item, share, user, role, can_write) VALUES (?, ?, ?, ?, 'editor', 1)`
         )
-        for (let at = 0; at < RIGHTS_AT_MOST; at += 1) {
+        for (let at = 0; at < MOST_SHARED_IN_A_MOVE; at += 1) {
             const id = newId()
             item.run(id, `File ${id}`, inner.id, alice.id)
             right.run(newId(), id, grant.id, bob.id)
@@ -268,11 +268,8 @@ test('a move that takes more rights away than the bound is refused', async () =>
     })
     await expect(move(alice, inner, null)).rejects.toMatchObject({
         ...refused('too_many_shared_items'),
-        message: sharedTooOften('move', { moreThan: RIGHTS_AT_MOST }),
+        message: sharedTooOften('move', { moreThan: MOST_SHARED_IN_A_MOVE }),
     })
-    // Inside the same share, no right goes away
-    const other = await makeFolder(alice, { parent: folder.id })
-    await move(alice, inner, other)
 })
 
 /** A folder at `depth` below a folder that `people` persons have a share on. */

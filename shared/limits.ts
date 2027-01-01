@@ -1,16 +1,32 @@
-// The bound of the two writes that change the rights of a full tree in their own transaction, a move out of shared
-// folders and a move to the trash, and the text of that bound, for the server and for the client.
+// The bounds of the writes that change many rows of `drive/access` in their own transaction, and their texts, for the
+// server and for the client. A row is one item times one share, or the owner of the tree.
 //
-// Such a write has the time limit of a `beforeCommit` hook, and it cannot go in parts until G199 of Ferrobase. At the
-// pin that corrects G199, this constant, the function `drive.countShared` and `lib/tree-write-timeout.ts` go.
+// All `beforeCommit` hooks of a collection share 100 ms of CPU, and such a write cannot go in parts until G199 of
+// Ferrobase. At the pin that corrects G199, these constants, the function `drive.countShared` and
+// `lib/tree-write-timeout.ts` go.
 //
-// The number is at the edge: the product has no lower limit of size by choice. Measured 2027-01-01 on a loaded Apple
-// Silicon Mac, at 10,000 rows of `drive/access`: the move out took 97 to 123 ms, and the move to the trash 119 to 365
-// ms, both within the limits. With the limits of server code divided by 4, both writes pass at 2,500 rows, the move out
-// fails at 5,000 rows, and both fail at 10,000 rows. A write within the bound can so end in `hook_timeout`, and then it
-// changes nothing. A tree with no row of `drive/access` is not refused, and it has a limit of time too: 50,000 items
-// pass, and 200,000 end in `hook_timeout`.
-export const RIGHTS_AT_MOST = 10_000
+// Each write passes 10 of 10 at its number with a limit of 25 ms, a margin of 4 for a slow server. Measure it again
+// before you make a number larger. The largest sizes, measured 2027-01-01 on a loaded Apple M4 Pro with 1 share and with
+// 10 shares of one folder:
+//   move out of a share       2,000 passed, 2,250 did not (10 shares: 3,750 passed)
+//   move, no row goes away    5,000 passed, 5,500 did not
+//   move to the trash         3,500 passed, 3,750 did not (10 shares: 5,000 passed)
+//   new role of a share       6,500 passed, 7,000 did not (10 shares in one write: 3,250 passed, 3,500 did not)
+// The number of a new role is for all shares of one write. On a machine with more load, the move with no row that goes
+// away at 5,000, and the trash at 3,500 and 3,000, did not always pass, so their numbers are lower.
+// A move into a share, a restore, and the end of a share or of a group passed at 64,000. A write within a bound can
+// still end in `hook_timeout` on a very busy server, and then it changes nothing.
+
+/**
+ * A move that takes rows away. The move of a rule and the moves of a delete for good run the same hook, so they have the
+ * same number. The hook of a rule counts nothing, because the action counts outside it: a rule passed at 4,500. One
+ * number for each move is easier to tell a person.
+ */
+export const MOST_SHARED_IN_A_MOVE = 2_000
+/** A move that takes no row away, but whose item has a row of a share above it: the hook still walks the tree. */
+export const MOST_SHARED_IN_A_MOVE_INSIDE = 4_000
+export const MOST_SHARED_IN_A_TRASH = 2_500
+export const MOST_SHARED_IN_A_ROLE_CHANGE = 3_000
 
 export type TreeWrite = 'move' | 'trash'
 
@@ -34,4 +50,7 @@ const PARTS: Record<TreeWrite, string> = {
 export const sharedTooOften = (write: TreeWrite, count: SharedCount) =>
     `The files in this folder are shared ${times(count)}. That is too much for one step. ${PARTS[write]} Nothing changed.`
 
-export const foreignSharedTooOften = `A folder of another person in here has files that are shared ${times({ moreThan: RIGHTS_AT_MOST })}. Restore this folder, move the folders out of that one, and delete it again. Nothing was deleted.`
+export const foreignSharedTooOften = `A folder of another person in here has files that are shared ${times({ moreThan: MOST_SHARED_IN_A_MOVE })}. Restore this folder, move the folders out of that one, and delete it again. Nothing was deleted.`
+
+export const roleChangeTooLarge =
+    'This folder has too many files to change the role in one step. Remove the share and make a new one.'

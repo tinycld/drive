@@ -4,7 +4,7 @@
 import { db, files, registries } from 'ferrobase:server'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import { type RoomDb, storageRoom } from '@tinycld/core/server/quota/storage-room'
-import { RIGHTS_AT_MOST, sharedTooOften } from '@tinycld/drive/shared/limits'
+import { MOST_SHARED_IN_A_TRASH, sharedTooOften } from '@tinycld/drive/shared/limits'
 import { countShown } from './tree'
 import { keepVersion, newestHolds } from './versions'
 
@@ -81,9 +81,9 @@ async function beforeWrite(roomDb: RoomDb, { user, resource, create, set }: Writ
 
 /** The write refuses such a tree too (`server/tree.ts`), but a file client then gets no text. */
 async function beforeDelete(item: string) {
-    const shown = await countShown(db, item, RIGHTS_AT_MOST + 1)
-    if (shown <= RIGHTS_AT_MOST) return ok
-    return refuse(403, sharedTooOften('trash', { moreThan: RIGHTS_AT_MOST }))
+    const most = MOST_SHARED_IN_A_TRASH
+    if ((await countShown(db, item, most + 1)) <= most) return ok
+    return refuse(403, sharedTooOften('trash', { moreThan: most }))
 }
 
 registries.provide('dav.hooks', async (input, ctx) => {

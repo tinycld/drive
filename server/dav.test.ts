@@ -16,7 +16,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import { MOST_SHARED_IN_A_TRASH, sharedTooOften } from '../shared/limits'
 import { hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
@@ -682,7 +682,8 @@ describe('a DELETE', () => {
         })
     })
 
-    test('a DELETE of a tree that is shared too often is refused with the text', async () => {
+    /** A DELETE of a folder of Alice that Bob has a share on, with `files` files in it. */
+    async function deleteShared(files: number) {
         const alice = await computer()
         const bob = await computer()
         const folder = await makeFolder(alice.user, { name: 'Large' })
@@ -697,7 +698,7 @@ describe('a DELETE', () => {
                 `INSERT INTO drive_access (id, item, share, user, role, can_write, hidden)
                  VALUES (?, ?, ?, ?, 'editor', 1, 0)`
             )
-            for (let at = 0; at < RIGHTS_AT_MOST; at += 1) {
+            for (let at = 0; at < files; at += 1) {
                 const id = newId()
                 item.run(id, `File ${id}`, folder.id, alice.user.id)
                 right.run(newId(), id, String(grant.id), bob.user.id)
@@ -705,9 +706,23 @@ describe('a DELETE', () => {
             db.exec('COMMIT')
         })
         const answer = await alice.send('DELETE', 'Large')
+        const trashedAt = (await server.records.get(ITEMS, folder.id))?.trashed_at
+        return { answer, trashedAt }
+    }
+
+    // With the row of the folder, the rows are at the bound and one above it
+    test('a DELETE of a tree at the bound goes to the trash', async () => {
+        const { answer, trashedAt } = await deleteShared(MOST_SHARED_IN_A_TRASH - 1)
+        expect(answer.status).toBe(204)
+        expect(trashedAt).toBeGreaterThan(0)
+    })
+
+    test('a DELETE of a tree that is shared too often is refused with the text', async () => {
+        const { answer, trashedAt } = await deleteShared(MOST_SHARED_IN_A_TRASH)
         expect(answer.status).toBe(403)
-        expect(answer.text).toContain(sharedTooOften('trash', { moreThan: RIGHTS_AT_MOST }))
-        expect((await server.records.get(ITEMS, folder.id))?.trashed_at).toBeNull()
+        const moreThan = { moreThan: MOST_SHARED_IN_A_TRASH }
+        expect(answer.text).toContain(sharedTooOften('trash', moreThan))
+        expect(trashedAt).toBeNull()
     })
 })
 
