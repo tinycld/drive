@@ -66,6 +66,10 @@ The **Shared with me** section of the sidebar lists everything other people have
 
 Removing access is immediate. If no other share gives access, the person keeps only the files that they own. Their **Shared with me** view updates within seconds, and any tab they had the file open in stops being usable on the next interaction.
 
+## When an admin takes Drive away
+
+A person whose access to Drive is **None** sees no files, also not those that are shared with them. The shares stay, and work again when the access comes back. Owners and admins always have access.
+
 ## Sharing with people without an account
 
 To share with people who don't have an account, use [public share links](help://drive:public-links) instead.

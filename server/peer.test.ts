@@ -1,15 +1,6 @@
 // A peer of drive, as text and calc are. The test starts a copy of the app with core, drive and the fixture package
 // `drivestub`.
-import {
-    cpSync,
-    globSync,
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    rmSync,
-    symlinkSync,
-    writeFileSync,
-} from 'node:fs'
+import { globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -27,39 +18,12 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+import { appWithStub, stubBinary } from '../tests/app-with-stub'
 
-const root = resolve(import.meta.dirname, '../../..')
 const drive = resolve(import.meta.dirname, '..')
 const ITEMS = 'drive/items'
 const COMMENTS = 'drivestub/comments'
 const COPIES = ['schema/drive-rules.ts', 'schema/through-group.ts']
-
-function appWithStub() {
-    const scratch = mkdtempSync(join(tmpdir(), 'drive-peer-'))
-    const app = join(scratch, 'app')
-    const appParts = ['package.json', 'tsconfig.json', 'users.ts', 'migrations', 'packages/core']
-    for (const path of appParts) cpSync(join(root, path), join(app, path), { recursive: true })
-    const copy = join(app, 'packages/drive')
-    const parts = ['manifest.ts', 'package.json', 'tsconfig.json', 'schema.ts', 'schema']
-    for (const part of [...parts, 'server', 'shared', 'migrations']) {
-        cpSync(join(drive, part), join(copy, part), { recursive: true })
-    }
-    const stub = join(app, 'packages/drivestub')
-    cpSync(join(drive, 'tests/fixtures/packages/drivestub'), stub, { recursive: true })
-    // `tsconfig.json` of a package extends this generated file
-    for (const pkg of [copy, stub]) writeFileSync(join(pkg, 'tsconfig.ferrobase.json'), '{}')
-    symlinkSync(join(root, 'node_modules'), join(app, 'node_modules'))
-    // `@ferrobase/client` is `link:../ferrobase/client`
-    symlinkSync(resolve(root, '../ferrobase'), join(scratch, 'ferrobase'))
-    // The copy has no web part, and `uniwind` asks for a style sheet
-    const packageFile = join(app, 'package.json')
-    const { dependencies, ...rest } = JSON.parse(readFileSync(packageFile, 'utf8'))
-    delete dependencies.uniwind
-    writeFileSync(packageFile, JSON.stringify({ ...rest, dependencies }))
-    mkdirSync(join(app, 'app'))
-    writeFileSync(join(app, 'app/index.tsx'), 'export default () => null\n')
-    return { dir: app, remove: () => rmSync(scratch, { recursive: true, force: true }) }
-}
 
 let app: ReturnType<typeof appWithStub>
 let server: TestServer
@@ -69,10 +33,9 @@ const temporary = mkdtempSync(join(tmpdir(), 'drive-peer-data-'))
 
 beforeAll(async () => {
     app = appWithStub()
-    const binary = process.env.FERROBASE_BIN ?? resolve(root, '../ferrobase/ferrobase')
     // The server makes its data directory below it, for `addSeat`
     vi.stubEnv('TMPDIR', temporary)
-    server = await startServer({ app: app.dir, env: 'test', binary }).finally(() =>
+    server = await startServer({ app: app.dir, env: 'test', binary: stubBinary() }).finally(() =>
         vi.unstubAllEnvs()
     )
     clients = testClients(server)
@@ -902,10 +865,9 @@ describe('a run that cannot finish', () => {
     let quickClients: ReturnType<typeof testClients>
 
     beforeAll(async () => {
-        const binary = process.env.FERROBASE_BIN ?? resolve(root, '../ferrobase/ferrobase')
         // A call then ends after 3 s, so the test does not wait for the 30 s of each try
         const settings = { 'serverCode.callLimitMs': '1000' }
-        quick = await startServer({ app: app.dir, env: 'test', binary, settings })
+        quick = await startServer({ app: app.dir, env: 'test', binary: stubBinary(), settings })
         quickClients = testClients(quick)
     })
 

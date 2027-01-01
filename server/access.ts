@@ -46,8 +46,23 @@ async function groupRoles(db: ReadDb, userId: string, itemId: string) {
 }
 
 /**
- * The strongest role of the user on one item, or null: no right, no such item, or a user who is disabled or gone. `db`
- * must have full authority. The role of the user comes from `users`: server code can hold an old one.
+ * As `mayReadPackage('drive')` of the read rules: only a row of the level `none` refuses, and it does not bind an owner
+ * or an admin. Not `packageAccessOf`, which also gives `none` for a guest with no row, who reads what is shared.
+ */
+async function isRefused(db: ReadDb, userId: string, role: string | undefined) {
+    if (role === 'owner' || role === 'admin') return false
+    const rows = await db.find('core/org_pkg_access', {
+        where: { user: { _eq: userId }, pkg: { _eq: 'drive' }, access: { _eq: 'none' } },
+        fields: [] as const,
+        limit: 1,
+    })
+    return rows.length > 0
+}
+
+/**
+ * The strongest role of the user on one item, or null: no right, no such item, a user who is disabled or gone, or one
+ * with the level `none` in drive. `db` must have full authority. The role of the user comes from `users`: server code
+ * can hold an old one.
  */
 export async function roleOn(
     db: ReadDb,
@@ -55,7 +70,7 @@ export async function roleOn(
     itemId: string
 ): Promise<ItemRole | null> {
     const account = await db.get('users', user.id, { fields: ['role', 'disabled'] as const })
-    if (account?.disabled !== false) return null
+    if (account?.disabled !== false || (await isRefused(db, user.id, account.role))) return null
     const item = await db.get('drive/items', itemId, { fields: ['owner'] as const })
     if (item === null) return null
     if (item.owner === user.id) return 'owner'

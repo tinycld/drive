@@ -15,6 +15,7 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - A folder with items of other people does not leave its tree, also when its owner moves it.
 - Only the owner of the top folder gets access to each item below it. So the end of a share ends the access to all that the person does not own.
 - A person loses a hidden (trashed) item. Its owner does not.
+- A person with the level `none` in drive reads nothing of drive. Each read rule has `mayReadPackage('drive')`, and `roleOn` gives null. An owner and an admin read as before.
 
 ## The tree and the trash
 
@@ -129,6 +130,8 @@ A package that knows a type of file gives its kind at the top of its server entr
 1. Copy `schema/drive-rules.ts` and `schema/through-group.ts` to `schema/` of the package, with no change. Use `canReadItem` and `canWriteItem` in its rules, and `relation('drive/items')` for the field.
 2. Name `drive` in `peerVersions` of its manifest.
 3. In server code, get the role of a user on an item with `roleOn` of `@tinycld/drive/server/access`.
+
+The two copied rules do not ask the level of drive. So a row of a peer stays readable for a person with the level `none` in drive, when the rules of the peer give it. The item itself, its file and `roleOn` are closed to that person. A peer adds `mayReadPackage` with its own name to its rules.
 
 ## Files
 

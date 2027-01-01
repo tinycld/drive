@@ -402,7 +402,13 @@ describe('a write that the user may not make', () => {
         ['the level readonly', () => limited('readonly')],
     ]
 
-    test.each(cases)('%s writes nothing, and no name is in the answer', async (_, make) => {
+    // With the level `none` the folder is not there for the person: a new name in it has no parent (409)
+    const statusesOf = (who: string, method: string) => {
+        if (who !== 'the level none') return [403, 404]
+        return method === 'PUT' || method === 'MKCOL' ? [409] : [404]
+    }
+
+    test.each(cases)('%s writes nothing, and no name is in the answer', async (who, make) => {
         const { owner, other, home } = await make()
         const before = (await rows(owner.user, ITEMS)).map(row => [row.name, row.updated]).sort()
         const path = (name: string) => `${home}/${encoded(name)}`
@@ -420,7 +426,7 @@ describe('a write that the user may not make', () => {
                 headers: { authorization: other.authorization, ...headers },
                 body: method === 'PUT' ? 'changed' : undefined,
             })
-            expect([403, 404], `${method} ${name}`).toContain(answer.status)
+            expect(statusesOf(who, method), `${method} ${name}`).toContain(answer.status)
             expect(await answer.text(), `${method} ${name}`).not.toContain('Secret')
         }
         await server.jobs.idle()
