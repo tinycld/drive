@@ -15,6 +15,8 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - A folder with items of other people does not leave its tree, also when its owner moves it.
 - Only the owner of the top folder gets access to each item below it. So the end of a share ends the access to all that the person does not own.
 - A person loses a hidden (trashed) item. Its owner does not.
+- A member of a group reads the shares and the rows of `drive/access` of that group. A guest does not.
+- An own item in a folder that the owner cannot read (after an offboard, or when a share of an editor ended) shows in My Files. The app gets the ids with `drive.strayItems` (at most 500) when My Files opens. So a right that ends while the page is open shows only after the next opening.
 - A person with the level `none` in drive reads nothing of drive. Each read rule has `mayReadPackage('drive')`, and `roleOn` gives null. An owner and an admin read as before.
 
 ## The tree and the trash

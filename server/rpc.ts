@@ -8,6 +8,7 @@ import { type CountShared, countShared } from './count-shared'
 import { documentKindOf } from './document-kinds'
 import { inviteTo } from './invite'
 import { changeLink, type LinkChange, makeLink } from './share/manage'
+import { strayItemsOf } from './stray'
 import { restoreItem, startDelete } from './trash'
 import { LABEL_CHARS, noFile, noItem, versionCalls } from './version-calls'
 
@@ -166,6 +167,13 @@ const countArgs = z.object({
 export const countSharedRows = rpc.define(
     'drive.countShared',
     async (args: CountShared, ctx) => countShared(ctx.admin.db, ctx.user, parsed(countArgs, args)),
+    { scope: 'read' }
+)
+
+/** Only the ids of own items, so the caller learns nothing of another person. With full authority, see `stray.ts`. */
+export const strayItems = rpc.define(
+    'drive.strayItems',
+    async (_args: null, ctx) => strayItemsOf(ctx.admin.db, ctx.user.id),
     { scope: 'read' }
 )
 

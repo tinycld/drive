@@ -143,9 +143,15 @@ const shares = collection({
         { fields: ['group_id'] },
     ],
     rules: {
+        // A member of the group of a share reads it: "Shared with me" lists by the shares
         read: row =>
             and(
-                or(ownsItem(row.item), ownsTree(row.item), eq(row.user, user.id)),
+                or(
+                    ownsItem(row.item),
+                    ownsTree(row.item),
+                    eq(row.user, user.id),
+                    throughGroup(row.group_id)
+                ),
                 mayReadPackage('drive')
             ),
         create: row => and(notGuest(), ownsItem(row.item)),
@@ -178,7 +184,12 @@ const access: CollectionDefinition<typeof accessFields, never> = collection({
         { fields: ['group_id'] },
     ],
     rules: {
-        read: row => and(or(eq(row.user, user.id), ownsItem(row.item)), mayReadPackage('drive')),
+        // A member of a group reads its rows: a screen then knows if the user can write into a folder
+        read: row =>
+            and(
+                or(eq(row.user, user.id), ownsItem(row.item), throughGroup(row.group_id)),
+                mayReadPackage('drive')
+            ),
     },
 })
 

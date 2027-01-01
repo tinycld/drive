@@ -1,6 +1,7 @@
 // The formats of the documents that the server can convert, and the reading of a stored file
 import { files } from 'ferrobase:server'
-import { mimeOf } from '../shared/mime'
+// By the package name: a relative import of `shared/` from server code makes the file server code, which the app refuses
+import { mimeOf } from '@tinycld/drive/shared/mime'
 
 // A larger file has no text, no picture and no export, until G160 of Ferrobase: the bytes are in the memory of the call
 export const CONVERT_BYTES_AT_MOST = 5 * 1024 * 1024
