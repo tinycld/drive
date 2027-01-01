@@ -65,7 +65,11 @@ When you revoke the link, or when it expires, the guest keeps the access. To end
 
 An open link gives its role to each person who proves an email address. While the link is open, a guest whose share is weaker than the link gets the role of the link back with a new code. This also applies when you made the share weaker or removed the person.
 
-To lower or remove the access of a guest for good, also close the link, or lower its role. Only the owner of the file can close its link, also when the file is in a folder of another person.
+To remove a guest for good, remove the person from the share, and also close the link or make it view-only.
+
+To lower the access of a guest for good, change the share, and also lower the role of the link.
+
+Only the owner of the file can close its link, also when the file is in a folder of another person.
 
 ## Sharing a folder by link
 
