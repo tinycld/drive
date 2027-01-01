@@ -41,7 +41,7 @@ Moving a folder to trash trashes everything inside it. Restoring the folder rest
 
 ## Recovering after permanent deletion
 
-You can't, from Drive. If your administrator has off-site backups of the PocketBase database and uploaded files, recovery requires restoring those backups; that's outside the app.
+You can't, from Drive.
 
 ## See also
 

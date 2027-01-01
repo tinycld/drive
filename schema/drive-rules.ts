@@ -1,3 +1,4 @@
+// copy-of: @tinycld/drive/schema/drive-rules.ts
 // The access to an item of drive, for the rules of another collection. Drive uses this file in its own schema. A peer
 // copies it to `schema/drive-rules.ts` with `schema/through-group.ts` beside it, with no change: a schema cannot import
 // a file of another package. The peer names `drive` as a required peer in its manifest.

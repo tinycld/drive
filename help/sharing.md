@@ -14,9 +14,9 @@ Right-click a file or folder and choose **Share**. Or select it and click the sh
 Type a name or email in the **Add people** input. As you type, matching people show up — pick one. For each person you add, choose a role:
 
 - **Viewer** — can open and download, but not edit, rename, move, or share further.
-- **Editor** — can do everything Viewer can do, plus edit the file's contents (e.g. edit cells in a Calc workbook), rename, move, and re-share.
+- **Editor** — can do everything Viewer can do, plus edit the file's contents (e.g. edit cells in a Calc workbook), rename, and move (see below).
 
-The file's creator is always the **Owner** — that role isn't assigned via this dialog. Owners can do everything an Editor can plus delete the file and change other people's roles.
+Each file has one **Owner**, at first the person who made it. That role isn't assigned via this dialog. Owners can do everything an Editor can, plus share the file, delete it and change other people's roles.
 
 Click **Send** to grant access. The other person now sees the file in their **Shared with me** section.
 
@@ -25,8 +25,8 @@ Click **Send** to grant access. The other person now sees the file in their **Sh
 Under the list of people in the share dialog is a **Groups** section. Choose
 **Add group**, pick a role, and pick a group. Everyone in the group gets that
 role on the file, including people who join the group later. Remove the group
-or change its role from the same section. Only the file's creator can manage
-its groups, the same as its people.
+or change its role from the same section. The same people can manage its
+groups as its people.
 
 A group can be an editor, commentor or viewer, never an owner. If someone is
 shared with directly and also through a group, the stronger role applies.
@@ -48,13 +48,23 @@ Sharing works the same way for folders. Granting someone access to a folder gran
 
 If a file and one of its ancestor folders both have explicit shares, the *broader* of the two roles wins for any given user.
 
+## The owner of the top folder
+
+The owner of the top folder sees everything in it, also the files that other people add in its subfolders. That person can change or end each share inside it. Only the owner of a file or folder can share it with more people.
+
+## Moving shared files
+
+- If you own the file, you can move it to your own folders or to a shared folder that you can edit.
+- If you don't own it, you can move it only between folders inside the same top folder, or between top folders of the same person, that you can edit. You can't move it to the top level.
+- A folder that holds files of other people can't leave its top folder, also when the folder is yours. Move their files out first.
+
 ## Shared with me
 
 The **Shared with me** section of the sidebar lists everything other people have given you access to. The files stay in the original owner's Drive — they're not copied. Edits you make (with Editor role) write back to the same file the owner sees.
 
 ## When you remove someone
 
-Removing access is immediate. Their **Shared with me** view updates within seconds, and any tab they had the file open in stops being usable on the next interaction.
+Removing access is immediate. If no other share gives access, the person keeps only the files that they own. Their **Shared with me** view updates within seconds, and any tab they had the file open in stops being usable on the next interaction.
 
 ## Sharing with people without an account
 
