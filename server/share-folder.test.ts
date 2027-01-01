@@ -3,7 +3,7 @@ import { newId, type Row } from '@ferrobase/client'
 import { proveShareContract } from '@tinycld/core/server/sharing/share-contract'
 import { type SignedInClient, update } from '@tinycld/core/server-test-helpers'
 import { strFromU8, unzipSync } from 'fflate'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import {
     addressOf,
     call,
@@ -17,6 +17,7 @@ import {
     makeLink,
     member,
     open,
+    openStoredFiles,
     packageLevel,
     type Session,
     SHARE,
@@ -369,7 +370,7 @@ describe('the zip of a link', () => {
         ])
     })
 
-    test('a visitor who stops in the middle frees the place of the stream', async () => {
+    test('a visitor who stops in the middle closes the file and frees the place', async () => {
         const alice = await member()
         const team = await folder(alice, 'Big')
         const bytes = new Uint8Array(30 * 1024 * 1024)
@@ -388,7 +389,10 @@ describe('the zip of a link', () => {
         // The server has two places: each round needs both again
         for (let round = 0; round < 3; round += 1) {
             const running = [await started(), await started()]
+            // The list of open files must see the file, or its absence below says nothing
+            expect(openStoredFiles()).not.toEqual([])
             for (const stop of running) stop.abort()
+            await vi.waitFor(() => expect(openStoredFiles()).toEqual([]))
         }
     })
 })
@@ -425,6 +429,32 @@ describe('the zip of a user', () => {
         expect(await zipAs(stranger, team.id)).toBe(404)
         expect(await zipAs(alice, inTrash.id)).toBe(404)
         expect(await zipAs(alice, newId())).toBe(404)
+    })
+
+    // The folder gives the user no row of the file any more, so the rules of the user refuse it
+    test('has no nested file that the user lost the row of, and not its name', async () => {
+        const [alice, bob] = [await member(), await member()]
+        const team = await folder(alice, 'Team')
+        await textFile(alice, 'a.txt', { parent: team.id })
+        const sub = await folder(alice, 'sub', { parent: team.id })
+        const secret = await textFile(alice, 'secret.txt', { parent: sub.id })
+        await share(alice, team, { user: bob.id })
+        await server.jobs.idle()
+        database(db =>
+            db
+                .prepare('DELETE FROM drive_access WHERE item = ? AND user = ?')
+                .run(secret.id, bob.id)
+        )
+        const asked = await bob.fetch('/api/drive/zip', {
+            method: 'POST',
+            body: JSON.stringify({ item: team.id }),
+        })
+        const { url } = (await asked.json()) as { url: string }
+        const answer = await visitor()(url)
+        const bytes = new Uint8Array(await answer.arrayBuffer())
+        expect(Object.keys(unzipSync(bytes))).toEqual(['a.txt', 'sub/'])
+        // The names of a zip are plain text in it
+        expect(Buffer.from(bytes).toString('latin1')).not.toContain('secret')
     })
 
     // A guest has no row of the package level, and reads what is shared with them

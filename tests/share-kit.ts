@@ -1,7 +1,8 @@
 // The helpers of the server tests of the public links, for `server/share-*.test.ts`. Only Vitest loads this file
-import { globSync, mkdtempSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, globSync, mkdtempSync, readdirSync, readlinkSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { newId, type Row } from '@ferrobase/client'
 import type { ShareUnderTest } from '@tinycld/core/server/sharing/share-contract'
@@ -46,6 +47,27 @@ export function shareServer(settings: Record<string, string> = {}) {
         await server?.stop()
         rmSync(temporary, { recursive: true, force: true })
     })
+}
+
+/** The stored files that the server holds open now. Linux has them in `/proc`, macOS gives them with `lsof`. */
+export function openStoredFiles(): string[] {
+    const descriptors = `/proc/${server.pid}/fd`
+    const targetOf = (name: string) => {
+        try {
+            return readlinkSync(join(descriptors, name))
+        } catch {
+            // Closed between the list and the read
+            return ''
+        }
+    }
+    const paths = existsSync(descriptors)
+        ? readdirSync(descriptors).map(targetOf)
+        : execFileSync('lsof', ['-p', String(server.pid), '-Fn'], { encoding: 'utf8' })
+              .split('\n')
+              .map(line => line.slice(1))
+    const own = basename(temporary)
+    // `<data>/files` has the bytes of the stored files
+    return paths.filter(path => path.includes(own) && path.includes('/files/'))
 }
 
 /** For a state that no screen makes, such as a link that ended. No rule and no hook runs. */
