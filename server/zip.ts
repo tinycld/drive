@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { countLinkDownload } from './share/count'
 import { findLinkIn, isInLink, type ShareDb } from './share/find'
 import { bodyOf, notFound, SCOPE, withSession } from './share/session'
+import { type Lease, leasedStream, takeLease, tooManyStreams } from './stream-lease'
 import { type Zip, zipOfFolder, zipOfUser } from './zip-tree'
 
 const ADDRESS_MS = 60_000
@@ -78,17 +79,20 @@ routes.post(
     { public: true }
 )
 
+/** `holder` counts the streams of the zip: the link, or the user. */
+const held = (zip: Zip, holder: string) => ('refusal' in zip ? zip : { ...zip, holder })
+
 /** The zip of the tree of now, or the answer when who asked for it can have it no more. */
 async function zipNow(db: RouteContext<true>['admin']['db'], asked: Asked) {
     if ('user' in asked) {
         const zip = await zipOfUser(db, asked.user, asked.item)
-        return zip ?? noAddress()
+        return zip ? held(zip, `user:${asked.user}`) : noAddress()
     }
     try {
         const find = findLinkIn(db)
         const { link } = await checkShareSession({ tokens }, SCOPE, asked.session, find)
         const folder = await linkedFolder(db, link.target, asked.folder)
-        return folder ? zipOfFolder(db, folder) : notFound()
+        return folder ? held(await zipOfFolder(db, folder), `link:${link.id}`) : notFound()
     } catch (error) {
         const refusal = shareRefusal(error)
         if (refusal === null) throw error
@@ -161,21 +165,6 @@ async function* zipParts(entries: readonly ZipEntry[]) {
     yield* parts.splice(0)
 }
 
-function streamOf(entries: readonly ZipEntry[]) {
-    const parts = zipParts(entries)
-    return new ReadableStream<Uint8Array>({
-        async pull(controller) {
-            const step = await parts.next()
-            if (step.done) controller.close()
-            else controller.enqueue(step.value)
-        },
-        // The visitor went away: this closes the open file
-        async cancel() {
-            await parts.return(undefined)
-        },
-    })
-}
-
 /** RFC 6266. The name has no control character and no separator. */
 function attachment(name: string) {
     const safe = `${safeSegment(name)}.zip`
@@ -187,8 +176,9 @@ function attachment(name: string) {
     return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`
 }
 
-const zipResponse = (zip: Exclude<Zip, { refusal: string }>) =>
-    new Response(streamOf(zip.entries), {
+const zipResponse = (zip: Exclude<Zip, { refusal: string }>, lease: Lease) =>
+    // A cancel closes the generator, and so the open file
+    new Response(leasedStream(zipParts(zip.entries), lease), {
         headers: {
             'Content-Type': 'application/zip',
             'Content-Disposition': attachment(zip.name),
@@ -215,11 +205,19 @@ routes.get(
         if (asked === null) return noAddress()
         // A HEAD must not use up the address
         if (request.method === 'HEAD') return new Response(null)
-        // Only one request deletes the entry, so only one gets the zip
-        if (!(await kv.delete(keyOf(token)))) return noAddress()
         const zip = await zipNow(db, asked)
-        if (zip instanceof Response) return zip
-        return 'refusal' in zip ? tooLarge(zip.refusal) : zipResponse(zip)
+        // Only one request deletes the entry, so only one gets the zip
+        const spendAddress = () => kv.delete(keyOf(token))
+        if (zip instanceof Response || 'refusal' in zip) {
+            if (!(await spendAddress())) return noAddress()
+            return zip instanceof Response ? zip : tooLarge(zip.refusal)
+        }
+        // The place comes before the use of the address, so that a refused request can try again with it
+        const lease = await takeLease(zip.holder)
+        if (lease === null) return tooManyStreams()
+        if (await spendAddress()) return zipResponse(zip, lease)
+        await lease.release()
+        return noAddress()
     },
     { public: true, stream: true }
 )

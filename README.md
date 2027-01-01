@@ -90,7 +90,13 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - One zip has at most 2,000 files and folders, 500 MB and 64 levels (`shared/limits.ts`), until G159 of Ferrobase. The plan says 10,000. Each file that `files.get` opened stays in the memory of the call until its end: measured 2027-01-01, 3,500 files of 1 kB pass and 4,000 end with "out of memory".
 - The bytes do not stay in the memory: with 500 MB in five files, the server had 278 MiB before and 279 MiB at the most. On a Mac with a load above 60, that zip took 85 s.
 - A file that is replaced or removed while the zip runs does not open any more. `_download_errors.txt` names it.
-- No limit holds the number of zips at one time for one link or for one network. Only the server does: a zip takes one place of the `stream` calls (`routes.streamCalls`, 16), which the downloads of `/share/file` need too. A request that finds no place gets 503 after 5 s.
+
+## Streams at one time
+
+- A zip and a file above 1 MiB of a link are `stream` answers. All stream answers of all packages share the places of the server: `routes.streamCalls`, 16 with one shared thread (G232 of Ferrobase). A request that finds no place gets 503 after 5 s.
+- So one link has at most 8 of them at one time, and one signed-in user has at most 8 zips (`server/stream-lease.ts`). The 9th gets 429 `too_many_downloads`. A zip address that got 429 stays good. A file of 1 MiB or less does not count.
+- A place is a lease in `kv`. The end, a cancel and an error of the stream free it. A lease of a stream that died ends after 10 minutes.
+- No limit holds over many links. A person who runs a server with many large downloads can set more places: `ferrobase serve --set routes.streamCalls=<number>`, or the key `routes.streamCalls` in the config file. Each place can hold memory for as long as a slow visitor reads.
 
 ## A person who leaves
 
