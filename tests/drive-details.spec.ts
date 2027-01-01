@@ -2,7 +2,7 @@
 
 import type { Page } from '@playwright/test'
 import { clickSidebarItem, expect, PHONE, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
-import { chooseAction, chooseFiles, item, openDriveAs, textFile } from './helpers'
+import { chooseAction, chooseFiles, item, openDriveAs, openItem, textFile } from './helpers'
 import { folderRow, insert } from './seed'
 
 const panel = (page: Page) => page.getByTestId('drive-detail-panel')
@@ -60,7 +60,7 @@ test('an item in the trash shows where it was', async ({ page, newMember, server
     const outer = await insert(own, 'drive/items', folderRow('Attic', member.id))
     await insert(own, 'drive/items', folderRow('Box', member.id, outer))
     await openDriveAs(page, member)
-    await item(page, 'Attic').click()
+    await openItem(page, 'Attic')
     await chooseAction(page, 'Box', 'Move to trash')
 
     await clickSidebarItem(page, 'Trash')

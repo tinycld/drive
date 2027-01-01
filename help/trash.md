@@ -9,6 +9,8 @@ order: 90
 
 Right-click a file or folder, or use its **⋯** button, and choose **Move to trash**. The owner of the item and each person who can edit it can do this. The item goes to the trash of its owner. When the item is not yours, the message says who can restore it.
 
+To move several items at once, [select them](help://drive:views-and-selection) and use the bar below the list, or press `Delete`. Several items go in one step: all of them, or none.
+
 When a person shared an item with you, **Remove from my files** in its **⋯** menu ends your own share. Drive asks first. The item stays for all other people. A share through a group, or of a folder above the item, has no such action.
 
 When a folder goes to the trash, all other people lose it at once, with everything inside it. The owner of each item keeps it. Items in the trash:

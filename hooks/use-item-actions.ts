@@ -16,15 +16,18 @@ const UNDO_MS = 10_000
 const tell = useToastStore.getState
 
 interface TrashOptions {
-    /** The user owns the tree, so the app can take the item back. */
+    /** The user owns the trees, so the app can take the items back. */
     canUndo: boolean
-    /** The name of the owner of the item. */
+    /** The name of the owner, for one item of another person. */
     ownerName?: string
 }
 
-/** The actions of an item that need no dialog. */
+const namesOf = (items: readonly ActionItem[]) =>
+    items.length === 1 ? `“${items[0]?.name}”` : `${items.length} items`
+
+/** The actions of items that need no dialog. */
 export function useItemActions() {
-    const items = usePackage('drive').collection(schema.items)
+    const collection = usePackage('drive').collection(schema.items)
     const shares = usePackage('drive').collection(schema.shares)
     const { connection: given, userId } = useFerrobase()
     const connection = given as Connection<Rpc>
@@ -32,64 +35,75 @@ export function useItemActions() {
 
     // The trash hides an item of another person from the owner of the tree, so only this call can take it back
     const undoTrash = useMutation({
-        mutationFn: async (id: string) => {
-            await connection.call('drive.restore', { item: id })
+        mutationFn: async (ids: string[]) => {
+            for (const id of ids) await connection.call('drive.restore', { item: id })
         },
     })
     const trash = useMutation({
-        mutationFn: ({ item }: TrashOptions & { item: ActionItem }) =>
-            writeTree({
+        mutationFn: ({ items }: TrashOptions & { items: readonly ActionItem[] }) => {
+            const ids = items.map(item => item.id)
+            return writeTree({
                 connection,
                 write: 'trash',
-                item: item.id,
+                items: ids,
                 save: () =>
-                    items
-                        .update(item.id, draft => {
+                    collection
+                        .update(ids, drafts => {
                             // The server gives its own time
-                            draft.trashed_at = Date.now()
+                            const at = Date.now()
+                            for (const draft of drafts) draft.trashed_at = at
                         })
                         .when('settled'),
-            }),
-        onSuccess: (_done, { item, canUndo, ownerName }) => {
+            })
+        },
+        onSuccess: (_done, { items, canUndo, ownerName }) => {
             // An own item is in the user's own trash
-            if (item.ownerId === userId) return
+            const others = items.filter(item => item.ownerId !== userId)
+            if (others.length === 0) return
             const title = 'Moved to trash'
+            const isOne = others.length === 1
             if (canUndo) {
+                const ids = others.map(item => item.id)
                 tell().addToast({
                     title,
-                    body: `“${item.name}” is in the trash of its owner.`,
+                    body: `${namesOf(others)} ${isOne ? 'is in the trash of its owner' : 'are in the trash of their owners'}.`,
                     variant: 'info',
                     duration: UNDO_MS,
-                    action: { label: 'Undo', onPress: () => undoTrash.mutate(item.id) },
+                    action: { label: 'Undo', onPress: () => undoTrash.mutate(ids) },
                 })
                 return
             }
             tell().addToast({
                 title,
-                body: `${ownerName || 'Its owner'} can restore it from the trash.`,
+                body: isOne
+                    ? `${ownerName || 'Its owner'} can restore it from the trash.`
+                    : 'Their owners can restore them from the trash.',
                 variant: 'info',
                 duration: UNDO_MS,
             })
         },
     })
     const restore = useMutation({
-        mutationFn: (id: string) =>
-            items.update(id, draft => {
-                draft.trashed_at = null
+        mutationFn: (ids: string[]) =>
+            collection.update(ids, drafts => {
+                for (const draft of drafts) draft.trashed_at = null
             }),
     })
     const leave = useMutation({
-        mutationFn: (shareId: string) => shares.delete(shareId),
+        mutationFn: (shareIds: string[]) => shares.delete(shareIds),
     })
     const deleteForever = useMutation({
-        mutationFn: async (item: ActionItem) => {
-            await connection.call('drive.deleteForever', { item: item.id })
+        mutationFn: async (items: readonly ActionItem[]) => {
+            for (const item of items) {
+                await connection.call('drive.deleteForever', { item: item.id })
+            }
         },
-        onSuccess: (_done, item) => {
-            // A job deletes, so the row goes some time later
+        onSuccess: (_done, items) => {
+            // A job deletes, so the rows go some time later
+            const go = items.length === 1 ? 'goes' : 'go'
             tell().addToast({
                 title: 'Deleting',
-                body: `“${item.name}” goes from the trash soon.`,
+                body: `${namesOf(items)} ${go} from the trash soon.`,
                 variant: 'info',
                 duration: 4000,
             })
@@ -97,12 +111,18 @@ export function useItemActions() {
     })
 
     return {
-        trash: (item: ActionItem, options: TrashOptions) => trash.mutate({ item, ...options }),
-        restore: restore.mutate,
-        leave: leave.mutate,
-        deleteForever: deleteForever.mutate,
+        trash: (items: readonly ActionItem[], options: TrashOptions) =>
+            trash.mutate({ items, ...options }),
+        restore: (ids: string[]) => restore.mutate(ids),
+        leave: (shareIds: string[]) => leave.mutate(shareIds),
+        deleteForever: (items: readonly ActionItem[]) => deleteForever.mutate(items),
         download: (item: ActionItem) => {
             if (db) void downloadItem(db, item)
+        },
+        /** One after the other: a browser and the share sheet of a device take one file at a time. */
+        downloadAll: async (items: readonly ActionItem[]) => {
+            if (!db) return
+            for (const item of items) await downloadItem(db, item)
         },
         exportTo: (item: ActionItem, to: ExportFormat) => {
             if (db) void exportItem(db, item, to)

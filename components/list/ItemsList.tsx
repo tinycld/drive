@@ -1,12 +1,14 @@
-import { FlashList } from '@shopify/flash-list'
+import { FlashList, type FlashListRef } from '@shopify/flash-list'
 import { DataTableHeader } from '@tinycld/core/client/components/DataTableHeader'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { type LayoutChangeEvent, View } from 'react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import { useFirstShown } from '../../hooks/use-first-shown'
+import type { DriveItem } from '../../hooks/use-items'
 import { ACTIONS_WIDTH, type ListColumns, listColumnsFor } from '../../lib/list-columns'
 import type { SortField } from '../../lib/list-sort'
+import { ListArea } from './ListArea'
 import { ListRowOrCard } from './ListRowOrCard'
 import { columnsOf } from './table-columns'
 
@@ -16,21 +18,25 @@ export function ItemsList({ page }: { page: DrivePage }) {
     const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)
     const columns = isPhone ? null : listColumnsFor(width)
     const onViewableItemsChanged = useFirstShown(page.marks.show)
+    const listRef = useRef<FlashListRef<DriveItem>>(null)
     return (
         <View className="min-h-0 flex-1" onLayout={onLayout}>
             <TableHead columns={columns} page={page} />
-            <FlashList
-                // A new order of the same rows does not always move the recycled rows
-                key={`${page.view.sort.field}:${page.view.sort.direction}`}
-                data={page.items}
-                extraData={[page.marks, columns]}
-                keyExtractor={item => item.id}
-                onViewableItemsChanged={onViewableItemsChanged}
-                contentContainerStyle={{ paddingHorizontal: columns ? 16 : 0 }}
-                renderItem={({ item }) => (
-                    <ListRowOrCard key={item.id} item={item} page={page} columns={columns} />
-                )}
-            />
+            <ListArea page={page} listRef={listRef}>
+                <FlashList
+                    ref={listRef}
+                    // A new order of the same rows does not always move the recycled rows
+                    key={`${page.view.sort.field}:${page.view.sort.direction}`}
+                    data={page.items}
+                    extraData={[page.marks, columns]}
+                    keyExtractor={item => item.id}
+                    onViewableItemsChanged={onViewableItemsChanged}
+                    contentContainerStyle={{ paddingHorizontal: columns ? 16 : 0 }}
+                    renderItem={({ item }) => (
+                        <ListRowOrCard key={item.id} item={item} page={page} columns={columns} />
+                    )}
+                />
+            </ListArea>
         </View>
     )
 }

@@ -30,3 +30,10 @@ export const folderRow = (name: string, owner: string, parent: string | null = n
     parent,
     is_folder: true,
 })
+
+/** The write of a file with no content. */
+export const fileOp = (name: string, owner: string, parent: string | null = null): Op => ({
+    op: 'insert',
+    collection: 'drive/items',
+    row: { id: newUserId(), name, owner, parent, is_folder: false },
+})

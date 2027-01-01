@@ -7,14 +7,16 @@ import { treeTimeoutText } from './tree-write-timeout'
 interface TreeWriteArgs {
     connection: Connection<Rpc>
     write: TreeWrite
-    item: string
+    items: readonly string[]
     /** The folder that a move goes to, or null for the root */
     parent?: string | null
     save: () => Promise<unknown>
 }
 
-async function countOf(args: TreeWriteArgs): Promise<SharedCount> {
-    const { connection, write, item, parent } = args
+const TOO_MANY = 'The server did not finish in time. Nothing changed. Take fewer items.'
+
+async function countOf(args: TreeWriteArgs, item: string): Promise<SharedCount> {
+    const { connection, write, parent } = args
     try {
         return (await connection.call('drive.countShared', { item, write, parent })).count
     } catch {
@@ -25,7 +27,8 @@ async function countOf(args: TreeWriteArgs): Promise<SharedCount> {
 
 /**
  * Runs a move or a move to the trash, which take all below a folder with them. Each such write of the app goes through
- * here. A write of a large shared tree can end with no answer in time, and then gets the text of the bound.
+ * here. Several items are one write: all or none. A write of a large shared tree can end with no answer in time, and
+ * then gets the text of the bound.
  */
 export async function writeTree(args: TreeWriteArgs) {
     try {
@@ -33,6 +36,9 @@ export async function writeTree(args: TreeWriteArgs) {
     } catch (error) {
         const timedOut = treeTimeoutText(error, args.write, null)
         if (timedOut === null) throw error
-        throw new UserError(treeTimeoutText(error, args.write, await countOf(args)) ?? timedOut)
+        const [item, ...more] = args.items
+        if (item === undefined || more.length > 0) throw new UserError(TOO_MANY)
+        const count = await countOf(args, item)
+        throw new UserError(treeTimeoutText(error, args.write, count) ?? timedOut)
     }
 }

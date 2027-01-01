@@ -7,7 +7,7 @@ order: 40
 
 ## Opening
 
-Click a folder to open it. On a wide desktop window, a click on a file shows it in the details panel (see below).
+On a phone, tap a folder to open it. On a wider screen, a click [selects](help://drive:views-and-selection) an item and a double-click opens a folder. On a wide desktop window, a click also shows the item in the details panel (see below).
 
 ## File actions
 

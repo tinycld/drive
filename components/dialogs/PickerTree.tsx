@@ -9,8 +9,8 @@ import { useItemsAccess } from '../../hooks/use-items-access'
 import { useSharedItems } from '../../hooks/use-shared-items'
 
 interface TreeProps {
-    /** The folder that moves: it does not go into itself */
-    excluded: string
+    /** The items that move: a folder does not go into itself */
+    excluded: ReadonlySet<string>
     chooser: ReturnType<typeof useChooseFolder>
 }
 
@@ -22,7 +22,7 @@ export function PickerTree({
 }: TreeProps & { parent: string | null; depth: number }) {
     const { folders } = useChildFolders(parent)
     const nodes = folders
-        .filter(folder => folder.id !== tree.excluded)
+        .filter(folder => !tree.excluded.has(folder.id))
         .map(folder => (
             <PickerNode key={folder.id} id={folder.id} name={folder.name} depth={depth} {...tree} />
         ))
@@ -32,7 +32,7 @@ export function PickerTree({
 /** The folders of other people that are shared with the user with the right to write. */
 export function SharedRoots(tree: TreeProps) {
     const { rows } = useSharedItems(true)
-    const folders = rows.filter(row => row.isFolder && row.id !== tree.excluded)
+    const folders = rows.filter(row => row.isFolder && !tree.excluded.has(row.id))
     // One set of queries for all roots: a query of each folder uses up the queries of the connection
     const { writable, isCut } = useItemsAccess(folders.map(folder => folder.id))
     const nodes = folders

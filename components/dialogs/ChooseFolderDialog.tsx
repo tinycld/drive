@@ -1,4 +1,3 @@
-import { useFerrobase } from '@ferrobase/client/react'
 import { Dialog } from '@tinycld/core/client/ui/dialog'
 import { HardDrive } from 'lucide-react-native'
 import { useChooseFolder } from '../../hooks/use-choose-folder'
@@ -7,27 +6,28 @@ import { PickerRow, PickerTree, SharedRoots } from './PickerTree'
 
 interface Props {
     mode: 'move' | 'copy' | 'restore'
-    item: ActionItem
+    items: ActionItem[]
     onClose: () => void
 }
 
 const TITLES = {
-    move: (name: string) => `Move “${name}”`,
-    copy: (name: string) => `Copy "${name}" to`,
+    move: (what: string) => `Move ${what}`,
+    copy: (what: string) => `Copy ${what} to`,
     restore: () => 'Original location has been removed, select alternative location',
 }
 const CONFIRM = { move: 'Move here', copy: 'Copy here', restore: 'Restore here' }
 
-export function ChooseFolderDialog({ mode, item, onClose }: Props) {
-    const chooser = useChooseFolder(mode, item, onClose)
-    const { userId } = useFerrobase()
+export function ChooseFolderDialog({ mode, items, onClose }: Props) {
+    const chooser = useChooseFolder(mode, items, onClose)
     // My Files is the root of the items of the user. Another person's item stays in the tree of its owner
-    const isOwn = item.ownerId === userId || mode === 'copy'
+    const isOwn = chooser.isOwn || mode === 'copy'
+    const what = items.length === 1 ? `“${items[0]?.name}”` : `${items.length} items`
+    const excluded = new Set(items.map(item => item.id))
     return (
         <Dialog
             isOpen
             onClose={onClose}
-            title={TITLES[mode](item.name)}
+            title={TITLES[mode](what)}
             size="md"
             testID="choose-folder-dialog"
         >
@@ -39,8 +39,8 @@ export function ChooseFolderDialog({ mode, item, onClose }: Props) {
                     isSelected={chooser.selected === null}
                     onPress={() => chooser.select(null)}
                 />
-                <OwnRoots isVisible={isOwn} excluded={item.id} chooser={chooser} />
-                <SharedRoots excluded={item.id} chooser={chooser} />
+                <OwnRoots isVisible={isOwn} excluded={excluded} chooser={chooser} />
+                <SharedRoots excluded={excluded} chooser={chooser} />
             </Dialog.Body>
             <Dialog.Footer>
                 <Dialog.CancelButton onPress={onClose} />
@@ -59,7 +59,7 @@ function OwnRoots({
     ...tree
 }: {
     isVisible: boolean
-    excluded: string
+    excluded: ReadonlySet<string>
     chooser: ReturnType<typeof useChooseFolder>
 }) {
     if (!isVisible) return null

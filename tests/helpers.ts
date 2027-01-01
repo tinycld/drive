@@ -9,8 +9,11 @@ export const heading = (page: Page, name: string) =>
 export const item = (page: Page, name: string) =>
     page.getByTestId(`drive-item-${name}`).filter({ visible: true })
 
+/** A wide window opens with a double click: one click selects. A phone opens with one press. */
 export async function openItem(page: Page, name: string) {
-    await item(page, name).click()
+    const isPhone = (page.viewportSize()?.width ?? 0) < 768
+    if (isPhone) await item(page, name).click()
+    else await item(page, name).dblclick()
     await expect(heading(page, name)).toBeVisible()
 }
 
@@ -64,7 +67,8 @@ export async function makeFolder(page: Page, name: string) {
 export async function submitName(page: Page, name: string, button: string) {
     const input = page.getByTestId('drive-name-prompt-input')
     await input.fill(name)
-    await page.getByRole('button', { name: button, exact: true }).click()
+    // The bar of a selection can have a button of the same name
+    await page.getByRole('dialog').getByRole('button', { name: button, exact: true }).click()
     await expect(input).toHaveCount(0)
 }
 

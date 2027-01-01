@@ -3,18 +3,18 @@ import { EmptyState } from '@tinycld/core/client/components/EmptyState'
 import type { Href } from 'one'
 import { View } from 'react-native'
 import { useDrivePage } from '../../hooks/use-drive-page'
-import { useNewFolderShortcut } from '../../hooks/use-new-folder-shortcut'
 import { type Section, sectionHref } from '../../lib/drive-hrefs'
 import { DetailsPanel } from '../details/DetailsPanel'
+import { DragLayer } from '../dnd/DragLayer'
 import { ItemsBody } from './ItemsBody'
 import { ListHeader } from './ListHeader'
+import { SelectionBar } from './SelectionBar'
 import { TreeDropZone } from './TreeDropZone'
 import { UploadRows } from './UploadRows'
 
 /** One page of the list: a section, or a folder of My Files. */
 export function SectionPage({ section, folder }: { section: Section; folder: string | null }) {
     const page = useDrivePage(section, folder)
-    useNewFolderShortcut(folder, page.canUpload)
     if (page.isGone) return <GoneFolder />
     const shownIds = page.items.map(item => item.id)
     return (
@@ -33,9 +33,11 @@ export function SectionPage({ section, folder }: { section: Section; folder: str
                         isVisible={section === 'files'}
                     />
                     <ItemsBody page={page} />
+                    <SelectionBar page={page} />
                 </TreeDropZone>
             </View>
             <DetailsPanel page={page} />
+            <DragLayer />
         </View>
     )
 }

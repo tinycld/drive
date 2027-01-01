@@ -12,7 +12,7 @@ Click the **New folder** button above the list, or **New** in the sidebar and th
 ## Navigating folders
 
 - **Sidebar tree** — your folders under **My Files** expand and collapse. Click a folder name to go to it; click the arrow to expand without going there.
-- **Folder view** — click a folder in the list or grid to open it.
+- **Folder view** — on a wide screen, double-click a folder in the list or grid to open it. On a phone, tap it.
 - **Breadcrumbs** — on a wide window, the path above the list (such as `My Files / Projects`) takes you back to a folder above. On a phone, use **Go up**.
 - **Back button** — your browser's back button reverses the last navigation.
 
@@ -23,6 +23,8 @@ Right-click the folder, or use its **⋯** button, and choose **Rename**. To ren
 ## Moving folders and files
 
 Right-click the item, or use its **⋯** button, and choose **Move**. Then pick a folder: **My Files**, one of your folders, or a folder that is shared with you and that you can edit. See [Moving shared files](help://drive:sharing) for the items of other people.
+
+You can also [drag items into a folder](help://drive:views-and-selection), or move several selected items at once.
 
 A move keeps the versions, the links and the own shares of the item. The access that came from the old folder ends, and the shares of the new folder apply.
 

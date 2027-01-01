@@ -63,6 +63,7 @@ export function useDrivePage(section: Section, folder: string | null) {
         /** A file goes into a folder or into My Files, so the other lists have no upload. */
         canUpload: rights.canWriteFolder && section === 'files' && !path.isGone,
         toggleStar: mutations.toggleStar,
+        setStar: mutations.setStar,
         open: (id: string) => {
             setSearchQuery('')
             openFolder(id)

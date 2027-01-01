@@ -1,23 +1,29 @@
 import { Pressable, Text, View } from 'react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import type { DriveItem } from '../../hooks/use-items'
+import { useRow } from '../../hooks/use-row'
+import { Receiving } from '../dnd/Receiving'
 import { ItemContextMenu, MoreButton } from './ItemMenu'
 import { ItemThumb } from './ItemThumb'
 import { SharedMark, StarButton } from './RowButtons'
-import { pressOf } from './row-press'
 import { textsOf } from './row-texts'
 
 export function GridCard({ item, page }: { item: DriveItem; page: DrivePage }) {
     const texts = textsOf(item, page)
+    const row = useRow(item, page)
     return (
         <ItemContextMenu item={item} page={page}>
             <Pressable
                 testID={`drive-item-${item.name}`}
                 accessibilityLabel={texts.label}
-                onPress={pressOf(item, page)}
-                className="h-[168px] gap-1.5 rounded-xl border border-border bg-background p-2"
+                {...row.props}
+                className={`h-[168px] gap-1.5 rounded-xl border border-border p-2 ${row.tone}`}
             >
-                <View className="flex-1 items-center justify-center overflow-hidden">
+                <Receiving isVisible={row.isReceiving} />
+                <View
+                    {...row.handle}
+                    className="flex-1 items-center justify-center overflow-hidden"
+                >
                     <ItemThumb item={item} size={item.isFolder ? 64 : 110} />
                 </View>
                 <View className="flex-row items-center gap-1.5">

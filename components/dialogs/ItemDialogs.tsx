@@ -19,14 +19,16 @@ export function ItemDialogs() {
         return <RenameDialog key={opened} item={dialog.item} onClose={close} />
     }
     if (dialog.kind === 'delete') {
-        return <DeleteForeverDialog key={opened} item={dialog.item} onClose={close} />
+        return <DeleteForeverDialog key={opened} items={dialog.items} onClose={close} />
     }
     if (dialog.kind === 'share') {
         return <ShareDialog key={opened} item={dialog.item} onClose={close} />
     }
     if (dialog.kind === 'leave') {
-        const { item, shareId } = dialog
-        return <LeaveDialog key={opened} item={item} shareId={shareId} onClose={close} />
+        const { items, shareIds } = dialog
+        return <LeaveDialog key={opened} items={items} shareIds={shareIds} onClose={close} />
     }
-    return <ChooseFolderDialog key={opened} mode={dialog.kind} item={dialog.item} onClose={close} />
+    return (
+        <ChooseFolderDialog key={opened} mode={dialog.kind} items={dialog.items} onClose={close} />
+    )
 }

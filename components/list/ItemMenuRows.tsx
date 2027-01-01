@@ -61,24 +61,29 @@ function ListedRows({ item, page }: Props) {
             <EditRows
                 isVisible={rights.canEdit}
                 onRename={() => openDialog({ kind: 'rename', item })}
-                onMove={() => openDialog({ kind: 'move', item })}
+                onMove={() => openDialog({ kind: 'move', items: [item] })}
             />
             <CopyRows
                 isVisible={rights.canWrite && !item.isFolder}
                 onCopy={() =>
-                    copy({ item, parent: rights.canWriteParent ? item.parent || null : null })
+                    copy({
+                        items: [item],
+                        parent: rights.canWriteParent ? item.parent || null : null,
+                    })
                 }
-                onCopyTo={() => openDialog({ kind: 'copy', item })}
+                onCopyTo={() => openDialog({ kind: 'copy', items: [item] })}
             />
             <TrashRow
                 isVisible={rights.canEdit}
                 onSelect={() =>
-                    actions.trash(item, { canUndo: rights.isTreeOwner, ownerName: owner?.name })
+                    actions.trash([item], { canUndo: rights.isTreeOwner, ownerName: owner?.name })
                 }
             />
             <LeaveRow
                 shareId={rights.ownShare}
-                onSelect={shareId => openDialog({ kind: 'leave', item, shareId })}
+                onSelect={shareId =>
+                    openDialog({ kind: 'leave', items: [item], shareIds: [shareId] })
+                }
             />
         </>
     )
@@ -168,8 +173,8 @@ function TrashRows({ item }: { item: DriveItem }) {
     const isFolderGone = useTrashedFolder(item.parent || null)
     if (!rights.canWrite) return <InfoRow itemId={item.id} />
     const restore = () => {
-        if (isFolderGone) openDialog({ kind: 'restore', item })
-        else actions.restore(item.id)
+        if (isFolderGone) openDialog({ kind: 'restore', items: [item] })
+        else actions.restore([item.id])
     }
     return (
         <>
@@ -184,7 +189,7 @@ function TrashRows({ item }: { item: DriveItem }) {
                 label="Delete permanently"
                 icon={Trash2}
                 isDestructive
-                onSelect={() => openDialog({ kind: 'delete', item })}
+                onSelect={() => openDialog({ kind: 'delete', items: [item] })}
             />
         </>
     )

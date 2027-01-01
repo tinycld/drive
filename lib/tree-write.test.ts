@@ -10,7 +10,7 @@ const run = (error: unknown, call: () => Promise<unknown>) =>
     writeTree({
         connection: connectionOf(call),
         write: 'trash',
-        item: 'a',
+        items: ['a'],
         save: () => Promise.reject(error),
     })
 
@@ -29,5 +29,31 @@ describe('a write of a tree', () => {
     test('another error stays as it is', async () => {
         const refused = new Error('This is in the trash.')
         await expect(run(refused, async () => ({ count: 1 }))).rejects.toBe(refused)
+    })
+})
+
+describe('a write of several items', () => {
+    const items = ['a', 'b']
+
+    test('one that did not end in time says that nothing changed', async () => {
+        const call = vi.fn(async () => ({ count: 1 }))
+        const failed = writeTree({
+            connection: connectionOf(call),
+            write: 'move',
+            items,
+            save: () => Promise.reject(timeout),
+        })
+        await expect(failed).rejects.toThrow('Nothing changed. Take fewer items.')
+    })
+
+    test('another error stays as it is', async () => {
+        const refused = new Error('This is in the trash.')
+        const failed = writeTree({
+            connection: connectionOf(async () => ({ count: 1 })),
+            write: 'move',
+            items,
+            save: () => Promise.reject(refused),
+        })
+        await expect(failed).rejects.toBe(refused)
     })
 })

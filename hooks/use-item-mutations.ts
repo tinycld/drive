@@ -20,5 +20,26 @@ export function useItemMutations(marks: RowMarks) {
             })
         },
     })
-    return { toggleStar: (itemId: string) => toggleStar.mutate(itemId) }
+    // The rows of the marks cover the items near the screen. An item with no row there gets one
+    const setStar = useMutation({
+        mutationFn: function* ({ ids, isStarred }: { ids: string[]; isStarred: boolean }) {
+            if (!userId) return
+            const added = ids.filter(id => !marks.stateByItem.has(id))
+            const changed = ids.flatMap(id => marks.stateByItem.get(id)?.id ?? [])
+            if (changed.length > 0) {
+                yield states.update(changed, drafts => {
+                    for (const draft of drafts) draft.is_starred = isStarred
+                })
+            }
+            if (isStarred && added.length > 0) {
+                yield states.insert(
+                    added.map(item => ({ id: newId(), item, user: userId, is_starred: true }))
+                )
+            }
+        },
+    })
+    return {
+        toggleStar: (itemId: string) => toggleStar.mutate(itemId),
+        setStar: (ids: string[], isStarred: boolean) => setStar.mutate({ ids, isStarred }),
+    }
 }

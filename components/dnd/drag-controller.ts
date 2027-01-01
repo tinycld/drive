@@ -1,0 +1,117 @@
+// One drag at a time, from its start to its drop. A row can leave the screen during the drag, so all the drag needs is
+// here and in the store, not in the component of the row
+import { Platform, type ViewInstance } from 'react-native'
+import type { DriveItem } from '../../hooks/use-items'
+import type { ActionItem } from '../../lib/action-item'
+import { isMenuHold, movableIds } from '../../lib/dnd'
+import type { Point } from '../../lib/marquee'
+import { markDragPress } from './drag-press'
+import { type Drag, useDragStore } from './drag-store'
+import { edgeScroll, stopEdgeScroll } from './edge-scroll'
+import { measure, measureAll, targetAt, targets } from './targets'
+
+// A finger moves this far before the drag of a device shows
+const DEVICE_SLOP = 10
+
+interface Start {
+    items: ActionItem[]
+    source: DriveItem
+    view: Drag['view']
+    sourceView: ViewInstance | null
+    /** Where the press was. */
+    press: Point
+    onDrop: (items: ActionItem[], folder: string | null) => void
+}
+
+interface Running extends Start {
+    pointer: Point
+    pressedAt: number
+    isShown: boolean
+    size: { grabX: number; grabY: number; width: number; height: number } | null
+}
+
+let running: Running | null = null
+
+function show() {
+    if (!running?.isShown || !running.size) return
+    const { items, source, view, pointer, size } = running
+    useDragStore.getState().set({ items, source, view, ...pointer, ...size })
+}
+
+function hitTest() {
+    if (!running) return
+    useDragStore.getState().setOver(targetAt(running.pointer, running.items))
+}
+
+export function startDrag(start: Start) {
+    const pressedAt = Date.now()
+    const drag: Running = {
+        ...start,
+        pointer: start.press,
+        pressedAt,
+        // On the web a drag starts with a move. On a device it starts with a hold, and shows with the first move
+        isShown: Platform.OS === 'web',
+        size: null,
+    }
+    running = drag
+    void Promise.all([measure(start.sourceView), measureAll()]).then(([rect]) => {
+        if (running !== drag || !rect) return
+        drag.size = {
+            grabX: drag.press.x - rect.left,
+            grabY: drag.press.y - rect.top,
+            width: rect.right - rect.left,
+            height: rect.bottom - rect.top,
+        }
+        show()
+        hitTest()
+    })
+}
+
+export function moveDrag(pointer: Point) {
+    if (!running) return
+    running.pointer = pointer
+    if (!running.isShown) {
+        const { press, pressedAt } = running
+        if (Math.hypot(pointer.x - press.x, pointer.y - press.y) < DEVICE_SLOP) return
+        // The menu of the row is open: this press is not a drag
+        if (isMenuHold(pressedAt, Date.now())) return cancelDrag()
+        running.isShown = true
+    }
+    show()
+    hitTest()
+    edgeScroll(
+        () => running?.pointer ?? pointer,
+        () => void measureAll().then(hitTest)
+    )
+}
+
+export function cancelDrag() {
+    if (running) markDragPress(running.source.id, Date.now())
+    running = null
+    stopEdgeScroll()
+    useDragStore.getState().set(null)
+}
+
+/** True for a drag that showed: else the press is a tap. */
+export function endDrag(pointer: Point) {
+    const drag = running
+    if (!drag) return true
+    if (!drag.isShown) {
+        running = null
+        return isMenuHold(drag.pressedAt, Date.now())
+    }
+    drag.pointer = pointer
+    cancelDrag()
+    // The list can have moved since the last measure
+    void measureAll().then(() => {
+        const key = targetAt(pointer, drag.items)
+        const folder = key ? targets.get(key)?.folder() : undefined
+        if (!folder) return
+        const moved = new Set(movableIds(drag.items, folder))
+        drag.onDrop(
+            drag.items.filter(item => moved.has(item.id)),
+            folder.folder
+        )
+    })
+    return true
+}

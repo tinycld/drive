@@ -8,12 +8,22 @@ import { Pressable, Text, View } from 'react-native'
 import { useChildFolders } from '../hooks/use-folder-tree'
 import { folderHref, openFolder } from '../lib/drive-hrefs'
 import { useDriveUIStore } from '../stores/drive-ui-store'
+import { DropView } from './dnd/DropView'
 
 /** The folders of one level. Each level is read when its folder opens. */
-export function FolderTree({ parent, depth }: { parent: string | null; depth: number }) {
+export function FolderTree({
+    parent,
+    depth,
+    above = [],
+}: {
+    parent: string | null
+    depth: number
+    /** The folders above this level, for a drag. */
+    above?: readonly string[]
+}) {
     const { folders, isCut } = useChildFolders(parent)
     const nodes = folders.map(folder => (
-        <FolderNode key={folder.id} id={folder.id} name={folder.name} depth={depth} />
+        <FolderNode key={folder.id} id={folder.id} name={folder.name} depth={depth} above={above} />
     ))
     return (
         <View>
@@ -35,7 +45,14 @@ function CutNotice({ isVisible, depth }: { isVisible: boolean; depth: number }) 
     )
 }
 
-function FolderNode({ id, name, depth }: { id: string; name: string; depth: number }) {
+interface NodeProps {
+    id: string
+    name: string
+    depth: number
+    above: readonly string[]
+}
+
+function FolderNode({ id, name, depth, above }: NodeProps) {
     const isOpen = useDriveUIStore(s => s.openFolders[id] ?? false)
     const setFolderOpen = useDriveUIStore(s => s.setFolderOpen)
     const setSearchQuery = useDriveUIStore(s => s.setSearchQuery)
@@ -56,35 +73,42 @@ function FolderNode({ id, name, depth }: { id: string; name: string; depth: numb
 
     return (
         <View>
-            <View className="flex-row items-center" style={{ paddingLeft: depth * 16 }}>
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${isOpen ? 'Close' : 'Expand'} ${name}`}
-                    aria-expanded={isOpen}
-                    className={`items-center justify-center p-1 ${touchTarget}`}
-                    onPress={() => setFolderOpen(id, !isOpen)}
-                >
-                    <Chevron size={14} color={color} />
-                </Pressable>
-                <Pressable
-                    testID={`drive-folder-${name}`}
-                    accessibilityRole="button"
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`min-w-0 flex-1 flex-row items-center gap-1.5 rounded-lg py-1.5 pr-3 ${touchTarget}`}
-                    onPress={open}
-                >
-                    <Folder size={16} color={color} />
-                    <Text numberOfLines={1} className="flex-1 text-xs text-foreground">
-                        {name}
-                    </Text>
-                </Pressable>
-            </View>
-            <Children id={id} depth={depth} isVisible={isOpen} />
+            <DropView folder={{ folder: id, above }}>
+                <View className="flex-row items-center" style={{ paddingLeft: depth * 16 }}>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${isOpen ? 'Close' : 'Expand'} ${name}`}
+                        aria-expanded={isOpen}
+                        className={`items-center justify-center p-1 ${touchTarget}`}
+                        onPress={() => setFolderOpen(id, !isOpen)}
+                    >
+                        <Chevron size={14} color={color} />
+                    </Pressable>
+                    <Pressable
+                        testID={`drive-folder-${name}`}
+                        accessibilityRole="button"
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`min-w-0 flex-1 flex-row items-center gap-1.5 rounded-lg py-1.5 pr-3 ${touchTarget}`}
+                        onPress={open}
+                    >
+                        <Folder size={16} color={color} />
+                        <Text numberOfLines={1} className="flex-1 text-xs text-foreground">
+                            {name}
+                        </Text>
+                    </Pressable>
+                </View>
+            </DropView>
+            <Children id={id} depth={depth} isVisible={isOpen} above={above} />
         </View>
     )
 }
 
-function Children({ id, depth, isVisible }: { id: string; depth: number; isVisible: boolean }) {
+function Children({
+    id,
+    depth,
+    above,
+    isVisible,
+}: Omit<NodeProps, 'name'> & { isVisible: boolean }) {
     if (!isVisible) return null
-    return <FolderTree parent={id} depth={depth + 1} />
+    return <FolderTree parent={id} depth={depth + 1} above={[...above, id]} />
 }

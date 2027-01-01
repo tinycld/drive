@@ -3,9 +3,14 @@ import { useDeleteCount } from '../../hooks/use-delete-count'
 import { useItemActions } from '../../hooks/use-item-actions'
 import type { ActionItem } from '../../lib/action-item'
 
-export function DeleteForeverDialog({ item, onClose }: { item: ActionItem; onClose: () => void }) {
+interface Props {
+    items: ActionItem[]
+    onClose: () => void
+}
+
+export function DeleteForeverDialog({ items, onClose }: Props) {
     const { deleteForever } = useItemActions()
-    const message = useDeleteCount(item)
+    const message = useDeleteCount(items)
     return (
         <ConfirmDialog
             isOpen
@@ -15,7 +20,7 @@ export function DeleteForeverDialog({ item, onClose }: { item: ActionItem; onClo
             confirmLabel="Delete permanently"
             isDestructive
             onConfirm={() => {
-                deleteForever(item)
+                deleteForever(items)
                 onClose()
             }}
         />

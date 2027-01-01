@@ -3,18 +3,25 @@ import { Pressable, Text, View } from 'react-native'
 import type { Crumb } from '../../hooks/use-breadcrumb'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import { openSection } from '../../lib/drive-hrefs'
+import { DropView } from '../dnd/DropView'
+
+const idsOf = (crumbs: readonly Crumb[]) => crumbs.map(crumb => crumb.id)
 
 /** The folders above the one of the page, in a wide window. A phone has "Go up". */
 export function Breadcrumb({ page, isVisible }: { page: DrivePage; isVisible: boolean }) {
     if (!isVisible) return null
     // The last one is the heading of the page
     const above: Crumb[] = page.crumbs.slice(0, -1)
-    const crumbs = above.map(crumb => (
-        <CrumbButton key={crumb.id} name={crumb.name} onPress={() => page.open(crumb.id)} />
+    const crumbs = above.map((crumb, at) => (
+        <DropView key={crumb.id} folder={{ folder: crumb.id, above: idsOf(above.slice(0, at)) }}>
+            <CrumbButton name={crumb.name} onPress={() => page.open(crumb.id)} />
+        </DropView>
     ))
     return (
         <View className="flex-row flex-wrap items-center">
-            <CrumbButton name="My Files" onPress={() => openSection('files')} />
+            <DropView folder={{ folder: null, above: [] }}>
+                <CrumbButton name="My Files" onPress={() => openSection('files')} />
+            </DropView>
             {crumbs}
         </View>
     )

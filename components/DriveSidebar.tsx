@@ -25,6 +25,7 @@ import { openSection, SECTION_TITLES, type Section, sectionHref } from '../lib/d
 import { useDriveUIStore } from '../stores/drive-ui-store'
 import { useItemDialogStore } from '../stores/item-dialog-store'
 import { DriveStorageLine } from './DriveStorageLine'
+import { DropView } from './dnd/DropView'
 import { FolderTree } from './FolderTree'
 import { usePickUpload } from './list/UploadButton'
 
@@ -41,7 +42,9 @@ export function DriveSidebar() {
     return (
         <SidebarNav>
             <NewMenu folder={folder} isVisible={canWriteFolder} />
-            <SectionItem section="files" icon={HardDrive} />
+            <DropView folder={{ folder: null, above: [] }}>
+                <SectionItem section="files" icon={HardDrive} />
+            </DropView>
             <FolderTree parent={null} depth={0} />
             <SidebarDivider />
             <SectionItem section="shared" icon={UserPlus} />

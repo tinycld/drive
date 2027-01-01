@@ -11,6 +11,9 @@ export function deleteText(
     return `“${item.name}”${within(count, atMost)} will be ${end} ${alone}`
 }
 
+export const deleteManyText = (count: number) =>
+    `${count} items will be deleted permanently, and all in their folders. You cannot undo this.`
+
 function within(count: number | null, atMost: number) {
     if (count === null) return ' and all in it'
     if (count === 0) return ''
