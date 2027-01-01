@@ -261,6 +261,74 @@ describe('a peer of drive', () => {
         expect(moved?.parent).toBe(inside.id)
     })
 
+    test('a peer keeps the content of now as a version, one time for each file', async () => {
+        const owner = await member()
+        const upload = async (text: string) => {
+            const answer = await owner.fetch('/api/files', {
+                method: 'POST',
+                headers: { 'content-type': 'text/plain', 'x-file-name': 'a.txt' },
+                body: text,
+            })
+            return ((await answer.json()) as { id: string }).id
+        }
+        const item = await make(owner, { file: await upload('one'), size: 3 })
+        const keep = async (input: Row) =>
+            (await owner.connection.call(
+                'drivestub.keep' as never,
+                { item: item.id, ...input } as never
+            )) as unknown as Row
+        const versions = async () =>
+            (await rows(owner, 'drive/versions')).filter(row => row.item === item.id)
+        const editors: Row[] = [{ user: owner.id, name: 'Ann' }, { name: 'A guest' }]
+        const auto = { source: 'auto', editors, state: await upload('state') }
+
+        expect(await keep(auto)).toEqual({ version: expect.any(String) })
+        // A job that runs again
+        expect(await keep({ source: 'auto' })).toEqual({ skipped: 'same_file' })
+        const [first] = await versions()
+        expect(first).toMatchObject({ source: 'auto', editors, owner: owner.id, size: 3 })
+        expect(first?.state).toBe(auto.state)
+        // A person can name the same content
+        expect(await keep({ source: 'user', label: 'Draft' })).toEqual({
+            version: expect.any(String),
+        })
+        expect(await versions()).toHaveLength(2)
+
+        await update(owner, ITEMS, item.id, { file: await upload('two'), size: 3 })
+        expect(await keep({ source: 'auto' })).toEqual({ version: expect.any(String) })
+
+        const folder = await make(owner, { is_folder: true })
+        const ofFolder = (await owner.connection.call(
+            'drivestub.keep' as never,
+            { item: folder.id, source: 'auto' } as never
+        )) as unknown
+        expect(ofFolder).toEqual({ skipped: 'no_file' })
+    })
+
+    test('an item follows its own choice of automatic versions, else the organization', async () => {
+        const owner = await member()
+        const item = await make(owner)
+        const isOn = async () =>
+            (await owner.connection.call(
+                'drivestub.autoOn' as never,
+                item.id as never
+            )) as unknown as boolean
+        const choose = (auto_versions: string | null) =>
+            update(owner, ITEMS, item.id, { auto_versions })
+        const setting = { id: newId(), app: 'drive', name: 'auto_versions_default' }
+
+        expect(await isOn()).toBe(false)
+        await insert(manager, 'core/settings', { ...setting, value: true })
+        expect(await isOn()).toBe(true)
+        await choose('off')
+        expect(await isOn()).toBe(false)
+        await update(manager, 'core/settings', setting.id, { value: false })
+        await choose('on')
+        expect(await isOn()).toBe(true)
+        await choose(null)
+        expect(await isOn()).toBe(false)
+    })
+
     test('a group gives a guest nothing', async () => {
         const owner = await member()
         const guest = await clients.signIn('guest')

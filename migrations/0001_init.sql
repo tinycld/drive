@@ -151,6 +151,7 @@ CREATE TABLE "drive_versions" (
     "owner" TEXT NOT NULL REFERENCES "users"("id") ON DELETE RESTRICT,
     "size" INTEGER NOT NULL DEFAULT 0 CONSTRAINT "ck_drive_versions_size" CHECK ("size" BETWEEN -9007199254740991 AND 9007199254740991),
     "source" TEXT NOT NULL CONSTRAINT "ck_drive_versions_source" CHECK ("source" IN ('upload', 'user', 'auto')),
+    "source_file" TEXT,
     "state" TEXT CONSTRAINT "ck_drive_versions_state" CHECK (length("state") = 26),
     "_version" INTEGER NOT NULL DEFAULT 1,
     "_seq" INTEGER NOT NULL DEFAULT 0
