@@ -425,3 +425,193 @@ describe('a move below a folder that a spread has not reached', () => {
         expect(await sees(alice, [late, inner, deep])).toEqual([false, false, false])
     })
 })
+
+const shareRow = (item: { id: string }, user: { id: string }, role = 'editor') => ({
+    id: newId(),
+    item: item.id,
+    user: user.id,
+    role,
+})
+
+const accessOf = (item: { id: string }) =>
+    database(db =>
+        db
+            .prepare(
+                'SELECT share, role, can_write, hidden FROM drive_access WHERE item = ? ORDER BY share'
+            )
+            .all(item.id)
+            .map(row => ({ ...row }))
+    )
+
+const inOrder = <T>(ops: T[], isReversed: boolean) => (isReversed ? [...ops].reverse() : ops)
+
+// The two collections of one write have their `beforeCommit` hooks apart, so a share can be decided before the tree of
+// the write is complete
+describe.each([
+    ['the share first', false],
+    ['the share last', true],
+])('a share and a write of the tree in one write, %s', (_name, isReversed) => {
+    async function parts() {
+        const alice = await member()
+        const bob = await member()
+        const shared = await makeFolder(alice)
+        return { alice, bob, shared, grant: shareRow(shared, bob) }
+    }
+
+    test('a folder that moves into the shared folder gives its files', async () => {
+        const { alice, bob, shared, grant } = await parts()
+        const moved = await makeFolder(alice)
+        const child = await make(alice, { parent: moved.id })
+        await alice.connection.write(
+            inOrder(
+                [
+                    { op: 'insert' as const, collection: SHARES, row: grant },
+                    {
+                        op: 'update' as const,
+                        collection: ITEMS,
+                        id: moved.id,
+                        set: { parent: shared.id },
+                    },
+                ],
+                isReversed
+            )
+        )
+        await server.jobs.drain({ withinMs: 120_000 })
+        expect(await sees(bob, [shared, moved, child])).toEqual([true, true, true])
+        expect(await spreadAt(alice, grant)).toBeGreaterThan(0)
+    })
+
+    test('a new file in the shared folder is there', async () => {
+        const { alice, bob, shared, grant } = await parts()
+        const file = itemOf(alice, { parent: shared.id })
+        await alice.connection.write(
+            inOrder(
+                [
+                    { op: 'insert' as const, collection: SHARES, row: grant },
+                    { op: 'insert' as const, collection: ITEMS, row: file },
+                ],
+                isReversed
+            )
+        )
+        await server.jobs.drain({ withinMs: 120_000 })
+        expect(await sees(bob, [shared, file])).toEqual([true, true])
+        expect(await spreadAt(alice, grant)).toBeGreaterThan(0)
+    })
+
+    test('a new file takes the new role of the share', async () => {
+        const { alice, shared, grant } = await parts()
+        await insert(alice, SHARES, grant)
+        const file = itemOf(alice, { parent: shared.id })
+        await alice.connection.write(
+            inOrder(
+                [
+                    {
+                        op: 'update' as const,
+                        collection: SHARES,
+                        id: grant.id,
+                        set: { role: 'viewer' },
+                    },
+                    { op: 'insert' as const, collection: ITEMS, row: file },
+                ],
+                isReversed
+            )
+        )
+        await server.jobs.idle()
+        expect(accessOf(file)).toEqual([
+            { share: grant.id, role: 'viewer', can_write: 0, hidden: 0 },
+        ])
+    })
+
+    test('a folder that moves in when the share ends gets no right', async () => {
+        const { alice, bob, shared, grant } = await parts()
+        await insert(alice, SHARES, grant)
+        const moved = await makeFolder(alice)
+        const child = await make(alice, { parent: moved.id })
+        await server.jobs.idle()
+        await alice.connection.write(
+            inOrder(
+                [
+                    { op: 'delete' as const, collection: SHARES, id: grant.id },
+                    {
+                        op: 'update' as const,
+                        collection: ITEMS,
+                        id: moved.id,
+                        set: { parent: shared.id },
+                    },
+                ],
+                isReversed
+            )
+        )
+        await server.jobs.drain({ withinMs: 120_000 })
+        expect([shared, moved, child].flatMap(accessOf)).toEqual([])
+        expect(await sees(bob, [shared, moved, child])).toEqual([false, false, false])
+    })
+})
+
+// Such a share gives its own role. Each writer of the rows must reach its row
+describe('a share on an attached file itself', () => {
+    async function attached() {
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(alice)
+        const document = await make(alice, { parent: folder.id })
+        const image = await make(alice, { attached_to: document.id })
+        const grant = shareRow(image, bob)
+        await insert(alice, SHARES, grant)
+        await server.jobs.idle()
+        const row = (role: string, hidden = 0) => ({
+            share: grant.id,
+            role,
+            can_write: role === 'editor' ? 1 : 0,
+            hidden,
+        })
+        const write = () => update(bob, ITEMS, image.id, { description: newId() })
+        return { alice, bob, folder, document, image, grant, row, write }
+    }
+
+    test('takes a lower and a higher role of the share', async () => {
+        const { alice, image, grant, row, write } = await attached()
+        await write()
+        await update(alice, SHARES, grant.id, { role: 'viewer' })
+        expect(accessOf(image)).toEqual([row('viewer')])
+        await expect(write()).rejects.toMatchObject(denied)
+        await update(alice, SHARES, grant.id, { role: 'editor' })
+        expect(accessOf(image)).toEqual([row('editor')])
+        await write()
+    })
+
+    test('keeps its role when a spread comes over it', async () => {
+        const { alice, folder, image, row } = await attached()
+        const carol = await member()
+        const above = await share(alice, folder, { user: carol.id })
+        await server.jobs.idle()
+        expect(accessOf(image)).toEqual(
+            expect.arrayContaining([
+                row('editor'),
+                { share: above.id, role: 'viewer', can_write: 0, hidden: 0 },
+            ])
+        )
+        expect(accessOf(image)).toHaveLength(2)
+    })
+
+    test.each(['image', 'document', 'folder'] as const)(
+        'is hidden and shown with the trash of the %s',
+        async which => {
+            const found = await attached()
+            const { alice, image, row } = found
+            const item = found[which]
+            await update(alice, ITEMS, item.id, { trashed_at: Date.now() })
+            await server.jobs.idle()
+            expect(accessOf(image)).toEqual([row('editor', 1)])
+            await update(alice, ITEMS, item.id, { trashed_at: null })
+            await server.jobs.idle()
+            expect(accessOf(image)).toEqual([row('editor')])
+        }
+    )
+
+    test('ends with the share', async () => {
+        const { alice, image, grant } = await attached()
+        await remove(alice, SHARES, grant.id)
+        expect(accessOf(image)).toEqual([])
+    })
+})

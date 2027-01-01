@@ -389,6 +389,9 @@ hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
     const before = new Map<string, Written>()
     const last = new Map<string, unknown>()
     const oldParents = new Map<string, string | null>()
+    // An item that the write deletes too needs no row: its rows go with it
+    const gone = new Set<string>()
+    for (const { record, old } of changes) if (record === null) gone.add(String(old?.id))
     for (const change of changes) {
         const { record, old } = change
         if (record === null || old === null) continue
@@ -402,7 +405,7 @@ hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
     const write: Write = { oldParents, changed: user !== null ? { lost: 0, hidden: 0 } : null }
     for (const change of changes) {
         const { record, old } = change
-        if (record === null) continue
+        if (record === null || gone.has(record.id)) continue
         if (old === null) added.push(...(await inherit(db, record, sources)))
         else if (last.get(record.id) === change) {
             // The move reads the rows of the new items before it
@@ -433,8 +436,13 @@ hooks.beforeCommit('drive/shares', async ({ changes, db }) => {
                 hidden,
                 ...roleRow(role),
             })
-            // The items below get their rows in parts
-            if (!spread_at) await enqueueSpread(item, id)
+            // The items below get their rows in parts. The `before` hook of the share ran before the rest of the write, so
+            // only now are the items below the ones that the write leaves there
+            const isDone = !(await hasChildren(db, item))
+            if (isDone !== Boolean(spread_at)) {
+                await db.update('drive/shares', id, { spread_at: isDone ? Date.now() : null })
+            }
+            if (!isDone) await enqueueSpread(item, id)
         } else if (role !== old?.role) {
             const most = MOST_SHARED_IN_A_ROLE_CHANGE
             // Raw SQL: it only reads, and stops one row above the bound
@@ -446,11 +454,12 @@ hooks.beforeCommit('drive/shares', async ({ changes, db }) => {
             const { can_write } = roleRow(role)
             // Raw SQL: the share can have a row for each item of a large folder. It skips the checks and the hooks of
             // `drive/access`. This is safe: the two values come from the share, which was validated, and
-            // `drive/access` has no hook. A row of an attached file never changes
+            // `drive/access` has no hook. A row that an attached file takes from its document never changes. The row of
+            // a share on the attached file itself takes the role of the share
             await db.sql`UPDATE drive_access SET role = ${role}, can_write = ${can_write}
-                WHERE share = ${id} AND item NOT IN (
+                WHERE share = ${id} AND (item = ${item} OR item NOT IN (
                     SELECT id FROM drive_items WHERE attached_to IS NOT NULL AND attached_to != ''
-                )`
+                ))`
         }
     }
 })

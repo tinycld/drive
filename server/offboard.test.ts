@@ -382,3 +382,20 @@ test('a person with more than 10,000 items can leave', async () => {
     }))
     expect(left).toEqual({ root: { n: 1 }, ofLeaver: { n: 0 }, ofHeir: { n: 10_000 } })
 }, 180_000)
+
+test('a share on an attached file itself goes to the new owner, with its role', async () => {
+    const [leaver, heir, friend] = [await member(), await member(), await member()]
+    const document = await make(leaver, 'Text.txt')
+    const image = await make(leaver, 'Image.png', { attached_to: document.id })
+    const grant = await share(leaver, image, { user: friend.id })
+    await server.jobs.idle()
+
+    await remove(leaver, heir)
+    const left = database(db =>
+        db
+            .prepare('SELECT share, user, role, can_write FROM drive_access WHERE item = ?')
+            .all(image.id)
+            .map(row => ({ ...row }))
+    )
+    expect(left).toEqual([{ share: grant.id, user: friend.id, role: 'editor', can_write: 1 }])
+})
