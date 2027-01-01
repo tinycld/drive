@@ -3,6 +3,7 @@ import { useFerrobase, usePackage } from '@ferrobase/client/react'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
 import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
+import { moveRefusal } from '../lib/move-refusal'
 import { writeTree } from '../lib/tree-write'
 import schema from '../schema'
 
@@ -15,22 +16,28 @@ interface Place {
 /** A move, a restore into a folder and a copy: each puts an item into a folder. */
 export function usePlaceItem() {
     const items = usePackage('drive').collection(schema.items)
-    const connection = useFerrobase().connection as Connection<Rpc>
+    const { connection: given, userId } = useFerrobase()
+    const connection = given as Connection<Rpc>
 
     const move = useMutation({
-        mutationFn: ({ item, parent }: Place) =>
-            writeTree({
-                connection,
-                write: 'move',
-                item: item.id,
-                parent,
-                save: () =>
-                    items
-                        .update(item.id, draft => {
-                            draft.parent = parent
-                        })
-                        .when('settled'),
-            }),
+        mutationFn: async ({ item, parent }: Place) => {
+            try {
+                await writeTree({
+                    connection,
+                    write: 'move',
+                    item: item.id,
+                    parent,
+                    save: () =>
+                        items
+                            .update(item.id, draft => {
+                                draft.parent = parent
+                            })
+                            .when('settled'),
+                })
+            } catch (error) {
+                throw moveRefusal(error, item.ownerId === userId)
+            }
+        },
     })
     const restore = useMutation({
         mutationFn: ({ item, parent }: Place) =>

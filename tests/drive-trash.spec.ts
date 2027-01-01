@@ -62,3 +62,28 @@ test('a delete for good says how much it takes', async ({ page, newMember, serve
     await expect(item(page, 'Box')).toHaveCount(0)
     await expect(page.getByText('Trash is empty')).toBeVisible()
 })
+
+test('the owner of a folder takes back the trash of a file of another person', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const asBoss = await signInOnDevice(server, boss)
+    const box = await insert(asBoss, 'drive/items', folderRow('Team box', boss.id))
+    await insert(asBoss, 'drive/shares', { item: box, user: member.id, role: 'editor' })
+    const asMember = await signInOnDevice(server, member)
+    await insert(asMember, 'drive/items', {
+        name: 'theirs.txt',
+        owner: member.id,
+        parent: box,
+        is_folder: false,
+    })
+
+    await openDriveAs(page, boss)
+    await openItem(page, 'Team box')
+    await chooseAction(page, 'theirs.txt', 'Move to trash')
+    await expect(item(page, 'theirs.txt')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(item(page, 'theirs.txt')).toBeVisible()
+})

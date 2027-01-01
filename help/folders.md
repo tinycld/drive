@@ -7,7 +7,7 @@ order: 30
 
 ## Creating a folder
 
-Click **New** in the sidebar and choose **New folder**, or press `⇧F`. Drive then asks for a name. The folder is created at your current location — inside whatever folder you're viewing, or at the root if you're in My Files.
+Click the **New folder** button above the list, or **New** in the sidebar and then **New folder**, or press `⇧F`. Drive then asks for a name. The folder is created at your current location — inside whatever folder you're viewing, or at the root if you're in My Files.
 
 ## Navigating folders
 

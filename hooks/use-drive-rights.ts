@@ -38,6 +38,7 @@ export function useItemRights(item: ActionItem) {
         canEdit: canWrite && (isOwn || own.canWrite),
         canWriteParent: canWrite && above.canWrite,
         isOwn,
+        isTreeOwner: own.isTreeOwner,
         ownShare: isOwn ? undefined : data?.[0]?.id,
     }
 }
@@ -71,6 +72,8 @@ function useRowRight(id: string | null) {
     const isSettled = id === null || isOwn
     return {
         canWrite: isSettled || (isAsked && (data?.length ?? 0) > 0),
+        /** The item is of another person, in a tree of the user. */
+        isTreeOwner: isAsked && (data ?? []).some(grant => grant.role === 'owner'),
         /** The item and, for one of another person, its rows of access are there. */
         isKnown: isSettled || (isAsked && isReady),
     }

@@ -59,7 +59,10 @@ function ListedRows({ item, page }: Props) {
                 }
                 onCopyTo={() => openDialog({ kind: 'copy', item })}
             />
-            <TrashRow isVisible={rights.canEdit} onSelect={() => actions.trash(item)} />
+            <TrashRow
+                isVisible={rights.canEdit}
+                onSelect={() => actions.trash(item, rights.isTreeOwner)}
+            />
             <LeaveRow shareId={rights.ownShare} onSelect={actions.leave} />
         </>
     )

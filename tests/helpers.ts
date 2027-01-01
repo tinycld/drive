@@ -56,8 +56,7 @@ export async function chooseAction(page: Page, name: string, action: string) {
 }
 
 export async function makeFolder(page: Page, name: string) {
-    await page.getByRole('button', { name: 'New', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'New folder', exact: true }).click()
+    await page.getByRole('button', { name: 'New folder', exact: true }).click()
     await submitName(page, name, 'Create')
 }
 

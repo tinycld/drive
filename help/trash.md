@@ -19,11 +19,13 @@ When a folder goes to the trash, all other people lose it at once, with everythi
 
 ## Restoring
 
-The owner of the item, or the owner of the top folder above it, can restore it. Open **Trash**, right-click the item, and choose **Restore**. The item goes back to its place. An item in the trash does not keep its name free for itself: when another item has the name now, the restored item gets a number, such as `report (1).pdf`.
+A trashed item is in the **Trash** of its owner, and that person restores it. Open **Trash**, right-click the item, and choose **Restore**. When you move an item of another person to the trash from a folder that you own, the message has **Undo**, which restores it. After the message is gone, ask the owner of the item.
+
+The item goes back to its place. An item in the trash does not keep its name free for itself: when another item has the name now, the restored item gets a number, such as `report (1).pdf`.
 
 The owner of an item in a restored folder has it at once. Other people get the files back within a short time. A restore gives back the access of before, and no more. A share that ended in the meantime does not come back, and a changed role stays changed. An item that was already in the trash before you trashed its folder stays in the trash.
 
-You cannot restore an item while its folder is in the trash. Restore the folder first.
+An item cannot go back into a folder that is in the trash. Choose **Restore to...** and pick another folder, or restore the folder first.
 
 ## Very large shared folders
 

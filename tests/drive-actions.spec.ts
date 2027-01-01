@@ -6,6 +6,7 @@ import {
     ownerOf,
     PHONE,
     signInOnDevice,
+    signOut,
     test,
 } from '@tinycld/core/e2e-helpers'
 import {
@@ -106,6 +107,7 @@ test('a person removes a shared file from the own list, and the owner keeps it',
     await chooseAction(page, 'lent.txt', 'Remove from my files')
     await expect(item(page, 'lent.txt')).toHaveCount(0)
 
+    await signOut(page)
     await openDriveAs(page, boss)
     await expect(item(page, 'lent.txt')).toBeVisible()
 })
@@ -182,7 +184,9 @@ test('a refused move shows the reason and the item stays', async ({ page, newMem
     await chooseAction(page, 'stays.txt', 'Move')
     // No item goes into the tree of another person
     await chooseFolder(page, 'Elsewhere', 'Move here')
-    await expect(page.getByText('This folder does not exist.')).toBeVisible()
+    await expect(
+        page.getByText('You can move this file only to a folder of the same owner.')
+    ).toBeVisible()
     await expect(item(page, 'stays.txt')).toBeVisible()
 })
 

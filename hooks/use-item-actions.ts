@@ -9,6 +9,11 @@ import { downloadItem } from '../lib/download-item'
 import { writeTree } from '../lib/tree-write'
 import schema from '../schema'
 
+// Long enough to read the message and to reach its action
+const UNDO_MS = 10_000
+
+const tell = useToastStore.getState
+
 /** The actions of an item that need no dialog. */
 export function useItemActions() {
     const items = usePackage('drive').collection(schema.items)
@@ -16,8 +21,14 @@ export function useItemActions() {
     const connection = useFerrobase().connection as Connection<Rpc>
     const db = useDb()
 
+    // The trash hides an item of another person from the owner of the tree, so only this call can take it back
+    const undoTrash = useMutation({
+        mutationFn: async (id: string) => {
+            await connection.call('drive.restore', { item: id })
+        },
+    })
     const trash = useMutation({
-        mutationFn: (item: ActionItem) =>
+        mutationFn: ({ item }: { item: ActionItem; canUndo: boolean }) =>
             writeTree({
                 connection,
                 write: 'trash',
@@ -30,6 +41,16 @@ export function useItemActions() {
                         })
                         .when('settled'),
             }),
+        onSuccess: (_done, { item, canUndo }) => {
+            if (!canUndo) return
+            tell().addToast({
+                title: 'Moved to trash',
+                body: `“${item.name}” is in the trash of its owner.`,
+                variant: 'info',
+                duration: UNDO_MS,
+                action: { label: 'Undo', onPress: () => undoTrash.mutate(item.id) },
+            })
+        },
     })
     const restore = useMutation({
         mutationFn: (id: string) =>
@@ -46,7 +67,7 @@ export function useItemActions() {
         },
         onSuccess: (_done, item) => {
             // A job deletes, so the row goes some time later
-            useToastStore.getState().addToast({
+            tell().addToast({
                 title: 'Deleting',
                 body: `“${item.name}” goes from the trash soon.`,
                 variant: 'info',
@@ -56,7 +77,7 @@ export function useItemActions() {
     })
 
     return {
-        trash: trash.mutate,
+        trash: (item: ActionItem, canUndo: boolean) => trash.mutate({ item, canUndo }),
         restore: restore.mutate,
         leave: leave.mutate,
         deleteForever: deleteForever.mutate,
