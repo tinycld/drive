@@ -16,7 +16,12 @@ export const serverOf = (ctx: Pick<PublicContext, 'admin' | 'client'>) => ({
     client: ctx.client,
 })
 
-export const notFound = () => new Response('Not found', { status: 404 })
+/** The answer of core for a token with no link, so that a visitor cannot tell the two apart. */
+export const notFound = () =>
+    Response.json(
+        { error: { code: 'link_not_found', message: 'This link does not exist.' } },
+        { status: 404 }
+    )
 
 /** Null for a body that is not JSON, which zod then refuses. */
 export const bodyOf = (request: Request): Promise<unknown> => request.json().catch(() => null)

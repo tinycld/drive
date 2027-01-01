@@ -137,8 +137,8 @@ export const invite = rpc.define(
         inviteTo(ctx, parsed(inviteArgs, args))
 )
 
-// A time in milliseconds
-const end = z.number().int().positive().nullable()
+// A time in milliseconds. Not `.int()`, which refuses a large number before `share/manage.ts` can say why
+const end = z.number().positive().refine(Number.isInteger).nullable()
 const makeLinkArgs = z.object({ item: id, role: z.enum(SHARE_ROLES), expiresAt: end.optional() })
 const changeLinkArgs = z.object({
     link: id,

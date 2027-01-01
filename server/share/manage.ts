@@ -15,9 +15,14 @@ const noLink = () => reject('no_such_link', 'This link does not exist.')
  * item of another person in it. A link has no rule, so this is its check.
  */
 async function isSharer(db: ReadDb, userId: string, itemId: string) {
-    const account = await db.get('users', userId, { fields: ['role', 'disabled'] as const })
+    const account = await db.get('users', userId, { fields: ['role'] as const })
+    return account?.role !== 'guest' && (await isOwner(db, userId, itemId))
+}
+
+async function isOwner(db: ReadDb, userId: string, itemId: string) {
+    const account = await db.get('users', userId, { fields: ['disabled'] as const })
     const item = await db.get('drive/items', itemId, { fields: ['owner'] as const })
-    return account?.disabled === false && account.role !== 'guest' && item?.owner === userId
+    return account?.disabled === false && item?.owner === userId
 }
 
 /** Refuses a user who may not share the item now. */
@@ -34,7 +39,15 @@ async function isFolder(db: ReadDb, itemId: string) {
     return Boolean(item?.is_folder)
 }
 
+// The end of the year 9999, which is the last date that the database holds
+const LATEST_END = 253_402_300_799_999
+
 function requireLater(expiresAt: number | null | undefined) {
+    if (expiresAt && expiresAt > LATEST_END) {
+        throw reject('bad_expiry', 'The end of the link is too far in the future.', {
+            field: 'expiresAt',
+        })
+    }
     if (expiresAt && expiresAt <= Date.now()) {
         throw reject('bad_expiry', 'The end of the link must be in the future.', {
             field: 'expiresAt',
@@ -92,12 +105,15 @@ export interface LinkChange {
 export async function changeLink({ admin, user }: RpcContext, change: LinkChange) {
     const { db } = admin
     const { link: id, role, expiresAt, isActive } = change
-    await requirePackageWrite({ db, reject }, user, 'drive')
+    // The owner can always end a link: with less access to the package, and as a guest
+    const isClose = isActive === false && role === undefined && expiresAt === undefined
+    if (!isClose) await requirePackageWrite({ db, reject }, user, 'drive')
+    const mayChange = isClose ? isOwner : isSharer
     await db.transaction(async tx => {
         const link = await tx.get('drive/share_links', id, {
             fields: ['item', 'is_active'] as const,
         })
-        if (link === null || !(await isSharer(tx, user.id, link.item))) throw noLink()
+        if (link === null || !(await mayChange(tx, user.id, link.item))) throw noLink()
         if (!link.is_active) {
             const isNothing = role === undefined && expiresAt === undefined && !isActive
             if (isNothing) return null

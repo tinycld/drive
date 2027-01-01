@@ -16,12 +16,27 @@ async function rowOf(db: ReadDb, key: ShareLinkKey) {
     return row ?? null
 }
 
+/**
+ * `ifTooDeep` for a walk in folders that are too deep: nothing then says what is above the item, and the reason is not
+ * one for a visitor.
+ */
+async function walked<T>(walk: Promise<T>, ifTooDeep: T): Promise<T> {
+    try {
+        return await walk
+    } catch (error) {
+        const isTooDeep =
+            error instanceof Error && 'reason' in error && error.reason === 'folder_too_deep'
+        if (!isTooDeep) throw error
+        return ifTooDeep
+    }
+}
+
 /** No link for an item in the trash, or one that is not complete: the answer is that of a token with no link. */
 export const findLinkIn =
     (db: ShareDb): FindShareLink =>
     async key => {
         const row = await rowOf(db, key)
-        if (row === null || (await isInTrash(db, row.item))) return null
+        if (row === null || (await walked(isInTrash(db, row.item), true))) return null
         return {
             id: row.id,
             token: row.token,
@@ -39,8 +54,8 @@ export const findLinkIn =
  * it is in the trash. The tree of now decides.
  */
 export async function isInLink(db: ShareDb, target: string, record: string) {
-    const place = await placeOf(db, record, { viaDocument: true, root: target })
-    return place.isBelowRoot === true && place.trashRoot === null
+    const place = await walked(placeOf(db, record, { viaDocument: true, root: target }), null)
+    return place?.isBelowRoot === true && place.trashRoot === null
 }
 
 export const findFileIn =

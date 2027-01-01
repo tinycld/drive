@@ -283,8 +283,10 @@ describe('the owner of a link', () => {
 
         const { link, token } = await makeLink(alice, file)
         const noLink = refused('no_such_link')
-        const ofGuest = changeLink(guest, link, { isActive: false })
+        const ofGuest = changeLink(guest, link, { role: 'viewer' })
         await expect(ofGuest).rejects.toMatchObject(noAccess)
+        const closeOfGuest = changeLink(guest, link, { isActive: false })
+        await expect(closeOfGuest).rejects.toMatchObject(noLink)
         for (const user of [bob, stranger]) {
             await expect(changeLink(user, link, { isActive: false })).rejects.toMatchObject(noLink)
         }
@@ -468,6 +470,9 @@ describe('a visitor', () => {
 
         expect(await answerOf(alice)).toEqual({ kind: 'member', role: 'owner' })
         expect(await answerOf(bob)).toEqual({ kind: 'member', role: 'editor' })
+        // The level of a guest in a package is `none` until a row says more
+        expect(await answerOf(guest)).toEqual({ kind: 'visitor', role: null })
+        await packageLevel(guest, 'readonly')
         expect(await answerOf(guest)).toEqual({ kind: 'guest', role: 'viewer' })
         expect(await answerOf(stranger)).toEqual({ kind: 'visitor', role: null })
         expect((await ask(alice, 'a'.repeat(64))).status).toBe(404)
@@ -477,4 +482,239 @@ describe('a visitor', () => {
         })
         expect([401, 403]).toContain(anonymous.status)
     })
+})
+
+const LINK_ANSWER = {
+    error: { code: 'link_not_found', message: 'This link does not exist.' },
+}
+
+const packageLevel = (user: SignedInClient, access: string) =>
+    insert(manager, 'core/org_pkg_access', { id: newId(), user: user.id, pkg: 'drive', access })
+
+describe('the owner closes a link', () => {
+    for (const level of ['readonly', 'none']) {
+        test(`with the level ${level}, but makes and changes none`, async () => {
+            const alice = await member()
+            const file = await textFile(alice, 'plan.txt')
+            const { link, token } = await makeLink(alice, file)
+            await packageLevel(alice, level)
+            const noWrite = refused(level === 'none' ? 'package_no_access' : 'package_read_only')
+            await expect(makeLink(alice, file)).rejects.toMatchObject(noWrite)
+            await expect(changeLink(alice, link, { role: 'editor' })).rejects.toMatchObject(noWrite)
+            const both = changeLink(alice, link, { isActive: false, expiresAt: null })
+            await expect(both).rejects.toMatchObject(noWrite)
+            await changeLink(alice, link, { isActive: false })
+            expect((await open(token)).status).toBe(410)
+        })
+    }
+
+    test('as a guest, and no other person does', async () => {
+        const alice = await member()
+        const { link, token, record } = await fileLink(alice)
+        const guest = await clients.signIn('guest')
+        const other = await clients.signIn('guest')
+        // No screen gives a guest an item. The person who is a guest now made it as a member
+        database(db => {
+            db.prepare('UPDATE drive_items SET owner = ? WHERE id = ?').run(guest.id, record)
+            db.prepare('UPDATE drive_share_links SET owner = ? WHERE id = ?').run(guest.id, link)
+        })
+        const noLink = refused('no_such_link')
+        for (const user of [other, alice]) {
+            await expect(changeLink(user, link, { isActive: false })).rejects.toMatchObject(noLink)
+        }
+        await expect(changeLink(guest, link, { role: 'editor' })).rejects.toMatchObject(
+            refused('package_no_access')
+        )
+        await changeLink(guest, link, { isActive: false })
+        await adminChange(guest, { role: 'member' })
+        expect((await open(token)).status).toBe(410)
+    })
+})
+
+describe('a signed-in visitor and the package level', () => {
+    const ask = async (user: SignedInClient, token: string) =>
+        (
+            await user.fetch(`${SHARE}/visitor`, {
+                method: 'POST',
+                body: JSON.stringify({ token }),
+            })
+        ).json()
+
+    test('with the level none, the own role counts as none', async () => {
+        const [alice, bob, carol] = [await member(), await member(), await member()]
+        const file = await textFile(alice, 'plan.txt')
+        await share(alice, file, { user: bob.id, role: 'editor' })
+        await share(alice, file, { user: carol.id, role: 'editor' })
+        await share(alice, file, { user: manager.id })
+        const { token } = await makeLink(alice, file)
+        await packageLevel(bob, 'none')
+        await packageLevel(carol, 'readonly')
+        await packageLevel(manager, 'none')
+
+        expect(await ask(bob, token)).toEqual({ kind: 'visitor', role: null })
+        expect(await ask(carol, token)).toEqual({ kind: 'member', role: 'editor' })
+        // An owner of the organization always passes
+        expect(await ask(manager, token)).toEqual({ kind: 'member', role: 'viewer' })
+    })
+})
+
+describe('the count of a link', () => {
+    test('a new address to view counts nothing', async () => {
+        const alice = await member()
+        const document = await textFile(alice, 'doc.txt')
+        const image = await textFile(alice, 'image.txt', { attached_to: document.id })
+        const { link, token } = await makeLink(alice, document)
+        const session = await open(token)
+        await session.addresses([document.id, image.id])
+        expect((await linkRow(alice, link))?.downloads).toBe(0)
+    })
+
+    test('the size is that of the item, with no opening of the file', async () => {
+        const alice = await member()
+        const file = await textFile(alice, 'plan.txt')
+        const { token } = await makeLink(alice, file)
+        await server.jobs.idle()
+        database(db => db.prepare('UPDATE drive_items SET size = 999 WHERE id = ?').run(file.id))
+        const shown = (await (await (await open(token)).document()).json()) as Row
+        expect(shown.size).toBe(999)
+    })
+
+    test('the last use is written at most one time in a minute', async () => {
+        const alice = await member()
+        const { link, token } = await fileLink(alice)
+        const used = async () => (await linkRow(alice, link))?.last_used_at as number
+        const set = (time: number) =>
+            database(db =>
+                db
+                    .prepare('UPDATE drive_share_links SET last_used_at = ? WHERE id = ?')
+                    .run(time, link)
+            )
+        const recent = Date.now() - 30_000
+        set(recent)
+        await open(token)
+        expect(await used()).toBe(recent)
+        const old = Date.now() - 61_000
+        set(old)
+        await open(token)
+        expect(await used()).toBeGreaterThan(old)
+    })
+})
+
+/** `levels` folders, each in the one before. Gives the id of the deepest one. */
+function chain(owner: SignedInClient, levels: number): string {
+    const ids = Array.from({ length: levels }, () => newId())
+    database(db => {
+        const add = db.prepare(
+            `INSERT INTO drive_items (id, name, is_folder, owner, parent, size) VALUES (?, 'd', 1, ?, ?, 0)`
+        )
+        for (const [index, id] of ids.entries()) {
+            add.run(id, owner.id, index === 0 ? null : String(ids[index - 1]))
+        }
+    })
+    return String(ids.at(-1))
+}
+
+describe('what a visitor is told', () => {
+    test('a route with nothing to give answers as a token with no link', async () => {
+        const alice = await member()
+        const team = await folder(alice, 'Team')
+        const { token } = await makeLink(alice, team)
+        const answer = await (await open(token)).download()
+        expect(answer.status).toBe(404)
+        expect(await answer.json()).toEqual(LINK_ANSWER)
+    })
+
+    test('a file in folders that are too deep is a link that does not exist', async () => {
+        const alice = await member()
+        const file = await textFile(alice, 'deep.txt')
+        const { token } = await makeLink(alice, file)
+        const session = await open(token)
+        const address = await addressOf(session, file.id)
+        const deepest = chain(alice, 260)
+        database(db =>
+            db.prepare('UPDATE drive_items SET parent = ? WHERE id = ?').run(deepest, file.id)
+        )
+
+        const again = await open(token)
+        expect([again.status, again.body]).toEqual([404, LINK_ANSWER])
+        expect((await session.document()).status).toBe(404)
+        expect((await session.get(String(address))).status).toBe(404)
+    })
+
+    test('an end that the database cannot hold is a bad end', async () => {
+        const alice = await member()
+        const file = await textFile(alice, 'plan.txt')
+        const latest = Date.UTC(9999, 11, 31, 23, 59, 59, 999)
+        const bad = refused('bad_expiry')
+        for (const expiresAt of [latest + 1, 1e16, 1e300]) {
+            await expect(makeLink(alice, file, { expiresAt })).rejects.toMatchObject(bad)
+        }
+        const { link } = await makeLink(alice, file, { expiresAt: latest })
+        const wider = changeLink(alice, link, { expiresAt: latest + 1 })
+        await expect(wider).rejects.toMatchObject(bad)
+    })
+
+    test('after 60 openings in a minute, one network gets 429 for one link', async () => {
+        const alice = await member()
+        const { token } = await fileLink(alice)
+        const get = visitor()
+        const once = () => get(`${SHARE}/open`, { method: 'POST', body: JSON.stringify({ token }) })
+        for (let opening = 0; opening < 60; opening += 1) expect((await once()).status).toBe(200)
+        const refusal = await once()
+        expect(refusal.status).toBe(429)
+        expect(refusal.headers.get('retry-after')).toBe('60')
+        expect(await refusal.json()).toMatchObject({ error: { code: 'too_many_requests' } })
+    })
+
+    test('a folder link gives nested files, also those of other people', async () => {
+        const [alice, bob] = [await member(), await member()]
+        const team = await folder(alice, 'Team')
+        await share(alice, team, { user: bob.id, role: 'editor' })
+        await server.jobs.idle()
+        const sub = await folder(bob, 'Sub', { parent: team.id })
+        const ofBob = await textFile(bob, 'bob.txt', { parent: sub.id })
+        await server.jobs.idle()
+        const { token } = await makeLink(alice, team)
+        const session = await open(token)
+        const address = await addressOf(session, ofBob.id)
+        expect(await (await session.get(String(address))).text()).toBe('bob.txt')
+    })
+
+    test('a link is closed while its owner is disabled, and open again after that', async () => {
+        const alice = await member()
+        const { token } = await fileLink(alice)
+        await adminChange(alice, { disabled: true })
+        expect((await open(token)).status).toBe(410)
+        await adminChange(alice, { disabled: false })
+        expect((await open(token)).status).toBe(200)
+    })
+
+    for (const [name, type, content] of [
+        ['page.html', 'text/html', '<!doctype html><script>alert(1)</script>'],
+        [
+            'image.svg',
+            'image/svg+xml',
+            '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+        ],
+    ] as const) {
+        test(`${name} is a download that a browser does not run`, async () => {
+            const alice = await member()
+            const stored = await alice.fetch('/api/files', {
+                method: 'POST',
+                headers: { 'content-type': type, 'x-file-name': name },
+                body: content,
+            })
+            const { id: fileId } = (await stored.json()) as { id: string }
+            const file = await make(alice, name, { file: fileId, size: content.length })
+            const { token } = await makeLink(alice, file)
+            const session = await open(token)
+            const answer = await session.get(String(await addressOf(session, file.id)))
+            // The server takes the type from the first bytes, and finds no SVG
+            const found = type === 'image/svg+xml' ? 'text/xml' : type
+            expect(answer.headers.get('content-type')).toBe(found)
+            expect(answer.headers.get('content-disposition')).toMatch(/^attachment;/)
+            expect(answer.headers.get('content-security-policy')).toBe('sandbox')
+            expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
+        })
+    }
 })

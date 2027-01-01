@@ -3,12 +3,7 @@
 // nobody can end it before its time.
 import { type Db, files, log, type ReadDb, routes, tokens } from 'ferrobase:server'
 import { loadBranding } from '@tinycld/core/server/branding'
-import {
-    countDownload,
-    type DownloadLimits,
-    downloadLimitReached,
-    SHARE_LIMITS,
-} from '@tinycld/core/server/sharing/downloads'
+import { downloadLimitReached, SHARE_LIMITS } from '@tinycld/core/server/sharing/downloads'
 import {
     MOST_SHARE_FILES,
     type ShareFileUse,
@@ -18,18 +13,26 @@ import { type CheckedShareLink, resolveShareLink } from '@tinycld/core/server/sh
 import { answerShareRequest } from '@tinycld/core/server/sharing/request'
 import { openShareSession } from '@tinycld/core/server/sharing/session'
 import { z } from 'zod'
+import { countLinkDownload } from './count'
 import { findFileIn, findLinkIn, type ShareDb } from './find'
 import { bodyOf, notFound, SCOPE, serverOf, withSession } from './session'
 
-// The limits of the operator are for server code of core only, so a link of drive has none yet. 0 is no limit
-const DOWNLOAD_LIMITS: DownloadLimits = { lifetime: 0, perDay: 0 }
+const LAST_USE_MS = 60_000
 
 const fileUrlOf = (fileToken: string) => `/api/${SCOPE}/share/file?fileToken=${fileToken}`
 
-const ITEM_FIELDS = ['name', 'is_folder', 'mime_type', 'file', 'updated'] as const
+const ITEM_FIELDS = ['name', 'is_folder', 'mime_type', 'file', 'size', 'updated'] as const
 
 const targetOf = (db: ReadDb, link: CheckedShareLink) =>
     db.get('drive/items', link.target, { fields: ITEM_FIELDS })
+
+/** A write for each opening would be a write and an entry of the log for each reload of a page. */
+async function noteUse(db: Db, id: string) {
+    const row = await db.get('drive/share_links', id, { fields: ['last_used_at'] as const })
+    const now = Date.now()
+    if (row === null || now - (row.last_used_at ?? 0) < LAST_USE_MS) return
+    await db.update('drive/share_links', id, { last_used_at: now })
+}
 
 const openArgs = z.object({ token: z.string(), visitorId: z.string().optional() })
 
@@ -48,7 +51,7 @@ routes.post(
             const { link, visitorId } = opened
             const item = await targetOf(db, link)
             if (item === null) return notFound()
-            await db.update('drive/share_links', link.id, { last_used_at: Date.now() })
+            await noteUse(db, link.id)
             const session = await openShareSession({ tokens }, SCOPE, link, visitorId)
             const shown = { name: item.name, mimeType: item.mime_type ?? '' }
             return Response.json({ ...session, ...shown, isFolder: item.is_folder })
@@ -67,12 +70,6 @@ async function addressesOf(
     const what = { records, use }
     const signed = await signShareFiles({ tokens }, SCOPE, link, what, findFileIn(db))
     return signed.map(file => file && { url: fileUrlOf(file.fileToken), endsAt: file.endsAt })
-}
-
-async function sizeOf(fileId: string) {
-    const { file, body } = await files.get(fileId)
-    await body.cancel()
-    return file.size
 }
 
 // What the page shows. A folder has no file: its content is a list of its own
@@ -97,7 +94,7 @@ routes.get(
             if (!address || !item.file) return notFound()
             return Response.json({
                 ...shown,
-                size: await sizeOf(item.file),
+                size: item.size,
                 fileUrl: address.url,
                 fileUrlEndsAt: address.endsAt,
             })
@@ -120,29 +117,6 @@ routes.post(
     { public: true }
 )
 
-/** Counts one download of the link. False when it has none left. The read and the write are in one transaction. */
-const countOne = (db: Db, id: string) =>
-    db.transaction(async tx => {
-        const row = await tx.get('drive/share_links', id, {
-            fields: ['downloads', 'day_downloads', 'download_day'] as const,
-        })
-        // The link went away after its check. This one request gets 429, and the next one gets 404
-        if (row === null) return false
-        const counters = {
-            count: row.downloads,
-            dayCount: row.day_downloads,
-            day: row.download_day ?? '',
-        }
-        const next = countDownload(counters, DOWNLOAD_LIMITS, Date.now())
-        if (next === null) return false
-        await tx.update('drive/share_links', id, {
-            downloads: next.count,
-            day_downloads: next.dayCount,
-            download_day: next.day,
-        })
-        return true
-    })
-
 // The visitor asked for the download, so it counts here, and not at the GET of the address
 routes.post(
     '/share/download',
@@ -151,7 +125,9 @@ routes.post(
             const { db } = ctx.admin
             const [address] = await addressesOf(db, link, [link.target], 'download')
             if (!address) return notFound()
-            if (!(await countOne(db, link.id))) return downloadLimitReached()
+            const counted = await countLinkDownload(db, link.id)
+            if (counted === 'gone') return notFound()
+            if (counted === 'used_up') return downloadLimitReached()
             return Response.json({ fileUrl: address.url })
         }),
     { public: true }

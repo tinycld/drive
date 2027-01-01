@@ -61,7 +61,7 @@ The recipient sees a list of the folder's files and subfolders. They can:
 - Select the download button on a row to download one file.
 - Select **Download all** to download the open folder, with its subfolders, as one zip file.
 
-The link always shows the folder as it is now. A file that you add to the folder later is visible through the link. A file or subfolder in your trash is not visible.
+The link always shows the folder as it is now. A file that you add to the folder later is visible through the link. A folder link also gives the files that other people put into the folder. A file or subfolder in your trash is not visible.
 
 Each file downloaded through a folder link counts as one download. A zip also counts as one download, whatever number of files it holds.
 

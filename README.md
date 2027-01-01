@@ -77,7 +77,10 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - A link of a folder is a viewer link. A closed link does not open again.
 - A link of an item in the trash, or of a WebDAV copy that is not complete, answers as a link that does not exist.
 - The public routes are below `/api/drive/share/`: `open`, `document`, `addresses`, `download`, `file`, and `visitor` for a signed-in person. `server/share/find.ts` says which files a link opens.
-- A download counts when the visitor asks for it. A link has no download limit: core gives a package no way to read the limits of the operator.
+- To make or change a link, the owner needs the package level `full`. The owner can always close the link: also with less access, and as a guest.
+- For a signed-in visitor, the package level `none` counts as no own right.
+- A download counts when the visitor asks for it, and a view counts nothing (`server/share/count.ts`, the one place). A link has no download limit: core gives a package no way to read the limits of the operator.
+- A link of a person who is disabled is closed. It opens again when the account is enabled again.
 
 ## A person who leaves
 
