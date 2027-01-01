@@ -1,21 +1,12 @@
 // `drive.invite`: a share for each address of a person with an account, and a share link by mail for each other address.
 // The answer is the same for both, and the mails go from jobs, so neither says which address has an account
-import {
-    type Db,
-    jobs,
-    log,
-    mail,
-    newId,
-    publicUrl,
-    type RpcContext,
-    reject,
-} from 'ferrobase:server'
+import { type Db, jobs, log, mail, publicUrl, type RpcContext, reject } from 'ferrobase:server'
 import { isDemoUser } from '@tinycld/core/server/demo'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
-import { newShareToken } from '@tinycld/core/server/sharing/link'
 import type { ShareRole } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
 import { inviteMail } from './invite-mail'
+import { createLink, requireSharer } from './share/manage'
 import { isInTrash } from './tree'
 
 const MAIL = 'drive.invite-mail'
@@ -30,20 +21,6 @@ export interface InviteInput {
     emails: string[]
     role: ShareRole
     message: string
-}
-
-// One answer for an item that does not exist and one that the user does not own
-const noItem = () => reject('no_such_item', 'This file does not exist.')
-
-/** As the create rule of a share: the owner of the item, who is no guest. A link has no rule, so this is its check. */
-async function requireSharer(db: Db, userId: string, itemId: string) {
-    const account = await db.get('users', userId, { fields: ['role', 'disabled'] as const })
-    const item = await db.get('drive/items', itemId, { fields: ['owner'] as const })
-    const isAllowed = account?.disabled === false && account.role !== 'guest'
-    if (!isAllowed || item?.owner !== userId) throw noItem()
-    if (await isInTrash(db, itemId)) {
-        throw reject('item_in_trash', 'You cannot share a file that is in the trash.')
-    }
 }
 
 async function personOf(db: Db, email: string) {
@@ -98,17 +75,8 @@ export async function inviteTo(ctx: RpcContext, input: InviteInput) {
             await tx.as(user).create('drive/shares', share)
         }
         for (const address of others) {
-            const id = newId()
-            await tx.create('drive/share_links', {
-                id,
-                token: newShareToken(),
-                role,
-                is_active: true,
-                item,
-                created_by: user.id,
-                owner: user.id,
-            })
-            if (!isSilent) await jobs.enqueue(MAIL, { link: id, to: address, message })
+            const { link } = await createLink(tx, { item, role, by: user.id })
+            if (!isSilent) await jobs.enqueue(MAIL, { link, to: address, message })
         }
         return null
     })

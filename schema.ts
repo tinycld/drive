@@ -249,6 +249,8 @@ const share_links = collection({
         downloads: int({ required: true, default: 0 }),
         day_downloads: int({ required: true, default: 0 }),
         download_day: text(),
+        // The last time that a visitor opened the link
+        last_used_at: date(),
     },
     indexes: [
         { fields: ['token'], unique: true },

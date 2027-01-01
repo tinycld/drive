@@ -43,6 +43,8 @@ export interface Place {
     owner: string | null
     /** The nearest item at or above this one that a person put in the trash */
     trashRoot: string | null
+    /** Of a walk with a `root`: the item is the root, or is below it */
+    isBelowRoot?: boolean
 }
 
 interface Step {
@@ -59,14 +61,16 @@ interface Walk {
     viaDocument?: boolean
     /** A walk that meets this item refuses: the move would make a loop */
     moved?: string
+    /** A walk says in `isBelowRoot` if it meets this item */
+    root?: string
 }
 
 /** What the items above an item say about it. */
 export async function placeOf(
     db: Pick<Tx, 'sql'>,
     itemId: string,
-    { viaDocument = false, moved = '' }: Walk
-) {
+    { viaDocument = false, moved = '', root = '' }: Walk
+): Promise<Place> {
     // Raw SQL: it only reads, for a check of server code. One statement: a read for each level of a deep tree takes too
     // long for a write of many items
     const document = viaDocument ? 1 : 0
@@ -85,15 +89,17 @@ export async function placeOf(
         })
     let trashRoot: string | null = null
     let next = itemId
+    let isBelowRoot = false
     for (const item of steps) {
         if (item.id === moved) throw cycle()
+        isBelowRoot ||= item.id === root
         if (item.trashed_at && !item.trashed_root) trashRoot ??= item.id
         next = (viaDocument && item.attached_to) || item.parent || ''
-        if (!next) return { owner: item.owner, trashRoot } satisfies Place
+        if (!next) return { owner: item.owner, trashRoot, isBelowRoot }
     }
     if (next === moved) throw cycle()
     // An item above that does not exist
-    if (steps.length < DEPTH_AT_MOST) return { owner: null, trashRoot } satisfies Place
+    if (steps.length < DEPTH_AT_MOST) return { owner: null, trashRoot, isBelowRoot }
     // With no end found, nothing says who owns the tree
     throw reject('folder_too_deep', 'The folders are too deep.', { field: 'parent' })
 }

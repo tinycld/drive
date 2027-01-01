@@ -71,6 +71,14 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 
 `drive.invite` (`item`, `emails`, `role`, `message`) is for the owner of the item. An address of an active user makes a share. Each other address makes a share link and sends it by mail, from a job. The answer is the same for both. At most 50 addresses in one call, and 300 addresses in 10 minutes for a user: the mail limit of a package (30 a minute) sends them all in that time. A mail over that limit waits, and no mail is lost. A demo user sends no mail.
 
+## Share links
+
+- Only the owner of an item makes and changes its links (`drive.makeLink`, `drive.changeLink`, `server/share/manage.ts`). `drive.invite` makes a link with the same function. The owner of a folder makes no link on an item of another person in it, and does not see or close the links of that item.
+- A link of a folder is a viewer link. A closed link does not open again.
+- A link of an item in the trash, or of a WebDAV copy that is not complete, answers as a link that does not exist.
+- The public routes are below `/api/drive/share/`: `open`, `document`, `addresses`, `download`, `file`, and `visitor` for a signed-in person. `server/share/find.ts` says which files a link opens.
+- A download counts when the visitor asks for it. A link has no download limit: core gives a package no way to read the limits of the operator.
+
 ## A person who leaves
 
 - With a new owner, the items of the root of the leaver go into one folder `Files of <name>` of that person. Then core gives the new owner each item, version and link.

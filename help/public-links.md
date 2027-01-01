@@ -71,6 +71,10 @@ Each file downloaded through a folder link counts as one download. A zip also co
 - Set an expiry for time-bound sharing (interview portfolios, draft documents).
 - If you are not sure that a link is still in use, look at **Downloads** and **Last opened** in the share dialog.
 
+## What your organization can see
+
+An owner or an admin of your organization can see everything, also files that you did not share. This gives a manager, a member or a guest no more rights.
+
 ## See also
 
 - [Sharing files with people](help://drive:sharing)

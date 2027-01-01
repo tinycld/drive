@@ -7,6 +7,7 @@ import { roleOn } from './access'
 import { type CountShared, countShared } from './count-shared'
 import { documentKindOf } from './document-kinds'
 import { inviteTo } from './invite'
+import { changeLink, type LinkChange, makeLink } from './share/manage'
 import { restoreItem, startDelete } from './trash'
 import { LABEL_CHARS, noFile, noItem, versionCalls } from './version-calls'
 
@@ -134,6 +135,26 @@ export const invite = rpc.define(
     'drive.invite',
     async (args: { item: string; emails: string[]; role: ShareRole; message?: string }, ctx) =>
         inviteTo(ctx, parsed(inviteArgs, args))
+)
+
+// A time in milliseconds
+const end = z.number().int().positive().nullable()
+const makeLinkArgs = z.object({ item: id, role: z.enum(SHARE_ROLES), expiresAt: end.optional() })
+const changeLinkArgs = z.object({
+    link: id,
+    role: z.enum(SHARE_ROLES).optional(),
+    expiresAt: end.optional(),
+    isActive: z.boolean().optional(),
+})
+
+export const makeShareLink = rpc.define(
+    'drive.makeLink',
+    async (args: { item: string; role: ShareRole; expiresAt?: number | null }, ctx) =>
+        makeLink(ctx, parsed(makeLinkArgs, args))
+)
+
+export const changeShareLink = rpc.define('drive.changeLink', async (args: LinkChange, ctx) =>
+    changeLink(ctx, parsed(changeLinkArgs, args))
 )
 
 const countArgs = z.object({
