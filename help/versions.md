@@ -160,4 +160,3 @@ When you move a file to [Trash](help://drive:trash), its history stays. Restore 
 
 - [Files](help://drive:files)
 - [Uploading](help://drive:uploading)
-- [Saving a version in a document](help://text:save-version)

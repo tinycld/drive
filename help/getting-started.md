@@ -9,7 +9,7 @@ order: 10
 
 Drive is your file storage. Every file you upload — documents, spreadsheets, images, videos, archives — lives here. From Drive you can share files with other people, restore old versions, find things by full-text search, and even mount the whole thing as a [network folder](help://drive:webdav) on your computer.
 
-Drive is also the storage layer for other packages. When you create a workbook in [Calc](help://calc:getting-started), it's stored as a `.xlsx` file in Drive — the file *is* the spreadsheet.
+Drive is also the storage layer for other packages. When you create a workbook in Calc, it's stored as a `.xlsx` file in Drive — the file *is* the spreadsheet.
 
 ## The sidebar sections
 

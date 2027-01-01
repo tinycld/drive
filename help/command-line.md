@@ -6,9 +6,8 @@ order: 130
 ---
 
 The `tinycld` command line tool includes a `drive` command group when the
-Drive package is installed. To download the tool and log in, see
-[Command line tool](help://core:command-line). Everything below assumes you
-are logged in.
+Drive package is installed. Everything below assumes you downloaded the tool
+and logged in.
 
 Paths work like shell paths: `/` is the top of your Drive, and
 `/Projects/Roadmap.md` names a file inside the Projects folder. Anywhere a
