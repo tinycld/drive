@@ -38,6 +38,24 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - A job removes old automatic versions with no label each day. All of the last 7 days stay, then the newest of each day to 90 days, then the newest of each week.
 - A peer calls `keepVersion` and `autoVersionsOn` of `@tinycld/drive/server/versions`. They check no access.
 
+## Storage, notices and the log
+
+- The owner of an item pays for its file and its versions. A client gives `size` with a new item, so a job reads the real size (`server/sizes.ts`, until G60). An item with no file has the size 0.
+- A size that the client gave too small passes the limit. The job still counts the real size, and the next upload is then refused.
+- The versions follow the owner of their item.
+- A new share with a person gives the notification `drive_file_shared`. A share with a group gives none.
+- The audit log has items, shares and share links, never the token of a link.
+
+## Invite
+
+`drive.invite` (`item`, `emails`, `role`, `message`) is for the owner of the item. An address of an active user makes a share. Each other address makes a share link and sends it by mail, from a job. The answer is the same for both. At most 50 addresses, and 30 calls in 10 minutes for a user. A demo user sends no mail.
+
+## A person who leaves
+
+- With a new owner, the items of the root of the leaver go into one folder `Files of <name>` of that person. Then core gives the new owner each item, version and link.
+- The shares and rights of the leaver go. The links of the leaver close when there is no new owner, and when the new owner is a guest.
+- All of it is in the transaction of the delete, as one statement for each step. All hooks of a delete have 5 s together. Measured 2027-01-01 (Apple Silicon, load about 30): with 22,000 items and 30,000 rows of rights, the hooks of drive took 170 ms. With five times as many, 900 ms.
+
 ## Kinds of documents
 
 A package that knows a type of file gives its kind at the top of its server entry: `provideDocumentKind` of `@tinycld/drive/server/document-kinds`. Two kinds for one type stop the load.

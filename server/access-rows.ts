@@ -61,6 +61,8 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
             if (above && !isOfServer(user) && (await isInTrash(db, above))) throw folderInTrash()
         }
     }
+    // A size with no file would fill a storage limit with bytes that are not there
+    if (!record.file) record.size = 0
     if (!record.owner || !record.name) return
     // One form of each accent, so that two names that look the same are the same
     record.name = record.name.normalize('NFC')

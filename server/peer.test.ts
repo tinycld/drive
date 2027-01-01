@@ -799,3 +799,26 @@ describe('the kinds of documents of a peer', () => {
         })
     })
 })
+
+test('the log of changes has no token of a link', async () => {
+    const alice = await member()
+    const item = await make(alice)
+    await alice.connection.call(
+        'drive.invite' as never,
+        { item: item.id, emails: ['far@example.test'], role: 'viewer' } as never
+    )
+    await server.jobs.idle()
+    const [link] = (await rows(alice, 'drive/share_links')).filter(row => row.item === item.id)
+    const token = String(link?.token)
+    expect(token).toHaveLength(64)
+    for (const change of ['update', 'delete']) {
+        const ask = { id: link?.id, change }
+        await alice.connection.call('drivestub.link' as never, ask as never)
+    }
+
+    const entries = (await rows(manager, 'core/audit_logs')).filter(
+        row => row.resource_id === link?.id
+    )
+    expect(entries.map(row => row.verb).sort()).toEqual(['created', 'deleted', 'updated'])
+    expect(JSON.stringify(entries)).not.toContain(token)
+})

@@ -133,6 +133,15 @@ rpc.define('drivestub.role', (item: string, ctx) =>
     roleOn(ctx.admin.db, ctx.user, item)
 )
 
+// A change and a delete of a share link as server code makes them for the caller: no client writes a link
+rpc.define('drivestub.link', async (ask: { id: string; change: 'update' | 'delete' }, ctx) => {
+    const { db } = ctx.admin
+    if (ask.change === 'update') {
+        await db.update('drive/share_links', ask.id, { is_active: false })
+    } else await db.delete('drive/share_links', ask.id)
+    return null
+})
+
 // A move as server code makes it for the caller
 rpc.define('drivestub.move', async (ask: { item: string; parent: string }, ctx) => {
     await ctx.admin.db.as(ctx.user).update('drive/items', ask.item, { parent: ask.parent })
