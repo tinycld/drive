@@ -6,8 +6,8 @@ import { uploadRefusal } from '@tinycld/core/shared/lib/quota/upload-refusal'
 import { showUploadFailure } from '../lib/upload-failure'
 import {
     type FolderJob,
-    folderFor,
     folderJob,
+    makeEmptyFolders,
     runUpload,
     type Target,
     type UploadJob,
@@ -91,23 +91,25 @@ export function useUploads(folder: string | null) {
         for (const { path, name, parentPath } of plan.folders) {
             folders.set(path, folderJob(name, folderOf(parentPath), folder))
         }
-        const empty = plan.emptyFolders.map(({ path }) =>
-            folderFor(folderOf(path), folder, target).catch(error =>
-                showUploadFailure('A dropped folder was not made', error)
-            )
-        )
+        const drop = new AbortController()
+        uploadJobs.putDrop(drop)
         const jobs = plan.files.map(({ file, name, parentPath }) =>
             uploadJob(
                 { file, name, type: file.type, size: file.size },
                 folderOf(parentPath),
-                folder
+                folder,
+                drop
             )
         )
         queue(
             jobs,
             plan.files.map(file => file.path)
         )
-        await Promise.all(empty)
+        const empty = plan.emptyFolders.flatMap(({ path }) => folders.get(path) ?? [])
+        await makeEmptyFolders(empty, folder, target, drop.signal, error =>
+            showUploadFailure('A dropped folder was not made', error)
+        )
+        uploadJobs.removeDrop(drop)
     }
 
     function retry(id: string) {
@@ -116,7 +118,7 @@ export function useUploads(folder: string | null) {
     }
 
     function cancel(id: string) {
-        uploadJobs.remove(id)
+        uploadJobs.cancel(id)
         useUploadStore.getState().remove(id)
     }
 

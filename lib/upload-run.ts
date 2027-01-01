@@ -43,6 +43,8 @@ export interface UploadJob {
     /** The stored file, so that a second try sends no byte again. */
     fileId: string | null
     controller: AbortController
+    /** Of the drop of a folder tree, for the empty folders of that drop. */
+    drop?: AbortController
 }
 
 const newRecord = () => {
@@ -61,9 +63,15 @@ interface NewFile {
     size: number
 }
 
-export function uploadJob(file: NewFile, folder: FolderJob | null, root: string | null): UploadJob {
+export function uploadJob(
+    file: NewFile,
+    folder: FolderJob | null,
+    root: string | null,
+    drop?: AbortController
+): UploadJob {
     return {
         ...file,
+        drop,
         name: file.name.normalize('NFC'),
         folder,
         root,
@@ -114,6 +122,27 @@ export async function folderFor(
     const parent = await folderFor(job.folder, root, target, signal)
     signal?.throwIfAborted()
     return makeFolder(job, parent, target)
+}
+
+/**
+ * Makes the folders of a drop that have no file, one at a time, so that an abort of `signal` stops the rest. One failure
+ * goes to `failed` and does not stop the others.
+ */
+export async function makeEmptyFolders(
+    folders: FolderJob[],
+    root: string | null,
+    target: Target,
+    signal: AbortSignal,
+    failed: (error: unknown) => void
+): Promise<void> {
+    for (const folder of folders) {
+        if (signal.aborted) return
+        try {
+            await folderFor(folder, root, target, signal)
+        } catch (error) {
+            if (!signal.aborted) failed(error)
+        }
+    }
 }
 
 // The server deletes a stored file that no item has after some time. It answers so for each file that cannot be attached
