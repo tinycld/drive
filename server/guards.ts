@@ -29,8 +29,15 @@ const folderWithFile = () => reject('folder_with_file', 'A folder has no file.',
 hooks.guard('drive/items', 'create', async ({ values }) => {
     if (values.is_folder && values.file) throw folderWithFile()
 })
-hooks.guard('drive/items', 'update', async ({ values, old }) => {
-    keep(values, old, ['owner', 'attached_to', 'is_folder'])
+// The content of an item. A person gives it with the create, and `drive.replaceFile` changes it, which keeps the old
+// content as a version. A direct write would lose that content
+const CONTENT = ['file', 'size', 'mime_type']
+
+hooks.guard('drive/items', 'update', async ({ values, old, user }) => {
+    // A session of the kind `server` is server code that writes as the user (`db.as(user)`, such as WebDAV). It passes,
+    // because its own hook keeps the version
+    const isOfServer = user.session.kind === 'server'
+    keep(values, old, ['owner', 'attached_to', 'is_folder', ...(isOfServer ? [] : CONTENT)])
     if (old?.is_folder && values.file) throw folderWithFile()
 })
 hooks.guard('drive/shares', 'update', async ({ values, old }) =>

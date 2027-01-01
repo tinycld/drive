@@ -402,8 +402,9 @@ describe('a folder and a file', () => {
         const { id: file } = (await answer.json()) as { id: string }
         await expect(makeFolder(owner, { file })).rejects.toMatchObject(refused('folder_with_file'))
         const folder = await makeFolder(owner)
+        // No client changes a file after the create, of a folder too
         await expect(update(owner, ITEMS, folder.id, { file })).rejects.toMatchObject(
-            refused('folder_with_file')
+            refused('field_fixed')
         )
     })
 })

@@ -22,7 +22,11 @@ export interface ThinDb {
             created_at: number
         }[]
     >
-    transaction(run: (tx: Pick<Tx, 'get' | 'update' | 'delete'>) => Promise<void>): Promise<void>
+    /** `key` is the write key of the transaction in the job. */
+    transaction(
+        run: (tx: Pick<Tx, 'get' | 'update' | 'delete'>) => Promise<void>,
+        key: string
+    ): Promise<void>
 }
 
 export function thinDb(db: Db): ThinDb {
@@ -55,12 +59,31 @@ export function thinDb(db: Db): ThinDb {
             }
             return all
         },
-        transaction: run => db.transaction(run),
+        async transaction(run, key) {
+            await db.transaction(
+                async tx => {
+                    await run(tx)
+                    return null
+                },
+                { key }
+            )
+        },
     }
+}
+
+/**
+ * A write key of the ids of a page. A job that runs again can choose other pages than before, and a key by the order of
+ * the writes would then give the stored answer of another page.
+ */
+async function keyOf(removals: readonly Removal[]) {
+    const ids = await new Blob([removals.map(({ id }) => id).join()]).arrayBuffer()
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', ids))
+    return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /** Removes the versions of one page of a plan, and gives their editors to the versions that stay. */
 async function remove(db: ThinDb, removals: readonly Removal[]) {
+    const key = await keyOf(removals)
     await db.transaction(async tx => {
         const editors = new Map<string, ReturnType<typeof mergeEditors>>()
         for (const { id, into } of removals) {
@@ -79,7 +102,7 @@ async function remove(db: ThinDb, removals: readonly Removal[]) {
             const all = mergeEditors(kept.editors ?? [], gone)
             await tx.update('drive/versions', id, { editors: all })
         }
-    })
+    }, key)
 }
 
 const AUTO_STAYS_FOR = 7 * 24 * 60 * 60 * 1000

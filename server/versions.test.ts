@@ -272,6 +272,68 @@ describe('who can', () => {
     })
 })
 
+const fixed = refused('field_fixed')
+
+test('a client gives a file only in the create, and no later write changes it', async () => {
+    const owner = await member()
+    const editor = await member()
+    const item = await fileItem(owner, 'one')
+    const empty = await insert(owner, ITEMS, itemOf(owner))
+    await share(owner, item, editor, 'editor')
+
+    for (const user of [owner, editor]) {
+        const writes: Row[] = [
+            { file: await upload(user, 'two') },
+            { file: null },
+            { size: 99 },
+            { mime_type: 'text/html' },
+        ]
+        for (const values of writes) {
+            await expect(update(user, ITEMS, item.id, values)).rejects.toMatchObject(fixed)
+        }
+    }
+    await expect(
+        update(owner, ITEMS, empty.id, { file: await upload(owner, 'late') })
+    ).rejects.toMatchObject(fixed)
+    // A write that sends the value that the row has changes nothing
+    await update(owner, ITEMS, item.id, { name: 'Renamed', file: item.file, size: 3 })
+
+    expect(await content(owner, (await itemRow(owner, item)).file)).toBe('one')
+    expect((await itemRow(owner, empty)).file).toBeFalsy()
+    expect(await versionsOf(owner, item)).toEqual([])
+})
+
+test('one batch cannot create an item and then give it another file', async () => {
+    const owner = await member()
+    const first = await upload(owner, 'one')
+    const second = await upload(owner, 'two')
+    const creates: Row[] = [{ file: first, size: 3 }, {}]
+    for (const values of creates) {
+        const row = itemOf(owner, values)
+        await expect(
+            owner.connection.write([
+                { op: 'insert', collection: ITEMS, row },
+                { op: 'update', collection: ITEMS, id: row.id, set: { file: second } },
+            ])
+        ).rejects.toMatchObject(fixed)
+        expect((await rows(owner, ITEMS)).map(found => found.id)).not.toContain(row.id)
+    }
+})
+
+test('a restore of an item whose content the newest version has makes no auto version', async () => {
+    const owner = await member()
+    const item = await fileItem(owner, 'one')
+    await snapshot(owner, item, 'First')
+    const [first] = await versionsOf(owner, item)
+
+    await restore(owner, item, first?.id)
+
+    expect(await versionsOf(owner, item)).toMatchObject([
+        { source: 'user', label: 'First' },
+        { source: 'user', label: 'Restored from First' },
+    ])
+})
+
 test('a snapshot of an item with no file is refused with no_file', async () => {
     const owner = await member()
     const item = await insert(owner, ITEMS, itemOf(owner))

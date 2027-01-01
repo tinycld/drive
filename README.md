@@ -19,6 +19,7 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 ## Versions
 
 - A client calls `drive.replaceFile`, `drive.snapshot`, `drive.restoreVersion` and `drive.currentFile`. A viewer can call only `drive.currentFile`.
+- A client gives `file`, `size` and `mime_type` only when it makes an item. `drive.replaceFile` changes them later. A write of a session of the kind `server` can change them, and it must keep the old content itself.
 - An overwrite keeps the old content as a version first. The owner of the item pays for its versions. With no room, the write is refused.
 - One call copies at most 1 GiB, and a restore copies the old content two times. Above the limit, the write is refused. G158 of Ferrobase will remove the limit.
 - A job removes old automatic versions with no label each day. All of the last 7 days stay, then the newest of each day to 90 days, then the newest of each week.
@@ -34,7 +35,8 @@ A package that knows a type of file gives its kind at the top of its server entr
 - A version that the user cannot read, and a type with no kind, give 404. A fragment above 2 MiB gives 422.
 - Drive does not clean the HTML. The kind cleans it, and a client shows it only in `HtmlSurface`.
 - Drive calls a kind in its own function or route. There the imported `db` of the package of the kind does not work: a function of a kind uses `files` and `kv`.
-- A kind cannot yet write the open changes of an editor before a copy, a version or a download. `with=current` is the saved file.
+- A compare of two contents of different types is `compare_unsupported`.
+- **Open editors (G214).** Drive cannot ask a kind to write the open changes. So a version, a copy or a download can miss the last seconds of typing in a document that is open in an editor. `with=current` is the saved file.
 
 ## Use the rules in another package
 

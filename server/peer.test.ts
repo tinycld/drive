@@ -294,7 +294,9 @@ describe('a peer of drive', () => {
         })
         expect(await versions()).toHaveLength(2)
 
-        await update(owner, ITEMS, item.id, { file: await upload('two'), size: 3 })
+        // A client cannot change the file: the server of a peer writes it, after it kept the content of now
+        const next = { file: await upload('two'), size: 3 }
+        await server.records.update(ITEMS, item.id, next)
         expect(await keep({ source: 'auto' })).toEqual({ version: expect.any(String) })
 
         const folder = await make(owner, { is_folder: true })
@@ -414,6 +416,210 @@ const notFound = {
     }),
 }
 
+/** A file item with a version "First" of its content, and an editor with a share. */
+async function shared() {
+    const owner = await member()
+    const editor = await member()
+    const item = await document(owner, 'one')
+    const grant = await share(owner, item, { user: editor.id, role: 'editor' })
+    await callAs(owner, 'drive.snapshot', { item: item.id, label: 'First' })
+    const [first] = await versionsOf(owner, item)
+    return { owner, editor, item, grant: String(grant.id), version: String(first?.id) }
+}
+
+const textsOf = async (user: SignedInClient, item: { id: string }) =>
+    Promise.all((await versionsOf(user, item)).map(({ file }) => textOfFile(user, file)))
+
+const textNow = async (user: SignedInClient, item: { id: string }) =>
+    textOfFile(user, (await itemNow(user, item)).file)
+
+// The functions of drive, as `drive.*` runs them, but with a limit or a write that the test chooses
+const callWith = async (user: SignedInClient, call: string, input: Row, options: Row = {}) =>
+    (await callAs(user, 'drivestub.call', { call, input, ...options })) as { puts: number }
+
+const inputsOf = async (user: SignedInClient, item: { id: string }, version: string) => [
+    ['replaceFile', { item: item.id, file: await upload(user, 'two') }] as const,
+    ['snapshot', { item: item.id }] as const,
+    ['restoreVersion', { item: item.id, version }] as const,
+]
+
+describe('a version while other things happen', () => {
+    test('copies at the limit are made, and over it nothing is copied', async () => {
+        const { owner, item, version } = await shared()
+        // A restore copies the content of now and the old content two times: 9 bytes
+        const inputs = await inputsOf(owner, item, version)
+        const limits = [2, 2, 8]
+        const before = (await itemNow(owner, item)).file
+
+        for (const [index, [call, input]] of inputs.entries()) {
+            await expect(
+                callWith(owner, call, input, { copyBytesAtMost: limits[index] })
+            ).rejects.toMatchObject({ reason: 'file_too_large_to_keep' })
+        }
+        expect((await itemNow(owner, item)).file).toBe(before)
+        expect(await textsOf(owner, item)).toEqual(['one'])
+
+        const restore = { item: item.id, version }
+        const atLimit = await callWith(owner, 'restoreVersion', restore, { copyBytesAtMost: 9 })
+        expect(atLimit.puts).toBe(3)
+        const keep = { item: item.id, source: 'auto' }
+        expect(await callAs(owner, 'drivestub.keep', { ...keep, copyBytesAtMost: 2 })).toEqual({
+            skipped: 'same_file',
+        })
+    })
+
+    test('a write between the copy and the transaction makes the copy run again', async () => {
+        const replaced = await shared()
+        const between = { during: { write: 'between' } }
+        const file = await upload(replaced.owner, 'two')
+
+        const first = await callWith(
+            replaced.owner,
+            'replaceFile',
+            { item: replaced.item.id, file },
+            between
+        )
+
+        expect(first.puts).toBe(2)
+        expect(await textNow(replaced.owner, replaced.item)).toBe('two')
+        expect(await textsOf(replaced.owner, replaced.item)).toEqual(['one', 'between'])
+
+        const restored = await shared()
+        const input = { item: restored.item.id, version: restored.version }
+
+        const second = await callWith(restored.owner, 'restoreVersion', input, between)
+
+        // Three copies in each of the two tries
+        expect(second.puts).toBe(6)
+        expect(await textNow(restored.owner, restored.item)).toBe('one')
+        expect(await textsOf(restored.owner, restored.item)).toEqual(['one', 'between', 'one'])
+    })
+
+    test('a file that changes at each try gives write_conflict', async () => {
+        const { owner, item, version } = await shared()
+        const always = { during: { write: 'between', always: true } }
+
+        for (const [call, input] of await inputsOf(owner, item, version)) {
+            await expect(callWith(owner, call, input, always)).rejects.toMatchObject({
+                reason: 'write_conflict',
+            })
+        }
+        expect(await textNow(owner, item)).toBe('between')
+        expect(await textsOf(owner, item)).toEqual(['one'])
+    })
+
+    test('a right that ends during the copy gives no_such_item', async () => {
+        for (const index of [0, 1, 2]) {
+            const { owner, editor, item, grant, version } = await shared()
+            const [call, input] = (await inputsOf(editor, item, version))[index] ?? []
+            const before = (await itemNow(owner, item)).file
+
+            await expect(
+                callWith(editor, String(call), input as Row, { during: { endShare: grant } })
+            ).rejects.toMatchObject({ reason: 'no_such_item' })
+
+            expect((await itemNow(owner, item)).file).toBe(before)
+            expect(await textsOf(owner, item)).toEqual(['one'])
+        }
+    })
+
+    test('with no room, a peer skips the version', async () => {
+        const owner = await member()
+        const item = await document(owner, 'one')
+        const limit = { id: newId(), app: 'core', name: 'storage_limit_bytes' }
+        await insert(manager, 'core/settings', { ...limit, value: 2 })
+        try {
+            expect(
+                await callAs(owner, 'drivestub.keep', { item: item.id, source: 'auto' })
+            ).toEqual({ skipped: 'no_room' })
+        } finally {
+            await update(manager, 'core/settings', limit.id, { value: 0 })
+        }
+        expect(await versionsOf(owner, item)).toEqual([])
+    })
+})
+
+const DAY = 24 * 60 * 60 * 1000
+const THEN = Date.parse('2030-06-15T12:00:00Z')
+const OLD = Date.parse('2030-05-01T12:00:00Z')
+
+/** Two old automatic versions of one day: the first goes, and the second stays. */
+async function twoOld(owner: SignedInClient) {
+    const item = await document(owner, 'one')
+    const ids = [newId(), newId()] as const
+    for (const [index, id] of ids.entries()) {
+        await server.records.create('drive/versions', {
+            id,
+            item: item.id,
+            number: index + 1,
+            file: await upload(owner, `v${index}`),
+            size: 2,
+            source: 'auto',
+            owner: owner.id,
+            created_at: OLD + index * 1000,
+            editors: [{ name: id }],
+        })
+    }
+    return { item, ids }
+}
+
+/** A run of the retention in a job of the stub, and what it answered. */
+async function thin(owner: SignedInClient, item: { id: string }, values: Row) {
+    await callAs(owner, 'drivestub.thin', { report: item.id, now: THEN, ...values })
+    await server.jobs.idle()
+    const { description } = await itemNow(owner, item)
+    return JSON.parse(String(description)) as { next: string | null; failed: string[] }
+}
+
+const idsOf = async (owner: SignedInClient, item: { id: string }) =>
+    (await versionsOf(owner, item)).map(row => row.id)
+
+describe('a run of the retention', () => {
+    test('a label that comes during the run saves the version', async () => {
+        const owner = await member()
+        const after = newId()
+        const { item, ids } = await twoOld(owner)
+
+        expect(await thin(owner, item, { after, label: ids[0] })).toMatchObject({ next: null })
+
+        expect(await idsOf(owner, item)).toEqual(ids)
+        // The version stays, so its editors do not move
+        const [, second] = await versionsOf(owner, item)
+        expect(second?.editors).toEqual([{ name: ids[1] }])
+    })
+
+    test('a run that stops goes on the next day', async () => {
+        const owner = await member()
+        const after = newId()
+        const a = await twoOld(owner)
+        const b = await twoOld(owner)
+
+        const stopped = await thin(owner, a.item, { after, stop: true })
+
+        expect(stopped.next).toBe(a.ids[0])
+        expect(await idsOf(owner, a.item)).toEqual([a.ids[1]])
+        expect(await idsOf(owner, b.item)).toEqual(b.ids)
+        // A day later, from the start: nothing is lost when the next job never came
+        await thin(owner, a.item, { after, now: THEN + DAY })
+        expect(await idsOf(owner, b.item)).toEqual([b.ids[1]])
+        const [kept] = await versionsOf(owner, b.item)
+        expect(kept?.editors).toEqual([{ name: b.ids[1] }, { name: b.ids[0] }])
+    })
+
+    test('an item that fails does not stop the others', async () => {
+        const owner = await member()
+        const after = newId()
+        const a = await twoOld(owner)
+        const b = await twoOld(owner)
+
+        const run = await thin(owner, a.item, { after, failFirst: true })
+
+        expect(run.failed).toEqual([a.item.id])
+        expect(await idsOf(owner, a.item)).toEqual(a.ids)
+        expect(await idsOf(owner, b.item)).toEqual([b.ids[1]])
+    })
+})
+
 // Drive loads before the stub, so each test here also shows that drive sees a kind of a package that loads after it
 describe('the kinds of documents of a peer', () => {
     test('a package gives a kind, and drive makes a new document with it', async () => {
@@ -452,6 +658,10 @@ describe('the kinds of documents of a peer', () => {
                 noFolder
             )
         }
+        // The kind of `broken` fails, so this answer shows that the folder is checked before the kind makes a file
+        await expect(
+            callAs(stranger, 'drive.newDocument', { ...into(folder.id), name: 'broken' })
+        ).rejects.toMatchObject(noFolder)
         await expect(callAs(stranger, 'drive.newDocument', into(newId()))).rejects.toMatchObject(
             noFolder
         )
@@ -497,6 +707,28 @@ describe('the kinds of documents of a peer', () => {
         const next = await upload(owner, 'four')
         await callAs(owner, 'drive.replaceFile', { item: item.id, file: next })
         expect(await html(`version=${second}&with=current`)).toBe('<del>two</del><ins>four</ins>')
+    })
+
+    test('a compare with a content of another type is unsupported', async () => {
+        const owner = await member()
+        const { item, ids } = await history(owner, 'one')
+        const file = await upload(owner, 'plain now', 'text/plain')
+        await callAs(owner, 'drive.replaceFile', { item: item.id, file })
+        const [, plain] = await versionsOf(owner, item)
+        await callAs(owner, 'drive.snapshot', { item: item.id })
+        const other = (await versionsOf(owner, item)).at(-1)
+        expect(plain?.mime_type).toBe(TYPE)
+
+        for (const wanted of ['current', String(other?.id)]) {
+            const answer = await ask(owner, `compare?version=${ids[0]}&with=${wanted}`)
+            expect(answer.status).toBe(422)
+            expect(JSON.parse(answer.text)).toEqual({
+                error: {
+                    code: 'compare_unsupported',
+                    message: 'The file type changed, so these two cannot be compared.',
+                },
+            })
+        }
     })
 
     test('a stranger gets 404 for a render', async () => {

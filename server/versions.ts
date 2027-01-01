@@ -14,6 +14,8 @@ const ITEM_FIELDS = ['owner', 'file'] as const
 export interface VersionServer {
     db: Db
     files: Files
+    /** Less than `COPY_BYTES_AT_MOST`, for a test */
+    copyBytesAtMost?: number
 }
 
 export interface VersionInput {
@@ -55,7 +57,7 @@ async function deleteCopies(files: Files, copies: readonly Copy[]) {
  * takes time, so the file of the item can change before the transaction: then all starts again.
  */
 export async function writeWithCopies<T>(
-    { db, files }: VersionServer,
+    { db, files, copyBytesAtMost }: VersionServer,
     itemId: string,
     sourcesOf: (item: VersionItem) => readonly string[],
     write: (tx: Tx, item: VersionItem, copies: readonly Copy[]) => Promise<T>
@@ -63,7 +65,7 @@ export async function writeWithCopies<T>(
     for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
         const before = await readItem(db, itemId)
         if (before === null) return { refused: 'no_item' }
-        const copies = await copyStoredFiles(files, sourcesOf(before))
+        const copies = await copyStoredFiles(files, sourcesOf(before), copyBytesAtMost)
         if (copies === null) return { refused: 'too_large' }
         try {
             const result = await db.transaction(async tx => {
@@ -79,6 +81,11 @@ export async function writeWithCopies<T>(
         await deleteCopies(files, copies)
     }
     return { refused: 'changed' }
+}
+
+/** Whether the newest version was made of this file of the item. */
+export async function newestHolds(db: ReadDb, itemId: string, file: string | null) {
+    return (await newest(db, itemId))?.source_file === file
 }
 
 async function newest(db: ReadDb, itemId: string) {
@@ -129,7 +136,7 @@ export async function keepContent(
     check: (tx: Tx) => Promise<void> = async () => undefined
 ): Promise<{ version: string } | { skipped: 'no_file' | 'same_file' | NotCopied }> {
     const isKept = async (db: ReadDb, file: string | null) =>
-        input.source === 'auto' && (await newest(db, input.item))?.source_file === file
+        input.source === 'auto' && (await newestHolds(db, input.item, file))
     const item = await readItem(server.db, input.item)
     if (!item?.file) return { skipped: 'no_file' }
     if (await isKept(server.db, item.file)) return { skipped: 'same_file' }

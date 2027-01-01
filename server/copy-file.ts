@@ -25,10 +25,14 @@ async function sizeOf(files: Files, id: string) {
 }
 
 /** A copy of each file, or null when they are over the limit together: then nothing is copied. */
-export async function copyStoredFiles(files: Files, ids: readonly string[]) {
+export async function copyStoredFiles(
+    files: Files,
+    ids: readonly string[],
+    bytesAtMost = COPY_BYTES_AT_MOST
+) {
     let bytes = 0
     for (const id of ids) bytes += await sizeOf(files, id)
-    if (bytes > COPY_BYTES_AT_MOST) return null
+    if (bytes > bytesAtMost) return null
 
     const copies: Awaited<ReturnType<typeof copyStoredFile>>[] = []
     for (const id of ids) copies.push(await copyStoredFile(files, id))

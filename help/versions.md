@@ -20,6 +20,10 @@ Each version shows its label or the time it was made, the people who made it, an
 - **Saved**: someone chose **File → Save version**.
 - **Upload**: someone uploaded a new version of the file.
 
+## Documents that are open in an editor
+
+A version, a copy or a download of a document that is open in an editor can miss the last seconds of typing. Wait some seconds after you type, then save the version or download the file.
+
 ## Preview a version
 
 Click a version in the list to see it. The preview is read-only. Your current document does not change.
@@ -30,7 +34,7 @@ Some file types have no preview. For these, the history shows **Download** so yo
 
 Select a version, then choose what the preview shows:
 
-- **vs. current**: the document as it is now, with the changes since the selected version marked. Edits that are not saved as a version yet are included. Use this before you restore, to see what a restore would undo.
+- **vs. current**: the saved document as it is now, with the changes since the selected version marked. Saved edits that are not in a version yet are included. Use this before you restore, to see what a restore would undo.
 - **vs. previous**: the selected version, with the changes since the version just before it marked.
 - **Version**: the selected version without marks.
 
@@ -74,10 +78,10 @@ To remove a label, rename the version and leave the field empty. On a phone, **R
 
 The file goes back to the content of that version. The history keeps every version:
 
-- The state before the restore is kept as a version in the list, with all edits up to that moment. You can restore it again.
+- The saved state before the restore is kept as a version in the list. You can restore it again.
 - A new version named "Restored from …" appears at the top of the list.
 
-You can restore a version while the file is open in an editor (Text or Calc), in any tab or by any person. The editor first saves its last edits, and they are kept as a version in the list. Then every open editor reloads with the restored contents. Edits typed in the second before the reload are lost.
+Close the editors of the file before you restore a version. An open editor can write its content over the restored one, and its last edits are not in the version that keeps the old state.
 
 The file name, its folder, its share settings and its links do not change.
 
@@ -137,7 +141,7 @@ When Drive thins a version, the names of the people who edited it move to the ne
 
 ### The state a restore replaces
 
-Before each restore, Drive keeps the state you replace as an automatic version, with all edits up to that moment. It is thinned like other automatic versions. To keep it forever, give it a label.
+Before each restore, Drive keeps the saved state that you replace as an automatic version, if the newest version does not have it already. It is thinned like other automatic versions. To keep it forever, give it a label.
 
 ### Storage
 

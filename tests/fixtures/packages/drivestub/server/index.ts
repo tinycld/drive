@@ -1,7 +1,9 @@
-import { files, hooks, reject, rpc } from 'ferrobase:server'
+import { files, hooks, jobs, reject, rpc } from 'ferrobase:server'
 import { guardPackageWrites } from '@tinycld/core/server/pkgaccess'
 import { roleOn } from '@tinycld/drive/server/access'
 import { provideDocumentKind, type VersionSource } from '@tinycld/drive/server/document-kinds'
+import { thinAll, thinDb } from '@tinycld/drive/server/thin'
+import { versionCalls } from '@tinycld/drive/server/version-calls'
 import { autoVersionsOn, keepVersion, type VersionInput } from '@tinycld/drive/server/versions'
 
 // A kind of document of plain text
@@ -37,9 +39,90 @@ provideDocumentKind('drivestub', {
     },
 })
 
-rpc.define('drivestub.keep', (input: VersionInput, ctx) =>
-    keepVersion({ db: ctx.admin.db, files }, { ...input, by: ctx.user.id })
-)
+rpc.define('drivestub.keep', (input: VersionInput & { copyBytesAtMost?: number }, ctx) => {
+    const { copyBytesAtMost, ...version } = input
+    const server = { db: ctx.admin.db, files, copyBytesAtMost }
+    return keepVersion(server, { ...version, by: ctx.user.id })
+})
+
+interface Call {
+    call: 'replaceFile' | 'snapshot' | 'restoreVersion'
+    input: { item: string; file: string; version: string }
+    copyBytesAtMost?: number
+    /** What happens after a copy: at the first copy, or with `always` at each one. */
+    during?: { write?: string; always?: boolean; endShare?: string }
+}
+
+// A function of drive as `drive.*` runs it, with the limit and the events that a test chooses
+rpc.define('drivestub.call', async (ask: Call, ctx) => {
+    const { db } = ctx.admin
+    let puts = 0
+    async function afterCopy() {
+        puts += 1
+        const during = ask.during
+        if (!during || (puts > 1 && !during.always)) return
+        if (during.write !== undefined) {
+            const stored = await files.put(during.write, { name: 'between.txt', type: TYPE })
+            await db.update('drive/items', ask.input.item, { file: stored.id })
+        }
+        if (during.endShare) await db.delete('drive/shares', during.endShare)
+    }
+    const watched: typeof files = {
+        ...files,
+        get: (id, options) => files.get(id, options),
+        delete: id => files.delete(id),
+        async put(body, options) {
+            const stored = await files.put(body, options)
+            await afterCopy()
+            return stored
+        },
+    }
+    const server = { db, files: watched, reject, copyBytesAtMost: ask.copyBytesAtMost }
+    await versionCalls(server)[ask.call](ctx.user, ask.input)
+    return { puts }
+})
+
+interface Thin {
+    report: string
+    after: string
+    now: number
+    stop?: boolean
+    failFirst?: boolean
+    /** A version that gets a label between the choice and the removal. */
+    label?: string
+}
+
+jobs.define<Thin>('drivestub.thin', async ({ payload, db }) => {
+    const real = thinDb(db)
+    const failed: string[] = []
+    let transactions = 0
+    const next = await thinAll(
+        {
+            ...real,
+            async transaction(run, key) {
+                transactions += 1
+                if (payload.failFirst && transactions === 1) throw new Error('no storage')
+                if (payload.label) {
+                    await db.update('drive/versions', payload.label, { label: 'Keep' })
+                }
+                return real.transaction(run, key)
+            },
+        },
+        payload.after,
+        payload.now,
+        () => payload.stop === true,
+        item => failed.push(item)
+    )
+    // The answer of the run, for the test
+    await db.update('drive/items', payload.report, {
+        description: JSON.stringify({ next, failed }),
+    })
+})
+
+rpc.define('drivestub.thin', async (ask: Thin) => {
+    await jobs.enqueue('drivestub.thin', ask)
+    return null
+})
 
 rpc.define('drivestub.autoOn', (item: string, ctx) => autoVersionsOn(ctx.admin.db, item))
 

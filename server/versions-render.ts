@@ -63,9 +63,9 @@ routes.get('/versions/render', async (request, ctx) => {
 })
 
 /** The saved file of now. It is `current` in the address. */
-async function currentSource(ctx: RouteContext, item: string) {
-    const row = await ctx.db.get('drive/items', item, { fields: ['file'] as const })
-    return row?.file ? sourceOf({ file: row.file }) : null
+async function currentContent(ctx: RouteContext, item: string) {
+    const row = await ctx.db.get('drive/items', item, { fields: ['file', 'mime_type'] as const })
+    return row?.file ? { source: sourceOf({ file: row.file }), type: row.mime_type } : null
 }
 
 async function versionBefore(ctx: RouteContext, item: string, number: number) {
@@ -83,25 +83,30 @@ type Version = NonNullable<Awaited<ReturnType<typeof versionOf>>>
 const sourceOfVersion = (version: Version) =>
     version.file ? sourceOf({ file: version.file, state: version.state }) : null
 
-/** The two contents of a compare, the older one first. Null when one of them does not exist for the caller. */
+/**
+ * The two contents of a compare, the older one first, and the type of the content that is not of `version`. Null when one
+ * of them does not exist for the caller.
+ */
 async function comparedSources(ctx: RouteContext, version: Version, wanted: string | null) {
     const own = sourceOfVersion(version)
     if (!own) return null
     if (wanted === 'current') {
-        const now = await currentSource(ctx, version.item)
-        return now && { older: own, newer: now }
+        const now = await currentContent(ctx, version.item)
+        return now && { older: own, newer: now.source, otherType: now.type }
     }
     if (!wanted) {
         const before = await versionBefore(ctx, version.item, version.number)
-        return { older: before ? sourceOfVersion(before) : null, newer: own }
+        const older = before ? sourceOfVersion(before) : null
+        return { older, newer: own, otherType: before ? before.mime_type : version.mime_type }
     }
     const other = await versionOf(ctx, wanted)
     if (!other || other.item !== version.item) return null
     const source = sourceOfVersion(other)
     if (!source) return null
+    const otherType = other.mime_type
     return other.number < version.number
-        ? { older: source, newer: own }
-        : { older: own, newer: source }
+        ? { older: source, newer: own, otherType }
+        : { older: own, newer: source, otherType }
 }
 
 routes.get('/versions/compare', async (request, ctx) => {
@@ -111,6 +116,12 @@ routes.get('/versions/compare', async (request, ctx) => {
     const compare = kind.compare.bind(kind)
     const sources = await comparedSources(ctx, version, askedFor(request, 'with'))
     if (!sources) return notFound()
-    const { older, newer } = sources
-    return answerOf('compare', version.id, () => compare(older, newer))
+    const { older, newer, otherType } = sources
+    // A kind reads only its own types
+    const isOfOneKind = documentKindOf(otherType) === kind
+    return answerOf('compare', version.id, async () =>
+        isOfOneKind
+            ? compare(older, newer)
+            : { unsupported: 'The file type changed, so these two cannot be compared.' }
+    )
 })
