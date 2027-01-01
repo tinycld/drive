@@ -11,6 +11,7 @@ import {
     Star,
     StarOff,
     Trash2,
+    Upload,
     UserPlus,
 } from 'lucide-react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
@@ -20,6 +21,7 @@ import type { DriveItem } from '../../hooks/use-items'
 import { usePerson } from '../../hooks/use-person'
 import { usePlaceItem } from '../../hooks/use-place-item'
 import { useTrashedFolder } from '../../hooks/use-trashed-folder'
+import { useUploadVersion } from '../../hooks/use-upload-version'
 import { useItemDialogStore } from '../../stores/item-dialog-store'
 import { ExportRows } from './ExportRows'
 import { FileRows } from './FileRows'
@@ -43,6 +45,7 @@ function ListedRows({ item, page }: Props) {
     const openDialog = useItemDialogStore(s => s.open)
     const isStarred = page.marks.stateByItem.get(item.id)?.is_starred ?? false
     const owner = usePerson(item.ownerId)
+    const uploadVersion = useUploadVersion()
     return (
         <>
             <OpenRow isVisible={item.isFolder} onSelect={() => page.open(item.id)} />
@@ -64,6 +67,10 @@ function ListedRows({ item, page }: Props) {
                 isVisible={rights.canEdit}
                 onRename={() => openDialog({ kind: 'rename', item })}
                 onMove={() => openDialog({ kind: 'move', items: [item] })}
+            />
+            <UploadVersionRow
+                isVisible={rights.canEdit && !item.isFolder}
+                onSelect={() => uploadVersion(item.id)}
             />
             <CopyRows
                 isVisible={rights.canWrite && !item.isFolder}
@@ -141,6 +148,11 @@ interface CopyRowsProps {
     isVisible: boolean
     onCopy: () => void
     onCopyTo: () => void
+}
+
+function UploadVersionRow({ isVisible, onSelect }: { isVisible: boolean; onSelect: () => void }) {
+    if (!isVisible) return null
+    return <Menu.Item label="Upload new version" icon={Upload} onSelect={onSelect} />
 }
 
 function CopyRows({ isVisible, onCopy, onCopyTo }: CopyRowsProps) {

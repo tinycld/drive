@@ -1,6 +1,7 @@
 // The functions that a client calls for the documents, the versions of files and the trash
 import { files, log, type RpcContext, reject, rpc } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
+import { LABEL_CHARS } from '@tinycld/drive/shared/limits'
 import { SHARE_ROLES, type ShareRole } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
 import { type CopyItem, copyItemOf } from './copy-item'
@@ -11,7 +12,7 @@ import { requireFolder } from './require-folder'
 import { changeLink, type LinkChange, makeLink } from './share/manage'
 import { strayItemsOf } from './stray'
 import { restoreItem, startDelete } from './trash'
-import { LABEL_CHARS, noFile, noItem, versionCalls } from './version-calls'
+import { noFile, noItem, versionCalls } from './version-calls'
 
 const id = z.string().min(1)
 const replaceArgs = z.object({ item: id, file: id })

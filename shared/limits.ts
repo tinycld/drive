@@ -1,3 +1,6 @@
+/** The longest name of a version. */
+export const LABEL_CHARS = 500
+
 // The bound of the two writes that change the rights of a full tree in their own transaction, a move out of shared
 // folders and a move to the trash, and the text of that bound, for the server and for the client.
 //

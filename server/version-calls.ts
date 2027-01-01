@@ -3,6 +3,7 @@
 // between a copy and its transaction (`drivestub` in `tests/fixtures`).
 import type { ReadDb, RpcContext, reject as rejectOfServer } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
+import { LABEL_CHARS } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import {
@@ -13,8 +14,6 @@ import {
     type VersionServer,
     writeWithCopies,
 } from './versions'
-
-export const LABEL_CHARS = 500
 
 /** `db` needs full authority. */
 export interface CallServer extends VersionServer {

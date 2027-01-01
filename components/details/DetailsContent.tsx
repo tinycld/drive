@@ -1,18 +1,73 @@
+import { selectedA11y } from '@tinycld/core/client/lib/a11y-state'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { formatDate } from '@tinycld/core/shared/lib/format-utils'
 import { FolderOpen } from 'lucide-react-native'
-import { Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { useBreadcrumb } from '../../hooks/use-breadcrumb'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import type { DriveItem } from '../../hooks/use-items'
 import { textsOf } from '../list/row-texts'
+import { VersionsTab } from './VersionsTab'
 
 interface Props {
     item: DriveItem
     page: DrivePage
 }
 
+/** The details of an item. A file that is not in the trash has a second tab, for its versions. */
 export function DetailsContent({ item, page }: Props) {
+    const [tab, setTab] = useState<Tab>('details')
+    const hasVersions = !item.isFolder && !page.isTrash
+    const isVersions = hasVersions && tab === 'versions'
+    return (
+        <>
+            <Tabs isVisible={hasVersions} tab={tab} onChange={setTab} />
+            <VersionsTab itemId={item.id} isVisible={isVersions} />
+            <Details item={item} page={page} isVisible={!isVersions} />
+        </>
+    )
+}
+
+type Tab = 'details' | 'versions'
+
+const TABS: { tab: Tab; label: string }[] = [
+    { tab: 'details', label: 'Details' },
+    { tab: 'versions', label: 'Versions' },
+]
+
+interface TabsProps {
+    isVisible: boolean
+    tab: Tab
+    onChange: (tab: Tab) => void
+}
+
+function Tabs({ isVisible, tab, onChange }: TabsProps) {
+    if (!isVisible) return null
+    const tabs = TABS.map(choice => (
+        <Pressable
+            key={choice.tab}
+            role="tab"
+            {...selectedA11y(choice.tab === tab)}
+            onPress={() => onChange(choice.tab)}
+            className={`flex-1 items-center border-b-2 py-2 ${choice.tab === tab ? 'border-primary' : 'border-transparent'}`}
+        >
+            <Text
+                className={`text-[13px] font-medium ${choice.tab === tab ? 'text-primary' : 'text-muted-foreground'}`}
+            >
+                {choice.label}
+            </Text>
+        </Pressable>
+    ))
+    return (
+        <View role="tablist" className="flex-row border-b border-border">
+            {tabs}
+        </View>
+    )
+}
+
+function Details({ item, page, isVisible }: Props & { isVisible: boolean }) {
+    if (!isVisible) return null
     const texts = textsOf(item, page)
     // `textsOf` gives the date of the trash in the trash
     const modified = formatDate(item.updated ?? null)
