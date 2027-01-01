@@ -142,7 +142,7 @@ describe('a share', () => {
 })
 
 // Last: the runs of 2,500 events are not waited for, so no test can come after this one
-test('an import of 2,500 files does not stop', async () => {
+test('a rule on a new file does not stop the writes of an import of 2,500 files', async () => {
     const alice = await member()
     await makeRule(alice, 'file-added')
     // 200 in one write: the most for a collection with an audit log
