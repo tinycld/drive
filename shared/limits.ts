@@ -5,13 +5,15 @@
 // Ferrobase. At the pin that corrects G199, these constants, the function `drive.countShared` and
 // `lib/tree-write-timeout.ts` go.
 //
-// Each write passes 10 of 10 at its number with a limit of 25 ms, a margin of 4 for a slow server. Measure it again
-// before you make a number larger. Measured 2027-01-01 on a loaded Apple M4 Pro, with 1 share and with 10 shares of one
-// folder:
+// A number is for a series of 10 of 10 at its bound with a limit of 25 ms, a margin of 4 for a slow server. A move does
+// not always hold it, see below. Measure again before you make a number larger. Measured 2027-01-01 on a loaded Apple
+// M4 Pro, with 1 share and with 10 shares of one folder:
 //   write                     bound    measured
-//   move that ends rows       2,000    2,000 passed, 2,250 did not (10 shares: 3,750 passed). A rule: 4,500 passed
+//   move that ends rows       2,000    at 2,000 with 1 share, 1 of 5 series failed one time, so the margin is a little
+//                                      under 4 (10 shares: 3,750 passed). A rule: 4,500 passed
 //   move to the trash         2,500    3,500 passed, 3,750 did not (10 shares: 5,000 passed)
-//   new role of a share       3,000    6,500 passed, 7,000 did not (10 shares in one write: 3,250 passed)
+//   new role of a share       2,000    5 of 5 series passed, also with 10 shares in one write. At 2,500 the series
+//                                      with 10 shares failed 1 of 5
 //   move that ends no row     none     64,000 passed (also 10 shares)
 //   move into a share         none     64,000 passed (also 10 shares)
 //   restore                   none     64,000 passed
@@ -29,7 +31,7 @@
  */
 export const MOST_SHARED_IN_A_MOVE = 2_000
 export const MOST_SHARED_IN_A_TRASH = 2_500
-export const MOST_SHARED_IN_A_ROLE_CHANGE = 3_000
+export const MOST_SHARED_IN_A_ROLE_CHANGE = 2_000
 
 export type TreeWrite = 'move' | 'trash'
 
