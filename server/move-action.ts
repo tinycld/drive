@@ -46,7 +46,7 @@ async function requireRuleOwner(tx: Tx, { rule, owner }: ActionContext) {
     }
 }
 
-async function move(tx: Tx, userId: string, itemId: string, parent: string) {
+async function move(tx: Tx, userId: string, itemId: string, parent: string, ruleId: string) {
     const item = await tx.get(ITEMS, itemId, { fields: FIELDS })
     const role = item && (await roleOn(tx, { id: userId }, itemId))
     // One answer for an item that does not exist and one that the user cannot write
@@ -60,7 +60,8 @@ async function move(tx: Tx, userId: string, itemId: string, parent: string) {
     const owner = (await placeOf(tx, parent, {})).owner ?? item.owner
     const lost = await countLost(tx, itemId, parent, owner, RIGHTS_AT_MOST + 1)
     if (lost > RIGHTS_AT_MOST) throw tooMany('move')
-    await tx.update(ITEMS, itemId, { parent })
+    // The hook gives `updated` only to the write of a person
+    await tx.update(ITEMS, itemId, { parent, updated: Date.now() })
     // The hook of the log writes nothing here: it gets no user either. No key: the transaction runs one time
     await auditEvent(tx, {
         key: null,
@@ -69,6 +70,7 @@ async function move(tx: Tx, userId: string, itemId: string, parent: string) {
         resourceId: itemId,
         actor: userId,
         via: null,
+        metadata: { rule: ruleId },
     })
 }
 
@@ -85,7 +87,7 @@ export async function moveToFolder(ctx: ActionContext) {
     await db.withActor(owner.id).transaction(
         async tx => {
             await requireRuleOwner(tx, ctx)
-            await move(tx, owner.id, item, parent)
+            await move(tx, owner.id, item, parent, ctx.rule.id)
             signal.throwIfAborted()
             return null
         },

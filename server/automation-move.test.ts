@@ -3,7 +3,6 @@ import { globSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { newId, type Row } from '@ferrobase/client'
-import { createAuth, memoryStorage } from '@ferrobase/client/auth'
 import {
     insert,
     rows,
@@ -115,13 +114,18 @@ describe('the action that moves a file', () => {
         const alice = await member()
         const folder = await makeFolder(alice)
         const rule = await moveRule(alice, folder)
+        // The move is a write of its own, which is later than the create
         const file = await make(alice, { name: rule.name })
         expect(await runOf(alice, rule)).toMatchObject({ status: 'ok' })
-        expect(await parentOf(file)).toBe(folder.id)
+        const moved = await server.records.get(ITEMS, file.id)
+        expect(moved?.parent).toBe(folder.id)
+        expect(Number(moved?.updated)).toBeGreaterThan(Number(moved?.created_at))
         const entries = (await rows(manager, 'core/audit_logs')).filter(
             row => row.resource_id === file.id && row.verb === 'updated'
         )
-        expect(entries.map(row => row.actor)).toEqual([alice.id])
+        expect(entries.map(row => [row.actor, row.metadata])).toEqual([
+            [alice.id, { rule: rule.id }],
+        ])
     })
 
     test('puts it into a folder of another person in which the owner is editor', async () => {
@@ -218,24 +222,21 @@ describe('the action that moves a file', () => {
         expect(await parentOf(top)).toBeNull()
     })
 
-    test('does nothing for an owner who is disabled', async () => {
+    // Core checks the account of the owner, and not the level in a package: that check is the action's own
+    test('refuses an owner whose access to drive is read-only', async () => {
         const alice = await member()
         const bob = await member()
         const team = await makeFolder(alice)
         await share(alice, team, bob)
         const done = await makeFolder(alice)
         const rule = await moveRule(alice, done)
-        const auth = createAuth({
-            url: server.url,
-            storage: memoryStorage(),
-            plainStorage: memoryStorage(),
-        })
-        await auth.signIn('admin@tinycld.org', 'AdminPass1234!')
-        await auth.reauth({ password: 'AdminPass1234!' })
-        alice.connection.close()
-        await auth.admin.update(alice.id, { disabled: true })
+        const level = { id: newId(), user: alice.id, pkg: 'drive', access: 'readonly' }
+        await insert(manager, 'core/org_pkg_access', level)
         const file = await make(bob, { name: rule.name, parent: team.id })
-        await settleJobs(server)
+        expect(await runOf(alice, rule)).toMatchObject({
+            status: 'error',
+            message: 'The author of this rule cannot change files.',
+        })
         expect(await parentOf(file)).toBe(team.id)
     })
 
