@@ -241,6 +241,30 @@ async function inherit(db: Tx, item: Written, sources: Sources): Promise<Row[]> 
     return rows
 }
 
+const isFixed = () => reject('field_fixed', 'You cannot change this.', { field: 'trashed_at' })
+
+/**
+ * Refuses a move or a move to the trash as the write itself does, and changes nothing. For `drive.countShared`, which
+ * says a number only for a write that this person may do.
+ */
+export async function checkWrite(
+    db: Tx,
+    userId: string,
+    old: Written & { name: string; is_folder?: boolean },
+    parent: string | null | undefined
+) {
+    // With `parent` left out, the write is a move to the trash
+    if (parent === undefined) {
+        const above = old.attached_to || old.parent
+        if (above && (await isInTrash(db, above))) throw itemInTrash()
+        if (old.trashed_at === 1) throw isFixed()
+        return
+    }
+    const record = { ...old, parent }
+    // The owner of the session does not matter here: a screen is not server code
+    await checkMove(db, { record, old, byUser: true, user: { id: userId, session: { kind: '' } } })
+}
+
 /** The rows and the jobs of a move, a move to the trash or a restore. A person is the writer when `isBounded`. */
 async function follow(db: Tx, item: Written, old: Written, isBounded: boolean) {
     // The rights of an attached file come from its document, and a move does not change them
@@ -255,10 +279,10 @@ async function follow(db: Tx, item: Written, old: Written, isBounded: boolean) {
         const above = item.parent ? await grantsOf(db, item.parent) : []
         await giveRights(db, item, place, above)
     }
-    const wasBelowTrash =
-        isMoved && old.parent ? (await placeOf(db, old.parent, {})).trashRoot !== null : false
+    // Also for each move: a restore above may not have reached this item yet, and its job does not find it after the
+    // move. The job below shows the items under it
     if (place.trashRoot) await hideTree(db, item.id, isBounded && isMarked)
-    else if (isMarked || wasBelowTrash) await showItem(db, item.id)
+    else await showItem(db, item.id)
 
     if (!(await hasChildren(db, item.id))) return
     await enqueueMarks(item.id)

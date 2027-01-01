@@ -21,6 +21,7 @@ import {
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { foreignSharedTooOften, RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import { hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
 const SHARES = 'drive/shares'
@@ -39,6 +40,14 @@ const HOLD_DELETE = `CREATE TRIGGER held BEFORE DELETE ON drive_items WHEN OLD.n
 const HOLD_SHOW = `CREATE TRIGGER held BEFORE UPDATE OF hidden ON drive_access
     WHEN NEW.hidden = 0 AND (SELECT name FROM drive_items WHERE id = NEW.item) LIKE 'held%'
     BEGIN SELECT RAISE(ABORT, 'held'); END`
+// A second hold at the same time: the job of a move writes the item below the moved folder, and the move does not
+const HOLD_CHILD = `CREATE TRIGGER held_child BEFORE UPDATE OF hidden ON drive_access
+    WHEN (SELECT name FROM drive_items WHERE id = NEW.item) = 'moved child'
+    BEGIN SELECT RAISE(ABORT, 'held'); END;
+    CREATE TRIGGER held_child_marks BEFORE UPDATE OF trashed_at ON drive_items WHEN NEW.name = 'moved child'
+    BEGIN SELECT RAISE(ABORT, 'held'); END`
+// The job of a restore, both of its writes
+const HOLD_RESTORE = `${HOLD_MARKS}; ${HOLD_SHOW.replace('TRIGGER held', 'TRIGGER held_show')}`
 
 const refused = (reason: string) => ({ code: 'rejected', reason })
 const noItem = refused('no_such_item')
@@ -84,12 +93,20 @@ async function hold(trigger: string) {
 /** Lets the held job run again: it waits for its retry on the clock of the server. */
 async function release() {
     if (!isHeld) return
-    database(db => db.exec('DROP TRIGGER held'))
+    database(db => {
+        const found = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'held%'").all()
+        for (const { name } of found) db.exec(`DROP TRIGGER ${name}`)
+    })
     isHeld = false
     await server.jobs.drain({ withinMs: 120_000 })
 }
 
-afterEach(release)
+// Each test ends with rows that agree with the tree
+afterEach(async () => {
+    await release()
+    await server.jobs.idle()
+    expect(hiddenFaults(temporary)).toEqual([])
+})
 
 const member = () => clients.signIn('member')
 
@@ -345,6 +362,88 @@ describe('the trash of a folder', () => {
         await trash(alice, folder)
         await server.jobs.idle()
         expect(await entries()).toMatchObject([{ resource_id: folder.id }])
+    })
+})
+
+describe('a move while the restore job waits', () => {
+    /** A restored folder of Alice in `top`, with a file and a folder that Dan has a share in. The items below wait. */
+    async function restored(isMarked: boolean) {
+        const tree = await sharedTree()
+        const { alice, folder } = tree
+        const dan = await member()
+        const file = await make(alice, { parent: folder.id, name: 'moved file' })
+        const holder = await makeFolder(alice, { parent: folder.id, name: 'moved folder' })
+        const child = await make(alice, { parent: holder.id, name: 'moved child' })
+        for (const item of [file, child]) await share(alice, item, { user: dan.id })
+        await server.jobs.idle()
+        // With no marks, the job of the trash did not reach the items before the restore
+        if (!isMarked) await hold(HOLD_RESTORE)
+        await trash(alice, folder)
+        if (isMarked) await hold(HOLD_RESTORE)
+        await restore(alice, folder)
+        return { ...tree, dan, file, holder, child }
+    }
+
+    const cases = [true, false].flatMap(isMarked =>
+        ['the restore job first', 'the move job first'].flatMap(order =>
+            (['file', 'holder'] as const).flatMap(moved =>
+                ['the root', 'the shared folder'].map(target => ({
+                    isMarked,
+                    order,
+                    moved,
+                    target,
+                }))
+            )
+        )
+    )
+
+    test.each(cases)('shows a moved $moved in $target, $order, with marks: $isMarked', async ({
+        isMarked,
+        order,
+        moved,
+        target,
+    }) => {
+        const tree = await restored(isMarked)
+        const { alice, bob, dan, top } = tree
+        if (order === 'the restore job first') database(db => db.exec(HOLD_CHILD))
+        const parent = target === 'the root' ? null : top.id
+        await update(alice, ITEMS, tree[moved].id, { parent })
+        // The moved item itself at once
+        if (moved === 'file') expect(await sees(dan, [tree.file])).toEqual([true])
+        await server.jobs.idle()
+
+        await release()
+        const item = moved === 'file' ? tree.file : tree.child
+        expect(await sees(dan, [item])).toEqual([true])
+        expect(await sees(bob, [item])).toEqual([target === 'the shared folder'])
+    })
+
+    test.each(['file', 'holder'] as const)('a trash of a %s after its move wins', async moved => {
+        const tree = await restored(false)
+        const { alice, dan, top } = tree
+        await update(alice, ITEMS, tree[moved].id, { parent: top.id })
+        await trash(alice, tree[moved])
+        await release()
+        const item = moved === 'file' ? tree.file : tree.child
+        expect(await sees(dan, [item])).toEqual([false])
+    })
+
+    test('a full page of the job does not run two times', async () => {
+        const alice = await member()
+        const folder = await makeFolder(alice)
+        fill(alice.id, folder.id, 500, null)
+        await server.jobs.idle()
+        database(db =>
+            db.exec(`CREATE TABLE runs (name TEXT);
+                CREATE TRIGGER counted AFTER INSERT ON _jobs WHEN NEW.name LIKE '%mark-tree'
+                BEGIN INSERT INTO runs VALUES (NEW.name); END`)
+        )
+        await trash(alice, folder)
+        await server.jobs.idle()
+        const runs = database(db => db.prepare('SELECT count(*) AS n FROM runs').get()?.n)
+        database(db => db.exec('DROP TRIGGER counted; DROP TABLE runs'))
+        // 501 items are three pages of 200
+        expect(runs).toBe(3)
     })
 })
 

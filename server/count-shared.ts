@@ -2,9 +2,10 @@
 // the pin that corrects G199 of Ferrobase. The hook of the write was stopped and could not log, so this function does
 import { log, type RpcContext, reject } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
-import type { TreeWrite } from '@tinycld/drive/shared/limits'
+import { RIGHTS_AT_MOST, type SharedCount, type TreeWrite } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
+import { checkWrite } from './access-rows'
 import { countLost, countShown, placeOf } from './tree'
 
 export interface CountShared {
@@ -14,35 +15,49 @@ export interface CountShared {
     parent?: string | null
 }
 
-// One answer for each write that the user may not do, as for an item that does not exist
+// One answer for an item that does not exist and one that the user cannot write
 const noItem = () => reject('no_such_item', 'This file does not exist.')
 
-/** The number of rows that the write changes, for a person who may do that write. */
+const FIELDS = [
+    'owner',
+    'name',
+    'is_folder',
+    'parent',
+    'attached_to',
+    'trashed_at',
+    'trashed_root',
+] as const
+
+/**
+ * The number of rows that the write changes, for a person who may do that write. A write that the server refuses gets
+ * its refusal here too, and no number. The count stops at the bound.
+ */
 export async function countShared(
     db: RpcContext['admin']['db'],
     user: RpcContext['user'],
     { item: itemId, write, parent }: CountShared
 ) {
     await requirePackageWrite({ db, reject }, user, 'drive')
-    const mayWrite = async (id: string) => {
-        const role = await roleOn(db, user, id)
-        return role !== null && canWrite(role)
-    }
-    if (!(await mayWrite(itemId))) throw noItem()
-    const item = await db.get('drive/items', itemId, { fields: ['owner'] as const })
-    if (item === null) throw noItem()
-
-    let count: number
-    if (write === 'trash') count = await countShown(db, itemId, -1)
-    else {
-        // Only the owner of an item takes it to the root
-        if (parent ? !(await mayWrite(parent)) : item.owner !== user.id) throw noItem()
-        const owner = parent ? (await placeOf(db, parent, {})).owner : null
-        count = await countLost(db, itemId, parent ?? '', owner ?? item.owner, -1)
-    }
-    // No file name: the log is for an admin, who cannot read the files of another user
-    if (count > 0) {
-        log.warn('drive.trash', 'a write of a tree did not end in time', {
+    const rows = await db.transaction(async tx => {
+        const role = await roleOn(tx, user, itemId)
+        const item = await tx.get('drive/items', itemId, { fields: FIELDS })
+        if (item === null || role === null || !canWrite(role)) throw noItem()
+        const atMost = RIGHTS_AT_MOST + 1
+        if (write === 'trash') {
+            await checkWrite(tx, user.id, item, undefined)
+            return countShown(tx, itemId, atMost)
+        }
+        const to = parent ?? null
+        if (to === (item.parent || null)) return 0
+        await checkWrite(tx, user.id, item, to)
+        const owner = to ? (await placeOf(tx, to, {})).owner : null
+        return countLost(tx, itemId, to ?? '', owner ?? item.owner, atMost)
+    })
+    const count: SharedCount = rows > RIGHTS_AT_MOST ? { moreThan: RIGHTS_AT_MOST } : rows
+    // The server cannot know if a write did not end in time, so the line says only what it knows. No file name: the log
+    // is for an admin, who cannot read the files of another user
+    if (rows > 0) {
+        log.warn('drive.trash', 'the shared rows of a write of a tree were counted', {
             item: itemId,
             write,
             count,
