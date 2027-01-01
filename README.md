@@ -50,6 +50,13 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - The home has no item that is shared only with a group, until G161 of Ferrobase. It has the attached images of the user in its root.
 - `dav` does not make names NFC. A client that sends NFD names does not find its file by that name.
 
+## Rules of automation
+
+- `server/automation.ts` has the triggers `file-added`, `file-shared` and `share-link-created`. `help/rules.md` also describes a mention trigger and the action "Move to folder". They are not there.
+- The mention trigger needs core: a personal rule sees only a record that its owner reads, and no client reads `core/comment_mentions`.
+- The move action needs Ferrobase: a write of a rule is a write of a job, and a hook gets no user for it. So `checkMove` cannot apply the move rules of the owner of the rule.
+- `server/shape.ts` has the fields that the rules use. A test compares it with the schema.
+
 ## Storage, notices and the log
 
 - The owner of an item pays for its file and its versions. A client gives `size` with a new item, so a job reads the real size (`server/sizes.ts`, until G60). An item with no file has the size 0.
