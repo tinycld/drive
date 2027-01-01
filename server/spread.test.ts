@@ -594,20 +594,29 @@ describe('a share on an attached file itself', () => {
         expect(accessOf(image)).toHaveLength(2)
     })
 
-    test.each(['image', 'document', 'folder'] as const)(
-        'is hidden and shown with the trash of the %s',
-        async which => {
-            const found = await attached()
-            const { alice, image, row } = found
-            const item = found[which]
-            await update(alice, ITEMS, item.id, { trashed_at: Date.now() })
-            await server.jobs.idle()
-            expect(accessOf(image)).toEqual([row('editor', 1)])
-            await update(alice, ITEMS, item.id, { trashed_at: null })
-            await server.jobs.idle()
-            expect(accessOf(image)).toEqual([row('editor')])
-        }
-    )
+    test.each([
+        'image',
+        'document',
+        'folder',
+    ] as const)('is hidden and shown with the trash of the %s', async which => {
+        const found = await attached()
+        const { alice, image, row } = found
+        const item = found[which]
+        await update(alice, ITEMS, item.id, { trashed_at: Date.now() })
+        await server.jobs.idle()
+        expect(accessOf(image)).toEqual([row('editor', 1)])
+        await update(alice, ITEMS, item.id, { trashed_at: null })
+        await server.jobs.idle()
+        expect(accessOf(image)).toEqual([row('editor')])
+    })
+
+    test('stays when its document moves', async () => {
+        const { alice, document, image, row } = await attached()
+        const other = await makeFolder(alice)
+        await update(alice, ITEMS, document.id, { parent: other.id })
+        await server.jobs.idle()
+        expect(accessOf(image)).toEqual([row('editor')])
+    })
 
     test('ends with the share', async () => {
         const { alice, image, grant } = await attached()
