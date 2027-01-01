@@ -52,6 +52,13 @@ rpc.define('drivestub.keep', (input: VersionInput & { copyBytesAtMost?: number }
     return keepVersion(server, { ...version, by: ctx.user.id })
 })
 
+// A seat rule of another package, which can refuse the new guest of a share link. Core's own rule counts no guest
+hooks.beforeSeat(({ user }) => {
+    if (user.email?.startsWith('no-place-')) {
+        throw reject('stub_no_place', 'This text is for the people of the organization.')
+    }
+})
+
 interface Call {
     call: 'replaceFile' | 'snapshot' | 'restoreVersion'
     input: { item: string; file: string; version: string }

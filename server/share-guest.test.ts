@@ -1,9 +1,11 @@
 // A person with no account signs in at a link with a code by email, and gets the role of the link on the item
-import { newId, type Row } from '@ferrobase/client'
+import { connect, newId, type Row } from '@ferrobase/client'
+import { createAuth, memoryStorage } from '@ferrobase/client/auth'
 import { rows, type SignedInClient, update } from '@tinycld/core/server-test-helpers'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import {
     adminChange,
+    call,
     changeLink,
     clients,
     database,
@@ -12,15 +14,19 @@ import {
     makeLink,
     member,
     open,
+    packageLevel,
+    refused,
     SHARE,
     SHARES,
     server,
     shareServer,
     textFile,
+    upload,
     visitor,
 } from '../tests/share-kit'
 
-shareServer()
+// A test server does not count the limits of Ferrobase on sign-ins without this setting
+shareServer({ 'test.throttles': 'on' })
 
 const address = () => `guest-${newId().toLowerCase()}@example.org`
 
@@ -88,6 +94,18 @@ async function signedIn(token: string, email: string, name?: string) {
 const fetchAs = (answer: Answer, path: string) =>
     server.fetch(path, { headers: { authorization: `Bearer ${answer.accessToken}` } })
 
+/** The guest as the app has it after the sign-in: its session for the routes and for the sync connection. */
+async function clientOf({ accessToken, user }: Answer): Promise<SignedInClient> {
+    const url = `${server.url.replace(/^http/, 'ws')}/ws`
+    const connection = connect({ url, auth: () => accessToken })
+    onTestFinished(() => connection.close())
+    await vi.waitFor(() => expect(connection.status()).toBe('open'))
+    const authorization = `Bearer ${accessToken}`
+    const asGuest = (path: string, init: RequestInit = {}) =>
+        server.fetch(path, { ...init, headers: { ...init.headers, authorization } })
+    return { id: user.id, connection, fetch: asGuest }
+}
+
 const userOf = (email: string) =>
     database(db =>
         db
@@ -137,10 +155,28 @@ describe('a guest by code', () => {
         expect((await fetchAs(answer, `/api/files/${other}`)).status).toBe(404)
     })
 
-    test('an editor link gives one that can edit', async () => {
-        const { file, token } = await linked('editor')
+    // The share gives the write of the item. The level of a guest in drive is a second condition of a write of drive,
+    // which only a row of a manager gives
+    test('an editor link gives one that can edit the file, and no other', async () => {
+        const { owner, file, beside, token } = await linked('editor')
         const answer = await signedIn(token, address())
         expect(rightsOf(answer.user.id)).toEqual([{ item: file.id, role: 'editor', can_write: 1 }])
+
+        const guest = await clientOf(answer)
+        const replace = async (item: { id: string }) =>
+            call(guest, 'drive.replaceFile', {
+                item: item.id,
+                file: await upload(guest, 'written by the guest'),
+            })
+        const fileOf = async (item: { id: string }) =>
+            (await rows(owner, ITEMS)).find(row => row.id === item.id)?.file
+        const before = await fileOf(file)
+        await expect(replace(file)).rejects.toMatchObject(refused('package_no_access'))
+
+        await packageLevel(guest, 'full')
+        await replace(file)
+        expect(await fileOf(file)).not.toBe(before)
+        await expect(replace(beside)).rejects.toMatchObject(refused('no_such_item'))
     })
 
     test('a viewer link gives no code', async () => {
@@ -184,6 +220,61 @@ describe('a guest by code', () => {
                 .run(first.user.id, new Uint8Array(40), Date.now())
         )
         expect(await signIn(token, email)).toMatchObject(FULL_SIGN_IN)
+        // A refused session leaves no share
+        const other = await linked()
+        expect(await signIn(other.token, email)).toMatchObject(FULL_SIGN_IN)
+        expect(sharesOf(first.user.id)).toHaveLength(1)
+    })
+
+    const liveSessionsOf = (user: string) =>
+        database(db =>
+            db
+                .prepare('SELECT count(*) AS n FROM _sessions WHERE user = ? AND ended_at IS NULL')
+                .get(user)
+        )
+
+    /** Each user of the organization then needs a second factor, until the end of the test. */
+    async function requireMfa() {
+        const auth = createAuth({
+            url: server.url,
+            storage: memoryStorage(),
+            plainStorage: memoryStorage(),
+        })
+        await auth.signIn('admin@tinycld.org', 'AdminPass1234!')
+        await auth.reauth({ password: 'AdminPass1234!' })
+        await auth.admin.updateSettings({ requireMfa: true })
+        onTestFinished(async () => {
+            await auth.admin.updateSettings({ requireMfa: false })
+        })
+    }
+
+    // The account of the first verify stays (G234 of Ferrobase): it has no share and no session
+    test('with a second factor for all, a code gives no share, and one account for one address', async () => {
+        const { token } = await linked()
+        const email = address()
+        await requireMfa()
+        expect(await signIn(token, email)).toMatchObject(FULL_SIGN_IN)
+        expect(await signIn(token, email)).toMatchObject(FULL_SIGN_IN)
+        const users = userOf(email) as { id: string }[]
+        expect(users).toHaveLength(1)
+        const id = String(users[0]?.id)
+        expect(sharesOf(id)).toEqual([])
+        expect(liveSessionsOf(id)).toEqual({ n: 0 })
+    })
+
+    test('a share that fails gives no session that works', async () => {
+        const { token } = await linked()
+        const email = address()
+        database(db =>
+            db.exec(`CREATE TRIGGER stub_no_share BEFORE INSERT ON drive_shares
+                BEGIN SELECT RAISE(ABORT, 'stub'); END`)
+        )
+        onTestFinished(() => database(db => db.exec('DROP TRIGGER stub_no_share')))
+        const answer = await signIn(token, email)
+        expect(answer.status, JSON.stringify(answer.body)).toBe(500)
+        expect(answer.body).not.toHaveProperty('accessToken')
+        const [user] = userOf(email) as { id: string }[]
+        expect(liveSessionsOf(String(user?.id))).toEqual({ n: 0 })
     })
 
     test('the same address on a second link gives the same user, also in capitals', async () => {
@@ -241,6 +332,147 @@ describe('a guest by code', () => {
         expect((await visit.askCode(address())).status).toBe(410)
         expect(userOf(late)).toEqual([])
         expect(sharesOf(guest.user.id)).toEqual([{ item: file.id, role: 'commentor' }])
+    })
+
+    test('a link that expires keeps the share, and gives no new one', async () => {
+        const { file, link, token } = await linked()
+        const guest = await signedIn(token, address())
+        const late = address()
+        const visit = await page(token)
+        const asked = await visit.askCode(late)
+        const code = await codeOf(late)
+        database(db =>
+            db.prepare('UPDATE drive_share_links SET expires_at = 1 WHERE id = ?').run(link)
+        )
+        expect((await visit.verify(asked.body.id, code)).status).toBe(410)
+        expect((await visit.askCode(address())).status).toBe(410)
+        expect(userOf(late)).toEqual([])
+        expect(sharesOf(guest.user.id)).toEqual([{ item: file.id, role: 'commentor' }])
+    })
+
+    test.each([
+        ['commentor', 'editor'],
+        ['editor', 'commentor'],
+    ])('the link is %s at the send and %s at the verify: the second counts', async (sent, now) => {
+        const { owner, file, link, token } = await linked(sent)
+        const email = address()
+        const visit = await page(token)
+        const asked = await visit.askCode(email)
+        const code = await codeOf(email)
+        await changeLink(owner, link, { role: now })
+        // A lower role ends the session of the page, so the page opens the link again. The code stays
+        const { status, body } = await (await page(token)).verify(asked.body.id, code)
+        expect(status, JSON.stringify(body)).toBe(200)
+        const { user } = body as unknown as Answer
+        expect(sharesOf(user.id)).toEqual([{ item: file.id, role: now }])
+    })
+
+    test('a link that became a viewer link after the send gives no session', async () => {
+        const { owner, link, token } = await linked()
+        const email = address()
+        const visit = await page(token)
+        const asked = await visit.askCode(email)
+        const code = await codeOf(email)
+        await changeLink(owner, link, { role: 'viewer' })
+        expect(await (await page(token)).verify(asked.body.id, code)).toMatchObject({
+            status: 400,
+            body: { error: { code: 'no_sign_in' } },
+        })
+        expect(userOf(email)).toEqual([])
+    })
+
+    test('two redeems of one code at the same time give one session', async () => {
+        const { token } = await linked()
+        const email = address()
+        const visit = await page(token)
+        const asked = await visit.askCode(email)
+        const code = await codeOf(email)
+        const answers = await Promise.all([
+            visit.verify(asked.body.id, code),
+            visit.verify(asked.body.id, code),
+        ])
+        expect(answers.map(answer => answer.status).sort()).toEqual([200, 400])
+        const [guest] = userOf(email) as { id: string }[]
+        const sessions = database(db =>
+            db.prepare('SELECT count(*) AS n FROM _sessions WHERE user = ?').get(String(guest?.id))
+        )
+        expect(sessions).toEqual({ n: 1 })
+    })
+
+    // The name comes after the code, and a name that Ferrobase refuses must not use up the code
+    test('a name that the server refuses keeps the code', async () => {
+        const { token } = await linked()
+        const email = address()
+        const visit = await page(token)
+        const asked = await visit.askCode(email)
+        const code = await codeOf(email)
+        const names = ['\u{1f469}\u200d\u{1f4bb}', 'a\u0000b', 'a\u202eb', 'x'.repeat(201)]
+        for (const name of names) {
+            expect(await visit.verify(asked.body.id, code, name), name).toMatchObject({
+                status: 400,
+                body: { error: { code: 'invalid_name' } },
+            })
+        }
+        expect((await visit.verify(asked.body.id, code, 'Nia')).status).toBe(200)
+    })
+
+    // A state that no screen makes: the server keeps the address for the sign-in of a user who has another one
+    test('an address that the server cannot give to a new user has a clear answer', async () => {
+        const { token } = await linked()
+        const other = await member()
+        const email = address()
+        database(db =>
+            db.prepare('UPDATE _credentials SET email = ? WHERE user = ?').run(email, other.id)
+        )
+        expect(await signIn(token, email)).toMatchObject({
+            status: 409,
+            body: { error: { code: 'address_in_use' } },
+        })
+    })
+
+    // The mail limit of the package is 30 codes a minute, for all tests of the file
+    const newMailMinute = () => server.clock.advance(60_000)
+
+    /**
+     * Uses the network of one visitor for 9 sign-ins and `asks` more codes, and then proves the address of a code that
+     * the visitor asked for first. A sign-in counts 3: its code mail, its user and its session.
+     */
+    async function verifyOnBusyNetwork(token: string, email: string, asks: number) {
+        await newMailMinute()
+        const visit = await page(token)
+        const asked = await visit.askCode(email)
+        const code = await codeOf(email)
+        for (let count = 0; count < 9; count += 1) {
+            const other = address()
+            const { body } = await visit.askCode(other)
+            expect((await visit.verify(body.id, await codeOf(other))).status).toBe(200)
+        }
+        for (let count = 0; count < asks; count += 1) {
+            expect((await visit.askCode(address())).status).toBe(200)
+        }
+        return visit.verify(asked.body.id, code)
+    }
+
+    const TOO_MANY = { status: 429, body: { error: { code: 'too_many_requests' } } }
+
+    // Ferrobase takes 30 code mails, new users and sessions of one network in 15 minutes, all together. Here 30 are
+    // used before the new user
+    test('the limit of a network on new users has a clear answer', async () => {
+        const { token } = await linked()
+        const email = address()
+        expect(await verifyOnBusyNetwork(token, email, 2)).toMatchObject(TOO_MANY)
+        expect(userOf(email)).toEqual([])
+    })
+
+    // 29 are used, so the new user passes and its session does not
+    test('the limit of a network on sessions has a clear answer', async () => {
+        const { token } = await linked()
+        const email = address()
+        expect(await verifyOnBusyNetwork(token, email, 1)).toMatchObject(TOO_MANY)
+        const users = userOf(email) as { id: string }[]
+        expect(users).toHaveLength(1)
+        expect(sharesOf(String(users[0]?.id))).toEqual([])
+        await newMailMinute()
     })
 
     test('a code is for one link', async () => {
@@ -338,15 +570,37 @@ describe('a guest by code', () => {
         expect(await mailsTo(email)).toEqual([])
     })
 
-    test('a code for one address has a limit', async () => {
+    // Ferrobase stops at 5 code mails of one address in 15 minutes. The limit of core is 10 requests a minute, so the
+    // 11th request has the answer of core. A server with a higher limit of Ferrobase has only the limit of core
+    test('a code for one address has two limits', async () => {
+        await newMailMinute()
         const { token } = await linked()
         const email = address()
-        const statuses: number[] = []
+        const session = await open(token)
+        const headers = { 'X-Share-Token': String(session.body.sessionToken), Origin: server.url }
+        const get = visitor()
+        const answers: [number, string | null][] = []
         for (let count = 0; count < 11; count += 1) {
-            statuses.push((await (await page(token)).askCode(email)).status)
+            const answer = await get(`${SHARE}/code`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ email }),
+            })
+            answers.push([answer.status, answer.headers.get('retry-after')])
         }
-        expect(statuses.at(-1)).toBe(429)
-        expect(await mailsTo(email)).toHaveLength(statuses.filter(status => status === 200).length)
+        expect(answers).toEqual([
+            ...Array(5).fill([200, null]),
+            ...Array(5).fill([429, '900']),
+            [429, '60'],
+        ])
+        expect(await mailsTo(email)).toHaveLength(5)
+    })
+
+    // A label of more than 63 bytes: zod takes it, and Ferrobase does not
+    test('an address that Ferrobase refuses gets no code and no server error', async () => {
+        const { token } = await linked()
+        const answer = await (await page(token)).askCode(`a@${'b'.repeat(64)}.org`)
+        expect(answer).toMatchObject({ status: 400, body: { error: { code: 'invalid_request' } } })
     })
 
     test('an address that is no address gets no code', async () => {
