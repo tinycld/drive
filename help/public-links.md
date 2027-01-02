@@ -65,9 +65,11 @@ On a link with the commenter or editor role, a person with no account can sign i
 1. Enter your email address on the page of the link.
 2. Enter the code from the email. The code is good for 15 minutes.
 
-You then have a guest account, and the file is shared with you with the role of the link. A guest gets nothing else: not the folder that holds the file, and no other file.
+You then have a guest account, and the file is shared with you with the role of the link. A guest gets nothing else: not the folder that holds the file, and no other file. A guest who signed in with a code cannot set or change a password, and cannot register a phone for push notifications.
 
-If you have an account of the organization, sign in with it. A code does not sign you in.
+If you have an account of the organization, sign in with it. A code does not sign you in. Then open the link again.
+
+When a person is signed in on the device already, the page asks you to select **Sign out** first. Your code stays good: select **Sign in** again.
 
 When you revoke the link, or when it expires, the guest keeps the access. To end it, remove the person from the share.
 

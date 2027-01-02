@@ -46,7 +46,17 @@ const addressInUse = () =>
         'This email address cannot sign in here. Tell the person who sent the link.'
     )
 
-const tooMany = () => tooManyRequests(SERVER_WINDOW_MS)
+// Not `tooManyRequests` of core: this wait is long, and its text must say how long
+const tooMany = () =>
+    Response.json(
+        {
+            error: {
+                code: 'too_many_requests',
+                message: 'Too many codes or tries. Wait 15 minutes and try again.',
+            },
+        },
+        { status: 429, headers: { 'Retry-After': String(SERVER_WINDOW_MS / 1000) } }
+    )
 
 const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? error.code : null)
 

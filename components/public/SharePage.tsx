@@ -2,13 +2,14 @@
 
 import { PublicShareError } from '@tinycld/core/client/components/public-share/types'
 import { useShareSession } from '@tinycld/core/client/lib/share-session'
+import type { LinkVisitor } from '../../hooks/use-link-visitor'
 import { useShareDocument } from '../../hooks/use-share-document'
 import { SHARE_API, type SharedDocument, type ShareRequest } from '../../lib/share-api'
 import { SharedFile } from './SharedFile'
 import { SharedFolder } from './SharedFolder'
 import { ShareLoading, ShareRefusal } from './ShareMessage'
 
-export function SharePage({ token }: { token: string }) {
+export function SharePage({ token, link }: { token: string; link: LinkVisitor }) {
     const { request } = useShareSession({ address: `${SHARE_API}/open`, token })
     const { data, error, refetch } = useShareDocument(token, request)
     const retry = () => void refetch()
@@ -18,16 +19,20 @@ export function SharePage({ token }: { token: string }) {
         return <ShareRefusal error={error} onRetry={retry} />
     }
     if (data === undefined) return <ShareLoading />
-    return <Shared token={token} request={request} document={data} />
+    return <Shared token={token} request={request} document={data} link={link} />
 }
 
 interface SharedProps {
     token: string
     request: ShareRequest
     document: SharedDocument
+    link: LinkVisitor
 }
 
-function Shared({ token, request, document }: SharedProps) {
-    if (!document.isFolder) return <SharedFile token={token} request={request} first={document} />
-    return <SharedFolder token={token} request={request} document={document} />
+// A link of a folder is a viewer link, so only the page of a file has a sign-in
+function Shared({ token, request, document, link }: SharedProps) {
+    if (document.isFolder) {
+        return <SharedFolder token={token} request={request} document={document} />
+    }
+    return <SharedFile token={token} request={request} first={document} link={link} />
 }

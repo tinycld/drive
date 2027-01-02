@@ -9,7 +9,9 @@ import {
 import type { Previews } from '@tinycld/core/client/file-viewer/types'
 import { usePreviews } from '@tinycld/core/client/file-viewer/use-previews'
 import { useRef, useState } from 'react'
+import { View } from 'react-native'
 import { useBusyPreview } from '../../hooks/use-busy-preview'
+import type { LinkVisitor } from '../../hooks/use-link-visitor'
 import {
     documentSchema,
     fileUrlSchema,
@@ -20,12 +22,14 @@ import {
 import { BusyPreview } from './BusyPreview'
 import { SharedEditor } from './SharedEditor'
 import { ShareLoading } from './ShareMessage'
+import { SignInBar } from './SignInBar'
 
 interface SharedFileProps {
     token: string
     request: ShareRequest
     /** The answer that said that the link is of a file. The page does not ask for it a second time. */
     first: SharedDocument
+    link: LinkVisitor
 }
 
 export function SharedFile(props: SharedFileProps) {
@@ -34,7 +38,8 @@ export function SharedFile(props: SharedFileProps) {
     return <FilePage previews={previews} {...props} />
 }
 
-function FilePage({ previews, token, request, first }: SharedFileProps & { previews: Previews }) {
+function FilePage(props: SharedFileProps & { previews: Previews }) {
+    const { previews, token, request, first, link } = props
     // Kept for this mount: another editor would throw away what the visitor types
     const [editor] = useState(() => previews.shareEditorFor(first.mimeType))
     const kept = useRef<SharedDocument | null>(first)
@@ -50,17 +55,20 @@ function FilePage({ previews, token, request, first }: SharedFileProps & { previ
     const renderEditor =
         editor &&
         ((metadata: PublicShareMetadata) => (
-            <SharedEditor editor={editor} token={token} mimeType={metadata.mimeType} />
+            <SharedEditor editor={editor} token={token} mimeType={metadata.mimeType} link={link} />
         ))
     const busy = useBusyPreview(token, request, first)
     const renderBusy = busy.isBusy ? () => <BusyPreview onRetry={busy.retry} /> : undefined
 
     return (
-        <PublicShareLayout
-            queryKey={['drive.share', token]}
-            fetchMetadata={fetchMetadata}
-            fetchDownloadUrl={fetchDownloadUrl}
-            renderPreview={renderEditor ?? renderBusy}
-        />
+        <View className="flex-1 bg-background">
+            <PublicShareLayout
+                queryKey={['drive.share', token]}
+                fetchMetadata={fetchMetadata}
+                fetchDownloadUrl={fetchDownloadUrl}
+                renderPreview={renderEditor ?? renderBusy}
+            />
+            <SignInBar token={token} link={link} />
+        </View>
     )
 }

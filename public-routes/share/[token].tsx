@@ -1,9 +1,8 @@
 import { LoadingState } from '@tinycld/core/client/components/LoadingState'
 import { useLandingRedirect } from '@tinycld/core/client/lib/landing-redirect'
-import { useShareVisitor } from '@tinycld/core/client/lib/share-visitor'
 import { type Href, useParams } from 'one'
 import { SharePage } from '../../components/public/SharePage'
-import { askVisitor } from '../../lib/ask-visitor'
+import { useLinkVisitor } from '../../hooks/use-link-visitor'
 import { sharePageHref } from '../../lib/share-routing'
 
 export { AppErrorBoundary as ErrorBoundary } from '@tinycld/core/client/components/AppErrorBoundary'
@@ -14,10 +13,11 @@ export { AppErrorBoundary as ErrorBoundary } from '@tinycld/core/client/componen
  */
 export default function ShareLinkPage() {
     const { token = '' } = useParams<{ token: string }>()
-    const visitor = useShareVisitor(() => askVisitor(token), token)
+    const link = useLinkVisitor(token)
+    const { visitor } = link
     const target = visitor.kind === 'member' ? (visitor.href as Href | null) : null
     useLandingRedirect(sharePageHref(token) as string, target)
     if (visitor.kind === 'loading' || target !== null) return <LoadingState />
     // Another link is another page: nothing of the first one stays
-    return <SharePage key={token} token={token} />
+    return <SharePage key={token} token={token} link={link} />
 }
