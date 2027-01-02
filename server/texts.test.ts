@@ -91,6 +91,15 @@ describe('the words of a file', () => {
         })
     })
 
+    // Each write of an item moves its version, and a WebDAV MOVE gives up on a row that moved two times (G240). The
+    // job of the size writes one time, so the job of the words must write no item that it does not change
+    test('the jobs of a new text file write its item one time', async () => {
+        const alice = await member()
+        const item = await fileItem(alice, 'a.txt', 'a walrus in a hat')
+        expect(await textOf(alice, item)).toMatchObject({ body: 'a walrus in a hat' })
+        expect((await itemNow(alice, item))._version).toBe(2)
+    })
+
     test('a new file of the item gives new words', async () => {
         const alice = await member()
         const item = await fileItem(alice, 'a.txt', 'first words')

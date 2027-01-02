@@ -36,6 +36,12 @@ Drive won't let you drop a folder into itself or into one of its own subfolders,
 
 Moving preserves all permissions, versions, and share links.
 
+## Very large shared folders
+
+Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive cannot do a move in one step when the move ends shares more than 2,000 times in total. An example is a move out of a shared folder. The limit is for all folders that you move together.
+
+Drive then says so and changes nothing. Move fewer folders at a time, or the folders in them one by one. A move that stays in the same shared folder has no such limit.
+
 ## Copying
 
 Drive's file list has no copy action. To copy a document or spreadsheet, open it in Text or Calc and choose **File → Make a copy**. The copy is independent — changes to it don't affect the original. From a terminal, `tinycld drive cp` copies any file (see [Command line](help://drive:command-line)).

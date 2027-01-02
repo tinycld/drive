@@ -24,7 +24,7 @@ Click **Send** to grant access. The other person now sees the file in their **Sh
 
 Under the list of people in the share dialog is a **Groups** section. Choose
 **Add group**, pick a role, and pick a group. Everyone in the group gets that
-role on the file, including people who join the group later. Remove the group
+role on the file, including people who join the group later. In a folder with more than about 2,000 files and folders, you cannot change the role of a share. Remove the share and make a new one. Remove the group
 or change its role from the same section. The same people can manage its
 groups as its people.
 

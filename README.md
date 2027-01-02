@@ -26,7 +26,7 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - The owner of a document deletes an attached image with no trash.
 - A client trashes and restores with a write of `trashed_at`. The owner of the top folder does not see a trashed item of another person, and restores it with `drive.restore`.
 - `drive.deleteForever` starts the job `drive.delete-tree`.
-- A move or a move to the trash that changes more rows of `drive/access` than `RIGHTS_AT_MOST` (`shared/limits.ts`) is refused, until G199 of Ferrobase.
+- A move, a move to the trash and a new role of a share are refused above their bound of rows of `drive/access` (`shared/limits.ts`), until G199 of Ferrobase. A row is one file times one share: 1,000 files with 2 shares are 2,000 rows.
 - Within that bound, such a write can end in `hook_timeout`. A screen then calls `drive.countShared` and shows `treeTimeoutText` (`lib/tree-write-timeout.ts`).
 - Each walk down names the index with `INDEXED BY` (G215).
 - `migrations/0001_init.sql` changed in place (`drive_shares.spread_at`).
@@ -121,8 +121,9 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 
 - With a new owner, the items of the root of the leaver go into one folder `Files of <name>` of that person. Then core gives the new owner each item, version and link.
 - An item of the leaver in the folder of a third person stays there, and the new owner owns it. Its count is `itemsInFoldersOfOthers` in the audit entry of the delete. The screens must show it in "My Files" (task 15): that list has each own item whose parent the user cannot read. WebDAV shows such roots.
-- The shares and rights of the leaver go. The links of the leaver close when there is no new owner, and when the new owner is a guest.
-- All of it is in the transaction of the delete, as one statement for each step. All hooks of a delete have 5 s together. Measured 2027-01-01 (Apple Silicon, load about 30): with 22,000 items and 30,000 rows of rights, the hooks of drive took 170 ms. With five times as many, 900 ms.
+- The shares and rights of the leaver go. The links of the leaver close when there is no new owner.
+- All of it is in the transaction of the delete, as one statement for each step. All hooks of a delete have 5 s together. Measured 2027-01-01 (Apple Silicon, load about 30): with 22,000 items and 30,000 rows of rights, the hooks of drive took 170 ms. With five times as many, 900 ms. With a limit of 1.25 s (a quarter), one shared folder of the leaver passed 10 of 10 with 10,000 and with 30,000 files. With 64,000 files it passed 2 of 3: a person with that many items can need a larger `serverCode.transactionHookLimitMs`.
+- A write of several items has a cost for each item. With the limit of 25 ms (a quarter), a move of 10 files in one write passed and of 25 did not; a move to the trash of 50 passed and of 100 did not. A screen that moves or trashes a selection must send it in small writes.
 
 ## Words, pictures and export
 

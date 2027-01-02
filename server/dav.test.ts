@@ -16,7 +16,7 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import { MOST_SHARED_IN_A_TRASH, sharedTooOften } from '../shared/limits'
 import { hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
@@ -688,11 +688,19 @@ describe('a DELETE', () => {
         })
     })
 
-    test('a DELETE of a tree that is shared too often is refused with the text', async () => {
+    /** A DELETE of a folder of Alice that Bob has a share on, with `files` files in it. */
+    async function deleteShared(files: number) {
+        const { alice, folder } = await sharedLarge(files)
+        const answer = await alice.send('DELETE', 'Large')
+        const trashedAt = (await server.records.get(ITEMS, folder.id))?.trashed_at
+        return { answer, trashedAt }
+    }
+
+    async function sharedLarge(files: number, role: 'editor' | 'viewer' = 'editor') {
         const alice = await computer()
         const bob = await computer()
         const folder = await makeFolder(alice.user, { name: 'Large' })
-        const grant = await share(alice.user, folder, bob.user, 'editor')
+        const grant = await share(alice.user, folder, bob.user, role)
         await server.jobs.idle()
         database(db => {
             db.exec('BEGIN IMMEDIATE')
@@ -701,19 +709,52 @@ describe('a DELETE', () => {
             )
             const right = db.prepare(
                 `INSERT INTO drive_access (id, item, share, user, role, can_write, hidden)
-                 VALUES (?, ?, ?, ?, 'editor', 1, 0)`
+                 VALUES (?, ?, ?, ?, ?, ?, 0)`
             )
-            for (let at = 0; at < RIGHTS_AT_MOST; at += 1) {
+            const canWrite = role === 'editor' ? 1 : 0
+            for (let at = 0; at < files; at += 1) {
                 const id = newId()
                 item.run(id, `File ${id}`, folder.id, alice.user.id)
-                right.run(newId(), id, String(grant.id), bob.user.id)
+                right.run(newId(), id, String(grant.id), bob.user.id, role, canWrite)
             }
             db.exec('COMMIT')
         })
-        const answer = await alice.send('DELETE', 'Large')
+        return { alice, bob, folder, grant }
+    }
+
+    // The count says how often the files are shared. A person who may not delete the folder learns nothing of it
+    test.each([
+        'a viewer',
+        'the level readonly',
+    ])('a DELETE by %s answers as for a small folder', async who => {
+        const answers: { status: number; text: string }[] = []
+        for (const files of [0, MOST_SHARED_IN_A_TRASH]) {
+            const { bob } = await sharedLarge(files, who === 'a viewer' ? 'viewer' : 'editor')
+            if (who === 'the level readonly') {
+                const level = { id: newId(), user: bob.user.id, pkg: 'drive', access: 'readonly' }
+                await insert(manager, 'core/org_pkg_access', level)
+            }
+            await server.jobs.idle()
+            const { status, text } = await bob.send('DELETE', 'Large')
+            answers.push({ status, text })
+        }
+        expect(answers[1]).toEqual(answers[0])
+        expect(answers[1]?.text).not.toContain('shared')
+    })
+
+    // With the row of the folder, the rows are at the bound and one above it
+    test('a DELETE of a tree at the bound goes to the trash', async () => {
+        const { answer, trashedAt } = await deleteShared(MOST_SHARED_IN_A_TRASH - 1)
+        expect(answer.status).toBe(204)
+        expect(trashedAt).toBeGreaterThan(0)
+    })
+
+    test('a DELETE of a tree that is shared too often is refused with the text', async () => {
+        const { answer, trashedAt } = await deleteShared(MOST_SHARED_IN_A_TRASH)
         expect(answer.status).toBe(403)
-        expect(answer.text).toContain(sharedTooOften('trash', { moreThan: RIGHTS_AT_MOST }))
-        expect((await server.records.get(ITEMS, folder.id))?.trashed_at).toBeNull()
+        const moreThan = { moreThan: MOST_SHARED_IN_A_TRASH }
+        expect(answer.text).toContain(sharedTooOften('trash', moreThan))
+        expect(trashedAt).toBeNull()
     })
 })
 

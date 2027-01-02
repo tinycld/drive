@@ -173,6 +173,8 @@ const access: CollectionDefinition<typeof accessFields, never> = collection({
     fields: accessFields,
     indexes: [
         { fields: ['user', 'item'] },
+        // The rows of a person as the owner of a tree (`share` empty), apart from those that shares give
+        { fields: ['user', 'share'] },
         { fields: ['item', 'share'], unique: true },
         { fields: ['share'] },
         { fields: ['group_id'] },
