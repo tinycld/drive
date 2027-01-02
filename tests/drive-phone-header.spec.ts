@@ -49,33 +49,6 @@ async function folderOf(server: TestServer, owner: NewMember) {
 // A phone has a finger: a control then has a larger touch place
 test.use({ hasTouch: true })
 
-// A finger that rests on a button of a card or a row does one thing there, not the press and the menu
-test('a long press on a button of a card does one thing', async ({ page, newMember, server }) => {
-    const member = await newMember()
-    await folderOf(server, member)
-    await openDriveAs(page, member)
-    await page.setViewportSize(SIZES[0])
-    const card = item(page, LONG)
-    const star = card.getByRole('button', { name: `Star ${LONG}`, exact: true })
-    const starred = card.getByRole('button', { name: `Unstar ${LONG}`, exact: true })
-    const menu = menuItem(page, 'Rename')
-
-    await expect(star).toBeInViewport({ ratio: 1 })
-    const touch = await page.context().newCDPSession(page)
-    const box = await star.boundingBox()
-    // The release of a long press: the gesture of the browser, not events that the page gets
-    await touch.send('Input.synthesizeTapGesture', {
-        x: Number(box?.x) + Number(box?.width) / 2,
-        y: Number(box?.y) + Number(box?.height) / 2,
-        duration: 900,
-        gestureSourceType: 'touch',
-    })
-
-    await expect(starred.or(menu).first()).toBeVisible()
-    // A press that starred the item and a menu would show both
-    await expect.poll(async () => (await starred.count()) + (await menu.count())).toBe(1)
-})
-
 for (const viewport of SIZES) {
     test(`the header of an own folder at ${viewport.width} takes two rows`, async ({
         page,

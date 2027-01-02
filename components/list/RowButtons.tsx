@@ -7,6 +7,8 @@ import { type GestureResponderEvent, Pressable, View } from 'react-native'
 /**
  * For each control in a row or a card. On a device the menu of the row opens by a timer that watches each touch of the
  * row, and the release on a control is still its press: so a long press on a control must not reach the row.
+ * The swipe row of core then does not see this touch for its reset, which does no harm: the list gives each row a key of
+ * its item.
  */
 export const OWN_TOUCH = {
     onTouchStart: (event: GestureResponderEvent) => event.stopPropagation(),
