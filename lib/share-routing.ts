@@ -2,6 +2,7 @@
 
 import { packagePublicHref } from '@tinycld/core/client/lib/org-routes'
 import type { Href } from 'one'
+import { Platform } from 'react-native'
 import { folderHref, sectionHref } from './drive-hrefs'
 
 interface SharePlace {
@@ -11,13 +12,18 @@ interface SharePlace {
     file?: string
 }
 
-/** The page of the link, at a place in its folder. */
+/**
+ * The page of the link, at a place in its folder. A browser keeps a history entry for each address. A device keeps one
+ * page for each path, and a query adds none: there the folder is in the path, so that "back" goes up one folder.
+ */
 export function sharePageHref(token: string, { folder, file }: SharePlace = {}): Href {
+    const isInPath = Platform.OS !== 'web' && !!folder
     const params = new URLSearchParams()
-    if (folder) params.set('folder', folder)
+    if (folder && !isInPath) params.set('folder', folder)
     if (file) params.set('file', file)
     const query = params.toString()
-    const page = `${packagePublicHref('drive')}/share/${token}`
+    const link = `${packagePublicHref('drive')}/share/${token}`
+    const page = isInPath ? `${link}/folder/${folder}` : link
     return (query ? `${page}?${query}` : page) as Href
 }
 
