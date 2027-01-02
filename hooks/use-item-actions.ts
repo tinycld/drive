@@ -6,6 +6,7 @@ import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
 import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
+import { downloadEach } from '../lib/download-each'
 import { downloadItem } from '../lib/download-item'
 import { type ExportFormat, exportItem } from '../lib/export-item'
 import { trashPlan } from '../lib/trash-plan'
@@ -174,10 +175,8 @@ export function useItemActions() {
         download: (item: ActionItem) => {
             if (db) void downloadItem(db, item)
         },
-        /** One after the other: a browser and the share sheet of a device take one file at a time. */
         downloadAll: async (items: readonly ActionItem[]) => {
-            if (!db) return
-            for (const item of items) await downloadItem(db, item)
+            if (db) await downloadEach(db, items, item => downloadItem(db, item))
         },
         exportTo: (item: ActionItem, to: ExportFormat) => {
             if (db) void exportItem(db, item, to)

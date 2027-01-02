@@ -10,12 +10,10 @@ export function textsOf(item: DriveItem, page: Pick<DrivePage, 'isGuest' | 'isTr
     const date = formatDate((page.isTrash ? item.trashedAt : item.updated) ?? null)
     const size = item.isFolder ? '—' : formatBytes(item.size)
     const detail = page.isTrash ? `Deleted ${date}` : date
-    const label = page.isTrash ? `${item.name} ${date}` : `${item.name} ${owner} ${date}`
     return {
         owner,
         date,
         size,
         line: item.isFolder ? detail : `${detail} · ${size}`,
-        label,
     }
 }

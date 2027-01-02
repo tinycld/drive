@@ -6,6 +6,8 @@ import type { DrivePage } from '../../hooks/use-drive-page'
 import { useFirstShown } from '../../hooks/use-first-shown'
 import { type GridRow, useGrid } from '../../hooks/use-grid'
 import { marksOf, type RowList, useMarkSets, useRowList } from '../../hooks/use-row-list'
+import { useHeldRowId, useIsListHeld } from '../dnd/drag-store'
+import { itemTypeOf } from '../dnd/held-type'
 import { GridCard } from './GridCard'
 import { ListArea } from './ListArea'
 
@@ -19,6 +21,8 @@ export function ItemsGrid({ page }: { page: DrivePage }) {
     const listRef = useRef<FlashListRef<GridRow>>(null)
     const list = useRowList(page)
     const marks = useMarkSets(page)
+    const isHeld = useIsListHeld()
+    const heldId = useHeldRowId()
     // A cell of the grid draws again only when this function is new: see the list
     const renderItem = useCallback(
         ({ item: row }: { item: GridRow }) => <GridCell row={row} marks={marks} list={list} />,
@@ -29,11 +33,14 @@ export function ItemsGrid({ page }: { page: DrivePage }) {
             <ListArea page={page} listRef={listRef}>
                 <FlashList<GridRow>
                     ref={listRef}
+                    scrollEnabled={!isHeld}
                     data={grid.rows}
                     numColumns={grid.columns}
                     extraData={renderItem}
                     keyExtractor={row => (row.kind === 'section' ? row.title : row.item.id)}
-                    getItemType={row => row.kind}
+                    getItemType={row =>
+                        row.kind === 'card' ? itemTypeOf(row.kind, row.item.id, heldId) : row.kind
+                    }
                     overrideItemLayout={(layout, row) => {
                         if (row.kind === 'section') layout.span = grid.columns
                     }}

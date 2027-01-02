@@ -32,18 +32,21 @@ interface Child {
 }
 
 interface After {
+    /** 0 for a folder, 1 for a file: the folders come first, as in the list of drive */
+    isFile: number
     name: string
     id: string
 }
 
-// Raw SQL: it only reads, for a route that checked the folder. One statement, in the order of the index of `parent` and
-// `name`: a filter of `db.find` cannot continue after a name and an id
+// Raw SQL: it only reads, for a route that checked the folder. One statement: a filter of `db.find` cannot continue
+// after a name and an id. The index finds the items of the folder, and the statement then puts its folders first
 const childrenOf = (db: Pick<Tx, 'sql'>, folder: string, after: After) =>
     db.sql<Child>`SELECT id, name, is_folder, mime_type, size, updated
         FROM drive_items INDEXED BY "ix_drive_items:parent,name"
-        WHERE parent = ${folder} AND (name, id) > (${after.name}, ${after.id}) AND COALESCE(attached_to, '') = ''
+        WHERE parent = ${folder} AND (is_folder = 0, name, id) > (${after.isFile}, ${after.name}, ${after.id})
+            AND COALESCE(attached_to, '') = ''
             AND (trashed_at IS NULL OR (trashed_at != ${COPY_MARK} AND COALESCE(trashed_root, '') != ''))
-        ORDER BY name, id
+        ORDER BY is_folder = 0, name, id
         LIMIT ${PAGE + 1}`
 
 // Raw SQL: it only reads the folders between the one of the link and a folder that `isInLink` checked, in one statement.
@@ -76,7 +79,8 @@ async function folderOf(db: ReadDb & ShareDb, target: string, id: string) {
     return item?.is_folder ? { id, name: item.name } : null
 }
 
-// `?folder=` is the folder of the link when it is absent. `?name=` and `?after=` are `next` of the page before
+// `?folder=` is the folder of the link when it is absent. `?name=`, `?after=` and `?kind=file` are `next` of the page
+// before
 routes.get(
     '/share/children',
     (request, ctx) =>
@@ -85,7 +89,11 @@ routes.get(
             const query = new URL(request.url).searchParams
             const folder = await folderOf(db, link.target, query.get('folder') ?? link.target)
             if (folder === null) return notFound()
-            const after = { name: query.get('name') ?? '', id: query.get('after') ?? '' }
+            const after = {
+                isFile: query.get('kind') === 'file' ? 1 : 0,
+                name: query.get('name') ?? '',
+                id: query.get('after') ?? '',
+            }
             const found = await childrenOf(db, folder.id, after)
             const rows = found.slice(0, PAGE)
             const thumbs = await thumbsOf(db, link, rows)
@@ -99,7 +107,10 @@ routes.get(
                 thumbUrl: thumbs.get(row.id),
             }))
             const last = rows.at(-1)
-            const next = found.length > PAGE && last ? { name: last.name, id: last.id } : null
+            const next =
+                found.length > PAGE && last
+                    ? { name: last.name, id: last.id, isFolder: Boolean(last.is_folder) }
+                    : null
             const path = await pathTo(db, link.target, folder.id)
             // The folder left the link after the check: the walk then ends above it
             if (path[0]?.id !== link.target) return notFound()

@@ -1,7 +1,7 @@
 // The links of an item, as its owner handles them, and the page that a visitor of the link of one file gets. The editor
 // of `drivestub` shows on the link of its documents
 import { expect, loginAs, PHONE, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
-import { chooseFiles, filePreview, item, openDriveAs, textFile } from './helpers'
+import { chooseFiles, filePreview, heading, item, openDriveAs, textFile } from './helpers'
 import { folderRow, insert } from './seed'
 import { chooseRole, dialog, done, openShare, personRow } from './share-steps'
 import { copyLink, newVisitor, savedNames, storedFile } from './visitor'
@@ -248,6 +248,34 @@ test('a member with an own right lands in the app, and a member with none stays 
     // the address is the subject: a person with an own right goes from the link to the file in the app
     await expect(own.page).toHaveURL(/\/drive\/shared\?.*preview=1/)
     await own.close()
+})
+
+test('a member with an own right lands in the folder of the address', async ({
+    page,
+    browser,
+    baseURL,
+    newMember,
+    server,
+}) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const asBoss = await signInOnDevice(server, boss)
+    const folder = await insert(asBoss, 'drive/items', folderRow('Shelf', boss.id))
+    const sub = await insert(asBoss, 'drive/items', folderRow('Drawer', boss.id, folder))
+    await insert(asBoss, 'drive/shares', { item: folder, user: member.id, role: 'viewer' })
+    await openDriveAs(page, boss)
+    const url = await copyLink(page, 'Shelf')
+
+    // The address of a folder of a device has it in the path, that of a browser in the query
+    for (const address of [`${url}/folder/${sub}`, `${url}?folder=${sub}`]) {
+        const own = await newVisitor(browser, baseURL)
+        await loginAs(own.page, member.email, member.password)
+        // full load: a person opens the address of the folder of the link
+        await own.page.goto(address)
+        await expect(heading(own.page, 'Drawer')).toBeVisible()
+        // the address is the subject: the person is in the folder in the app
+        await expect(own.page).toHaveURL(new RegExp(`/drive/folder/${sub}$`))
+        await own.close()
+    }
 })
 
 test('a signed-in person sees that a link is closed', async ({

@@ -5,8 +5,16 @@ import { Receiving } from './Receiving'
 import { useDropTarget } from './use-drop-target'
 
 /** A folder of the sidebar or of the path that takes a drag. */
-export function DropView({ folder, children }: { folder: DropFolder; children: ReactNode }) {
-    const { ref, isReceiving } = useDropTarget(folder, { isRow: false })
+export function DropView({
+    folder,
+    name,
+    children,
+}: {
+    folder: DropFolder
+    name: string
+    children: ReactNode
+}) {
+    const { ref, isReceiving } = useDropTarget(folder, { isRow: false, name })
     return (
         <View
             ref={ref}

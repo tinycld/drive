@@ -203,17 +203,13 @@ describe('the action that moves a file', () => {
 
     test('refuses a folder inside the moved folder', async () => {
         const alice = await member()
-        const inner = newId()
-        const rule = await moveRule(alice, { id: inner })
+        const inner = await makeFolder(alice)
+        const rule = await moveRule(alice, inner)
         const top = itemOf(alice, { name: rule.name, is_folder: true })
-        // In one write, so the folder inside is there when the rule runs
+        // In one write, so the folder is inside when the rule runs
         await alice.connection.write([
             { op: 'insert', collection: ITEMS, row: top },
-            {
-                op: 'insert',
-                collection: ITEMS,
-                row: itemOf(alice, { id: inner, is_folder: true, parent: top.id }),
-            },
+            { op: 'update', collection: ITEMS, id: inner.id, set: { parent: top.id } },
         ])
         expect(await runOf(alice, rule)).toMatchObject({
             status: 'error',

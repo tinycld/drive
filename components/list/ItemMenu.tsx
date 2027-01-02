@@ -20,8 +20,14 @@ export function ItemContextMenu({ children, ...props }: Props & { children: Reac
     return <ContextMenu content={() => <ItemMenuRows {...props} />}>{children}</ContextMenu>
 }
 
+// With neither, the menu keeps its state itself
+interface MoreButtonProps extends Props {
+    isOpen?: boolean
+    onOpenChange?: (isOpen: boolean) => void
+}
+
 /** The button "⋯" of a row, with the same menu. */
-export function MoreButton(props: Props) {
+export function MoreButton({ isOpen, onOpenChange, ...props }: MoreButtonProps) {
     const color = useThemeColor('muted-foreground')
     const touchTarget = useTouchTarget()
     return (
@@ -38,6 +44,8 @@ export function MoreButton(props: Props) {
                     <EllipsisVertical size={16} color={color} />
                 </Pressable>
             }
+            isOpen={isOpen}
+            onOpenChange={onOpenChange}
             placement="bottom-end"
             title="File actions"
         >

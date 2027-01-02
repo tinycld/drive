@@ -4,7 +4,7 @@ import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { listSchema, readShared, type ShareRequest } from '../lib/share-api'
 
-type After = { name: string; id: string } | null
+type After = { name: string; id: string; isFolder: boolean } | null
 
 export function useSharedFolder(token: string, request: ShareRequest, folder: string) {
     const query = useInfiniteQuery({
@@ -16,6 +16,7 @@ export function useSharedFolder(token: string, request: ShareRequest, folder: st
             if (pageParam) {
                 params.set('name', pageParam.name)
                 params.set('after', pageParam.id)
+                if (!pageParam.isFolder) params.set('kind', 'file')
             }
             return readShared(request, `children?${params}`, listSchema)
         },

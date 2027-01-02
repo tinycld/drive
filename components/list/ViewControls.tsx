@@ -50,11 +50,8 @@ const SORTS: readonly { field: SortField; label: string; trashLabel?: string }[]
 
 const NOT_IN_TRASH: SortField[] = ['owner', 'updated']
 
-/** On a phone and in the grid, there is no head of a table to sort with. */
-export function SortMenu({ page, isVisible }: { page: DrivePage; isVisible: boolean }) {
-    const color = useThemeColor('muted-foreground')
-    const touchTarget = useTouchTarget()
-    if (!isVisible) return null
+/** The rows of the order of the list, for a menu. */
+export function SortItems({ page }: { page: DrivePage }) {
     const { sort, toggleSort } = page.view
     const offered = SORTS.filter(({ field }) => {
         if (field === 'owner' && !page.canSortByOwner) return false
@@ -72,6 +69,14 @@ export function SortMenu({ page, isVisible }: { page: DrivePage; isVisible: bool
             />
         )
     })
+    return <>{items}</>
+}
+
+/** In the grid, there is no head of a table to sort with. */
+export function SortMenu({ page, isVisible }: { page: DrivePage; isVisible: boolean }) {
+    const color = useThemeColor('muted-foreground')
+    const touchTarget = useTouchTarget()
+    if (!isVisible) return null
     return (
         <Menu
             trigger={
@@ -86,7 +91,7 @@ export function SortMenu({ page, isVisible }: { page: DrivePage; isVisible: bool
             placement="bottom-end"
             title="Sort by"
         >
-            {items}
+            <SortItems page={page} />
         </Menu>
     )
 }

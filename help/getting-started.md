@@ -21,7 +21,7 @@ The line at the bottom shows how much storage you use in all apps. It has a bar 
 
 ## Two ways to view files
 
-The buttons above the list change between [List and Grid](help://drive:views-and-selection).
+The buttons above the list change between [List and Grid](help://drive:views-and-selection). On a phone, they are in the **Folder options** menu beside the name of the folder, with **New folder**, **Rename folder**, the sort order and this help.
 
 ## Where to go next
 

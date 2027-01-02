@@ -31,6 +31,7 @@ import { useDriveUIStore } from '../stores/drive-ui-store'
 import { useItemDialogStore } from '../stores/item-dialog-store'
 import { DriveStorageLine } from './DriveStorageLine'
 import { DropView } from './dnd/DropView'
+import { SidebarDropLayer } from './dnd/drop-layer'
 import { FolderTree } from './FolderTree'
 import { PeerAccess } from './list/PeerAccess'
 import { usePickUpload } from './list/UploadButton'
@@ -78,10 +79,12 @@ function OwnFiles({ isVisible }: { isVisible: boolean }) {
     if (!isVisible) return null
     return (
         <>
-            <DropView folder={{ folder: null, above: [] }}>
-                <SectionItem section="files" icon={HardDrive} />
-            </DropView>
-            <FolderTree parent={null} depth={0} />
+            <SidebarDropLayer>
+                <DropView folder={{ folder: null, above: [] }} name={SECTION_TITLES.files}>
+                    <SectionItem section="files" icon={HardDrive} />
+                </DropView>
+                <FolderTree parent={null} depth={0} />
+            </SidebarDropLayer>
             <SidebarDivider />
         </>
     )

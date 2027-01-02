@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { PreviewModal } from '@tinycld/core/client/file-viewer/PreviewModal'
 import { openPage } from '@tinycld/core/client/lib/open-page'
 import { useNavigateBack } from '@tinycld/core/client/lib/use-navigate-back'
+import { router } from 'one'
 import { useEffect } from 'react'
+import { Platform } from 'react-native'
 import type { SharedDownloads } from '../../hooks/use-shared-downloads'
 import type { SharedList } from '../../hooks/use-shared-folder'
 import type { SharedItem } from '../../lib/share-api'
@@ -23,7 +25,7 @@ export function SharedPreview({ token, asked, file, list, downloads }: PreviewPr
     const files = list.items.filter(item => !item.isFolder)
     const at = files.findIndex(item => item.id === file)
     const item = files[at]
-    const close = useNavigateBack(() => sharePageHref(token, { folder: asked }))
+    const close = useClosePreview(token, asked)
     // One entry of the history for the preview, so that a back closes it
     const stepTo = (next?: SharedItem) =>
         next &&
@@ -44,6 +46,13 @@ export function SharedPreview({ token, asked, file, list, downloads }: PreviewPr
             onNext={stepTo(files[at + 1])}
         />
     )
+}
+
+/** A browser goes back: the preview has its own entry. A device has none, so the page only drops the file. */
+function useClosePreview(token: string, asked: string) {
+    const back = useNavigateBack(() => sharePageHref(token, { folder: asked }))
+    if (Platform.OS === 'web') return back
+    return () => router.setParams({ file: '' })
 }
 
 /** The file of the address is not in the pages that are there: the next ones are asked for, until none is left. */

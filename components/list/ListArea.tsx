@@ -6,6 +6,7 @@ import type { DrivePage } from '../../hooks/use-drive-page'
 import { useMarquee } from '../../hooks/use-marquee'
 import { listKeyOf } from '../../hooks/use-selection'
 import type { Rect } from '../../lib/marquee'
+import { useDropLayer } from '../dnd/drop-layer'
 import { lists } from '../dnd/targets'
 
 interface Props<Row> {
@@ -21,10 +22,13 @@ export function ListArea<Row>({ page, listRef, children }: Props<Row>) {
     const view = useRef<ViewInstance | null>(null)
     const { rect, containerRef } = useMarquee(listKeyOf(page), !isPhone)
 
+    const { isSeen } = useDropLayer()
+
     useEffect(() => {
         const offset = () => listRef.current?.getAbsoluteLastScrollOffset() ?? 0
         lists.set(key, {
             view: () => view.current,
+            isSeen,
             offset,
             scrollBy: delta =>
                 listRef.current?.scrollToOffset({
@@ -35,7 +39,7 @@ export function ListArea<Row>({ page, listRef, children }: Props<Row>) {
         return () => {
             lists.delete(key)
         }
-    }, [key, listRef])
+    }, [key, listRef, isSeen])
 
     const ref = useCallback(
         (node: ViewInstance | null) => {

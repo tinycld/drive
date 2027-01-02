@@ -73,7 +73,7 @@ function FolderNode({ id, name, depth, above }: NodeProps) {
 
     return (
         <View>
-            <DropView folder={{ folder: id, above }}>
+            <DropView folder={{ folder: id, above }} name={name}>
                 <View className="flex-row items-center" style={{ paddingLeft: depth * 16 }}>
                     <Pressable
                         accessibilityRole="button"
