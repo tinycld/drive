@@ -25,7 +25,7 @@ A new link is view-only. For a file, you can change its role to **Commentor** or
 
 When a link exists, the share dialog shows its settings below the buttons:
 
-- **Link expires** — select **In 7 days**, **In 30 days** or **In 90 days** to set the date after which the link stops working. Select **Never** to remove the date. A new link never expires until you set a date. After the date, the link shows a "Link expired" page.
+- **Link expires** — select **In 7 days**, **In 30 days** or **In 90 days** to set the date after which the link stops working. Select **Never** to remove the date. A new link never expires until you set a date. After the date, the link shows **Link not available**.
 - **Downloads** — the number of times the file was downloaded through the link.
 - **Last opened** — the time of the most recent open of the link.
 
@@ -41,14 +41,22 @@ If you make a link again later, Drive makes a new link with a new URL. Links tha
 
 ## What recipients see
 
-Opening a public link takes the recipient to a minimal viewer page at `/p/drive/share/&lt;token&gt;`. They see:
+A public link opens a page that needs no account. It shows:
 
-- The file's name.
-- The file itself — preview for previewable types (PDFs, images, video, audio, text), or a download button for everything else.
-- An **Open in &lt;package&gt;** action if the file type has one (e.g. a workbook with an editor-role link opens the Calc editor).
-- No nav rail, no sidebar, no other files from your Drive.
+- The name of the file, and the name of your organization.
+- The file itself: a preview for types such as PDF, image, video, audio and text. An app of your server can show its own view for its file type.
+- A **Download** button.
+- No sidebar and no other file from your Drive.
 
-Recipients can't see who else has access or any of your other files.
+Recipients cannot see who else has access, or any of your other files.
+
+A person of your organization who already has access to the file goes to the file in Drive.
+
+If the link does not open, the page says why:
+
+- **Link not available**: the link expired or was revoked, or it is closed for another reason. Ask the person who sent it.
+- **Link not found**: there is no such link, or the file was removed or is in the trash.
+- **Could not open this link**: the server did not answer, or it got too many requests. The link can still be good. Select **Try again**.
 
 ## Commenting or editing with a code
 
@@ -79,12 +87,13 @@ You make a link to a folder the same way as a link to a file. A folder link is a
 
 The recipient sees a list of the folder's files and subfolders. They can:
 
-- Select a subfolder to open it. Select a name in the path above the list to go back up.
+- Select a subfolder to open it. Select a name in the path above the list to go back up. The back button of the browser also works.
 - Select a file to preview it.
 - Select the download button on a row to download one file.
 - Select **Download all** to download the open folder, with its subfolders, as one zip file.
+- Select **Show more** when a folder has more items than one page.
 
-The link always shows the folder as it is now. A file that you add to the folder later is visible through the link. A folder link also gives the files that other people put into the folder. A file or subfolder in your trash is not visible.
+The link gives the folder as it is. The list does not change by itself: reload the page to see a file that you added later. A folder link also gives the files that other people put into the folder. A file or subfolder in your trash is not visible.
 
 Each file downloaded through a folder link counts as one download. A zip also counts as one download, whatever number of files it holds.
 

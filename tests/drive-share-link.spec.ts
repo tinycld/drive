@@ -1,9 +1,10 @@
-// The links of an item, as its owner handles them. The page of a visitor comes with the public route, so no test here
-// opens an address
-import { expect, PHONE, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
-import { openDriveAs } from './helpers'
+// The links of an item, as its owner handles them, and the page that a visitor of the link of one file gets. The editor
+// of `drivestub` shows on the link of its documents
+import { expect, loginAs, PHONE, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
+import { chooseFiles, item, openDriveAs, textFile } from './helpers'
 import { folderRow, insert } from './seed'
 import { chooseRole, dialog, done, openShare, personRow } from './share-steps'
+import { copyLink, newVisitor, savedNames, storedFile } from './visitor'
 
 test('the owner of a folder makes a link, copies it and sets its end', async ({
     page,
@@ -96,3 +97,159 @@ for (const [screen, viewport] of [
         await expect(personRow(page, member.email)).toContainText('Viewer')
     })
 }
+
+test('a visitor opens a file, reads it and downloads it', async ({
+    page,
+    browser,
+    baseURL,
+    newMember,
+}) => {
+    await openDriveAs(page, await newMember())
+    await chooseFiles(page, [textFile('words.txt', 12)])
+    await expect(item(page, 'words.txt')).toBeVisible()
+    const url = await copyLink(page, 'words.txt')
+    const token = url.split('/').at(-1) ?? ''
+
+    const visitor = await newVisitor(browser, baseURL)
+    // full load: a visitor opens the address of the link
+    const document = await visitor.page.goto(url)
+    // The address has the token, so no request may tell it to another site
+    expect(document?.headers()['referrer-policy']).toBe('no-referrer')
+    await expect(
+        visitor.page.getByRole('heading', { name: 'words.txt', level: 1, exact: true })
+    ).toBeVisible()
+    await expect(visitor.page.getByText('aaaaaaaaaaaa')).toBeVisible()
+    await expect(visitor.page).toHaveTitle(/words\.txt/)
+    expect(await visitor.page.title()).not.toContain(token)
+    // With nobody signed in, nothing needs a user
+    for (const name of ['Save to Drive', 'Sign in with your email']) {
+        await expect(visitor.page.getByRole('button', { name })).toHaveCount(0)
+    }
+    expect(visitor.problems).toEqual([])
+
+    const names = savedNames(visitor.page)
+    await visitor.page.getByRole('button', { name: 'Download words.txt' }).click()
+    await expect.poll(() => names).toEqual(['words.txt'])
+    await visitor.close()
+})
+
+test('a closed link shows that it ended and loads nothing more', async ({
+    page,
+    browser,
+    baseURL,
+    newMember,
+}) => {
+    await openDriveAs(page, await newMember())
+    await chooseFiles(page, [textFile('short.txt', 12)])
+    await expect(item(page, 'short.txt')).toBeVisible()
+    const url = await copyLink(page, 'short.txt')
+
+    const visitor = await newVisitor(browser, baseURL)
+    // full load: a visitor opens the address of the link
+    await visitor.page.goto(url)
+    await expect(visitor.page.getByText('aaaaaaaaaaaa')).toBeVisible()
+
+    await openShare(page, 'short.txt')
+    await dialog(page).getByRole('button', { name: 'Revoke' }).click()
+    await expect(dialog(page).getByTestId('share-link-row')).toHaveCount(0)
+
+    const requests: string[] = []
+    visitor.page.on('request', request => requests.push(new URL(request.url()).pathname))
+    await visitor.page.reload()
+    await expect(
+        visitor.page.getByRole('heading', { name: 'Link not available', exact: true })
+    ).toBeVisible()
+    await expect(
+        visitor.page.getByText('This link is not open now. Ask the person who sent it.')
+    ).toBeVisible()
+    await expect(visitor.page.getByText('short.txt')).toHaveCount(0)
+    const more = requests.filter(path => /\/share\/(file|download|addresses|children)/.test(path))
+    expect(more).toEqual([])
+    await visitor.close()
+})
+
+// The editor of `drivestub` names the visitor and the role
+test('the same visitor keeps the same name, and a new role shows after a reload', async ({
+    page,
+    browser,
+    baseURL,
+    newMember,
+}) => {
+    await openDriveAs(page, await newMember())
+    await chooseFiles(page, [
+        { name: 'plan.stub', mimeType: 'application/x-drivestub', buffer: Buffer.from('plan') },
+    ])
+    await expect(item(page, 'plan.stub')).toBeVisible()
+    const url = await copyLink(page, 'plan.stub')
+
+    const visitor = await newVisitor(browser, baseURL)
+    // full load: a visitor opens the address of the link
+    await visitor.page.goto(url)
+    const editor = visitor.page.getByTestId('stub-share-editor')
+    await expect(editor).toContainText('plan.stub')
+    await expect(editor).toContainText('Role: viewer')
+    const name = visitor.page.getByTestId('stub-share-name')
+    await expect(name).not.toHaveText('')
+    const first = (await name.textContent()) ?? ''
+    await visitor.page.reload()
+    await expect(name).toHaveText(first)
+
+    await openShare(page, 'plan.stub')
+    await chooseRole(page, 'Link role', 'Commentor')
+    await expect(dialog(page).getByRole('button', { name: 'Link role' })).toContainText('Commentor')
+    await visitor.page.reload()
+    await expect(editor).toContainText('Role: commentor')
+    await expect(name).toHaveText(first)
+    await visitor.close()
+})
+
+test('a member with an own right lands in the app, and a member with none stays on the page', async ({
+    page,
+    browser,
+    baseURL,
+    newMember,
+    server,
+}) => {
+    const [boss, member, stranger] = [await newMember(), await newMember(), await newMember()]
+    const asBoss = await signInOnDevice(server, boss)
+    const file = await storedFile(asBoss, {
+        name: 'team.txt',
+        mimeType: 'text/plain',
+        content: 'for the team',
+        owner: boss.id,
+    })
+    await insert(asBoss, 'drive/shares', { item: file, user: member.id, role: 'viewer' })
+    await openDriveAs(page, boss)
+    const url = await copyLink(page, 'team.txt')
+
+    const other = await newVisitor(browser, baseURL)
+    await loginAs(other.page, stranger.email, stranger.password)
+    // full load: a person opens the address of the link
+    await other.page.goto(url)
+    await expect(other.page.getByText('for the team')).toBeVisible()
+    await expect(other.page).toHaveURL(url)
+    await other.close()
+
+    const own = await newVisitor(browser, baseURL)
+    await loginAs(own.page, member.email, member.password)
+    // full load: a person opens the address of the link
+    await own.page.goto(url)
+    await expect(own.page.getByTestId('file-preview-modal')).toContainText('team.txt')
+    await expect(own.page).toHaveURL(/\/drive\/shared\?.*preview=1/)
+    await own.close()
+})
+
+test('the page of a file on a phone', async ({ page, browser, baseURL, newMember }) => {
+    await openDriveAs(page, await newMember())
+    await chooseFiles(page, [textFile('phone.txt', 12)])
+    await expect(item(page, 'phone.txt')).toBeVisible()
+    const url = await copyLink(page, 'phone.txt')
+
+    const visitor = await newVisitor(browser, baseURL, PHONE)
+    // full load: a visitor opens the address of the link
+    await visitor.page.goto(url)
+    await expect(visitor.page.getByText('aaaaaaaaaaaa')).toBeVisible()
+    await expect(visitor.page.getByRole('button', { name: 'Download phone.txt' })).toBeVisible()
+    expect(visitor.problems).toEqual([])
+    await visitor.close()
+})

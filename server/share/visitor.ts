@@ -22,6 +22,10 @@ routes.post('/share/visitor', (request, ctx) => {
     return answerShareRequest(serverOf(ctx), SHARE_LIMITS.link, check, async ({ link }) => {
         // The own right, without the link
         const role = await roleOn(db, user, link.target)
-        return Response.json({ kind: shareVisitorKind(user, role), role })
+        const kind = shareVisitorKind(user, role)
+        if (kind !== 'member') return Response.json({ kind, role })
+        // The page goes to the item in the app
+        const item = await db.get('drive/items', link.target, { fields: ['is_folder'] as const })
+        return Response.json({ kind, role, item: link.target, isFolder: Boolean(item?.is_folder) })
     })
 })

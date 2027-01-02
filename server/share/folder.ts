@@ -46,6 +46,17 @@ const childrenOf = (db: Pick<Tx, 'sql'>, folder: string, after: After) =>
         ORDER BY name, id
         LIMIT ${PAGE + 1}`
 
+// Raw SQL: it only reads the folders between the one of the link and a folder that `isInLink` checked, in one statement.
+// The walk stops at the folder of the link, so no name above it goes out
+const pathTo = (db: Pick<Tx, 'sql'>, target: string, folder: string) =>
+    db.sql<{ id: string; name: string }>`WITH RECURSIVE up(id, name, parent, depth) AS (
+            SELECT id, name, parent, 0 FROM drive_items WHERE id = ${folder}
+            UNION ALL
+            SELECT item.id, item.name, item.parent, up.depth + 1 FROM drive_items AS item
+                JOIN up ON item.id = up.parent WHERE up.id != ${target}
+        )
+        SELECT id, name FROM up ORDER BY depth DESC`
+
 /** The address of the small picture of each image, for the first `MOST_SHARE_FILES` of a page. */
 async function thumbsOf(db: ShareDb, link: CheckedShareLink, rows: Child[]) {
     const images = rows.filter(row => !row.is_folder && PICTURES.has(row.mime_type ?? ''))
@@ -89,7 +100,8 @@ routes.get(
             }))
             const last = rows.at(-1)
             const next = found.length > PAGE && last ? { name: last.name, id: last.id } : null
-            return Response.json({ folder, items, next })
+            const path = await pathTo(db, link.target, folder.id)
+            return Response.json({ folder, path, items, next })
         }),
     { public: true }
 )

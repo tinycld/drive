@@ -9,6 +9,7 @@ export default defineManifest({
     server: 'server/index.ts',
     client: {
         slots: {
+            'core.previews': 'client/previews',
             'drive.itemActions': 'client/item-actions',
             'drive.documentKinds': 'client/document-kinds',
         },

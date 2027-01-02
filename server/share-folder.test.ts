@@ -54,6 +54,7 @@ async function tree(owner?: SignedInClient) {
 
 interface Listing {
     folder: { id: string; name: string }
+    path: { id: string; name: string }[]
     items: Row[]
     next: { name: string; id: string } | null
 }
@@ -115,6 +116,7 @@ describe('the list of a shared folder', () => {
         })
         expect(top).toEqual({
             folder: { id: team.id, name: 'Team' },
+            path: [{ id: team.id, name: 'Team' }],
             items: [
                 item(a, { isFolder: false, mimeType: 'text/plain', size: 5 }),
                 item(sub, { isFolder: true }),
@@ -122,6 +124,23 @@ describe('the list of a shared folder', () => {
             next: null,
         })
         expect(await namesOf(session, { folder: sub.id })).toEqual([b.name])
+    })
+
+    // For the path above the list, also after a reload of the page
+    test('names the folders from the one of the link, and none above it', async () => {
+        const alice = await member()
+        const above = await folder(alice, 'Above')
+        const team = await folder(alice, 'Team', { parent: above.id })
+        const sub = await folder(alice, 'sub', { parent: team.id })
+        const deep = await folder(alice, 'deep', { parent: sub.id })
+        const { token } = await makeLink(alice, team)
+        const session = await open(token)
+        const { path } = await listed(session, { folder: deep.id })
+        expect(path).toEqual([
+            { id: team.id, name: 'Team' },
+            { id: sub.id, name: 'sub' },
+            { id: deep.id, name: 'deep' },
+        ])
     })
 
     test('has no folder outside the link, and no file as a folder', async () => {
