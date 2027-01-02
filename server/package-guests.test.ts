@@ -45,6 +45,18 @@ const trash = (owner: SignedInClient, item: { id: string }) =>
 const restore = (owner: SignedInClient, item: { id: string }) =>
     call(owner, 'drive.restore', { item: item.id })
 
+/** The header of a file client of this user. */
+async function basicOf(user: SignedInClient) {
+    const made = await user.fetch('/api/auth/app-passwords', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Computer', scopes: ['dav'] }),
+    })
+    const { password } = (await made.json()) as { password: string }
+    const email = String((await server.records.get('users', user.id))?.email)
+    return `Basic ${Buffer.from(`${email}:${password}`).toString('base64')}`
+}
+
 const removePerson = async (user: SignedInClient, to?: SignedInClient) => {
     const query = to ? `?transferTo=${to.id}` : ''
     const answer = await manager.fetch(`/api/auth/admin/users/${user.id}${query}`, {
@@ -100,6 +112,35 @@ describe('a share', () => {
         expect(isListed(other)).toBe(true)
         await call(owner, 'drive.deleteForever', { item: image.id })
         await server.jobs.idle()
+        expect(isListed(other)).toBe(false)
+    })
+
+    test('stays when its file moves to another folder', async () => {
+        const { owner, other, file } = await scene()
+        const target = await folder(owner, `target ${newId()}`)
+        await share(owner, file, { user: other.id })
+        await update(owner, ITEMS, String(file.id), { parent: target.id })
+        expect(isListed(other)).toBe(true)
+    })
+
+    // The delete of a folder by server code, which takes the files and their shares with it
+    test('ends with a delete that takes its item by the cascade', async () => {
+        const { owner, other, top, file } = await scene()
+        await share(owner, file, { user: other.id })
+        expect(isListed(other)).toBe(true)
+        await server.records.delete(ITEMS, String(top.id))
+        expect(isStored(file)).toBe(false)
+        expect(isListed(other)).toBe(false)
+    })
+
+    test('ends with a DELETE of WebDAV', async () => {
+        const { owner, other, top, file } = await scene()
+        await share(owner, file, { user: other.id })
+        expect(isListed(other)).toBe(true)
+        const path = `/dav/files/${owner.id}/drive/${encodeURIComponent(String(top.name))}/file`
+        const authorization = await basicOf(owner)
+        const answer = await server.fetch(path, { method: 'DELETE', headers: { authorization } })
+        expect(answer.status).toBe(204)
         expect(isListed(other)).toBe(false)
     })
 
@@ -229,6 +270,8 @@ describe('a person who is removed', () => {
         )
         try {
             await removePerson(other)
+            // The user record stays, so no cascade takes the row of core
+            expect(await server.records.get('users', other.id)).not.toBeNull()
             expect(isListed(other)).toBe(false)
         } finally {
             database(db => db.exec('DROP TRIGGER no_core_job'))

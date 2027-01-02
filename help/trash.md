@@ -39,6 +39,8 @@ A restore of more than 10 items also goes in parts, with **Stop**. If Drive gets
 
 Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive can move a folder with up to 8,000 of these to the trash. Above this limit, Drive says so and does not move that folder. Move the folders in it to the trash one by one.
 
+Do the same when the server takes too long for a folder in which things are shared with very many guests, about 1,000 or more. It does not help for guests who have a share of that folder itself.
+
 For moves, see [Folders](help://drive:folders).
 
 ## Deleting for good
