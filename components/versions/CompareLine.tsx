@@ -7,11 +7,10 @@ import { EditorNames } from './EditorNames'
 /** What the preview compares with, and who changed what it shows. */
 export function CompareLine({ screen }: { screen: HistoryScreenState }) {
     const people = changedBy(screen.history.versions, screen.plan)
-    const base = screen.history.versions.find(row => row.id === screen.baseId)
-    if (!screen.isPreviewVisible || (people.length === 0 && !base)) return null
+    if (!screen.isPreviewVisible || (people.length === 0 && !screen.baseName)) return null
     return (
         <View className="flex-row flex-wrap items-center gap-2 border-b border-border px-3 py-1">
-            <ComparedWith name={base && (base.label || `Version ${base.number}`)} screen={screen} />
+            <ComparedWith name={screen.baseName} screen={screen} />
             <ChangedBy isVisible={people.length > 0}>
                 <EditorNames editors={people} />
             </ChangedBy>

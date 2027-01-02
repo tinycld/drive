@@ -2,7 +2,7 @@
 // own type of file
 
 import type { Page } from '@playwright/test'
-import { expect, PHONE, test } from '@tinycld/core/e2e-helpers'
+import { expect, PHONE, setPackageAccess, test } from '@tinycld/core/e2e-helpers'
 import { chooseAction, chooseFiles, item, openDriveAs, textFile } from './helpers'
 
 const preview = (page: Page) => page.getByTestId('file-preview-modal')
@@ -58,6 +58,40 @@ test('a file with an opener opens in its app, and the menu still has the preview
 
     await item(page, 'plan.stub').getByRole('button', { name: 'More actions' }).click()
     await expect(page.getByRole('menuitem', { name: 'Open in Stub' })).toBeVisible()
+})
+
+test('a package that fails does not break the menu or the open', async ({ page, newMember }) => {
+    await openDriveAs(page, await newMember())
+    await chooseFiles(page, [stubFile('throws-check.stub'), stubFile('throws-open.stub')])
+    await expect(item(page, 'throws-open.stub')).toBeVisible()
+
+    await item(page, 'throws-check.stub').getByRole('button', { name: 'More actions' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Open in Stub' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Check in Stub' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    await item(page, 'throws-open.stub').dblclick()
+    await expect(preview(page)).toContainText('throws-open.stub')
+})
+
+test('a person with no access to a package does not see its actions', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const member = await newMember()
+    await setPackageAccess(server, member.id, 'drivestub', 'none')
+    await openDriveAs(page, member)
+    await chooseFiles(page, [stubFile('mine.stub')])
+    await expect(item(page, 'mine.stub')).toBeVisible()
+
+    await item(page, 'mine.stub').getByRole('button', { name: 'More actions' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Preview', exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Open in Stub' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    await item(page, 'mine.stub').dblclick()
+    await expect(preview(page)).toContainText('mine.stub')
 })
 
 test('a file with no opener has no action of the stub', async ({ page, newMember }) => {

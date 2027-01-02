@@ -1,8 +1,19 @@
-// The versions of a file. `drivestub` has the kind that shows and compares its type of file
+// The versions of a file. `drivestub` has the kind that shows and compares its type of file. The share of one test is a
+// write of the API as the owner: what that test is about is the screen of the viewer
 
 import type { Page } from '@playwright/test'
-import { expect, PHONE, test } from '@tinycld/core/e2e-helpers'
+import {
+    clickSidebarItem,
+    expect,
+    newUserId,
+    PHONE,
+    setPackageAccess,
+    signInOnDevice,
+    signOut,
+    test,
+} from '@tinycld/core/e2e-helpers'
 import { chooseAction, chooseFiles, heading, item, openDriveAs } from './helpers'
+import { insert } from './seed'
 
 const stub = (name: string, words: string) => ({
     name,
@@ -19,6 +30,9 @@ async function uploadNewVersion(page: Page, name: string, words: string) {
     await page.getByRole('menuitem', { name: 'Upload new version' }).click()
     await (await chooser).setFiles(stub(name, words))
     await expect(page.getByText('New version uploaded')).toBeVisible()
+    // Else the message of a second upload is one of two
+    await page.getByRole('button', { name: 'Dismiss notification' }).click()
+    await expect(page.getByText('New version uploaded')).toHaveCount(0)
 }
 
 async function openHistory(page: Page, name: string) {
@@ -115,10 +129,7 @@ test('on a phone a version opens over the list, and Back returns', async ({ page
     await expect(versions(page)).toHaveCount(1)
 })
 
-test('an admin turns automatic versions off, and a member does not see the screen', async ({
-    page,
-    newMember,
-}) => {
+test('an admin turns automatic versions on and off', async ({ page, newMember }) => {
     const admin = await newMember('admin')
     await openDriveAs(page, admin)
     // full load: the screen of a setting has no link on the page of drive
@@ -140,4 +151,101 @@ test('a member does not see the setting of the versions', async ({ page, newMemb
     await page.goto('/a/settings/drive/versions')
     await expect(page.getByText('Only an owner or admin can change this.')).toBeVisible()
     await expect(page.getByRole('switch')).toHaveCount(0)
+})
+
+const historyChanges = (page: Page) =>
+    page.getByRole('button', { name: /^(Rename|Restore) version$/ })
+
+const itemIdOf = (page: Page) => new URL(page.url()).pathname.split('/').pop() ?? ''
+
+test('on a phone two older versions compare', async ({ page, newMember }) => {
+    await openDriveAs(page, await newMember())
+    await twoContents(page, 'old.stub')
+    await uploadNewVersion(page, 'old.stub', 'third words')
+    await uploadNewVersion(page, 'old.stub', 'fourth words')
+    await openHistory(page, 'old.stub')
+    await page.setViewportSize(PHONE)
+    await expect(versions(page)).toHaveCount(3)
+
+    // The list has the newest first: these are the two oldest
+    await versions(page).nth(2).click()
+    await page.getByRole('button', { name: 'Compare with…' }).click()
+    await expect(page.getByText('Tap a version to compare it with Version 1.')).toBeVisible()
+    await versions(page).nth(1).click()
+
+    await expect(shown(page, 'old.stub').locator('del')).toHaveText('first words')
+    await expect(shown(page, 'old.stub').locator('ins')).toHaveText('second words')
+})
+
+test('a viewer of a file sees its history and cannot change it', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const [boss, viewer] = [await newMember(), await newMember()]
+    await openDriveAs(page, boss)
+    await twoContents(page, 'seen.stub')
+    await openHistory(page, 'seen.stub')
+    await expect(historyChanges(page)).toHaveCount(2)
+    const asBoss = await signInOnDevice(server, boss)
+    await insert(asBoss, 'drive/shares', { item: itemIdOf(page), user: viewer.id, role: 'viewer' })
+
+    await signOut(page)
+    await openDriveAs(page, viewer)
+    await clickSidebarItem(page, 'Shared with me')
+    await openHistory(page, 'seen.stub')
+
+    await expect(page.getByRole('button', { name: 'Download version' })).toBeVisible()
+    await expect(historyChanges(page)).toHaveCount(0)
+})
+
+test('a readonly person sees a history and cannot change it', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const member = await newMember()
+    await openDriveAs(page, member)
+    await twoContents(page, 'kept.stub')
+    await setPackageAccess(server, member.id, 'drive', 'readonly')
+    await openHistory(page, 'kept.stub')
+
+    await expect(page.getByRole('button', { name: 'Download version' })).toBeVisible()
+    await expect(historyChanges(page)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Back' }).click()
+    await item(page, 'kept.stub').getByRole('button', { name: 'More actions' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Info' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Upload new version' })).toHaveCount(0)
+})
+
+test('the history of an item in the trash has no change of it', async ({ page, newMember }) => {
+    await openDriveAs(page, await newMember())
+    await twoContents(page, 'gone.stub')
+    await openHistory(page, 'gone.stub')
+    const address = page.url()
+    await page.getByRole('button', { name: 'Back' }).click()
+    await chooseAction(page, 'gone.stub', 'Move to trash')
+    await expect(item(page, 'gone.stub')).toHaveCount(0)
+
+    // full load: an item in the trash has no link to its history
+    await page.goto(address)
+    await expect(page.getByRole('button', { name: 'Download version' })).toBeVisible()
+    await expect(historyChanges(page)).toHaveCount(0)
+})
+
+test('the history of a file that does not exist says so', async ({ page, newMember }) => {
+    await openDriveAs(page, await newMember())
+    // full load: no link of the app names such a file
+    await page.goto(`/a/drive/history/${newUserId()}`)
+    await expect(page.getByText('This file does not exist.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Back to Drive' }).click()
+    await expect(heading(page, 'My Files')).toBeVisible()
+})
+
+test('a preview address of a file that does not exist says so', async ({ page, newMember }) => {
+    await openDriveAs(page, await newMember())
+    // full load: a link from outside the app
+    await page.goto(`/a/drive?file=${newUserId()}&preview=1`)
+    await expect(page.getByText('This file does not exist.')).toBeVisible()
 })

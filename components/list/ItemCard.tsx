@@ -4,6 +4,7 @@ import type { DrivePage } from '../../hooks/use-drive-page'
 import type { DriveItem } from '../../hooks/use-items'
 import { useRow } from '../../hooks/use-row'
 import { useSwipeActions } from '../../hooks/use-swipe-actions'
+import { GRID_CELL } from '../../lib/grid-cell'
 import { Receiving } from '../dnd/Receiving'
 import { ItemContextMenu, MoreButton } from './ItemMenu'
 import { ItemThumb } from './ItemThumb'
@@ -26,7 +27,7 @@ export function ItemCard({ item, page }: { item: DriveItem; page: DrivePage }) {
                 <Receiving isVisible={row.isReceiving} />
                 <View
                     {...row.handle}
-                    role="cell"
+                    {...GRID_CELL}
                     className="min-w-0 flex-1 flex-row items-center gap-3"
                 >
                     <ItemThumb item={item} size={40} />
@@ -45,13 +46,15 @@ export function ItemCard({ item, page }: { item: DriveItem; page: DrivePage }) {
                         </Text>
                     </View>
                 </View>
-                <StarButton
-                    isVisible={page.canWrite && !page.isTrash}
-                    name={item.name}
-                    isStarred={page.marks.stateByItem.get(item.id)?.is_starred ?? false}
-                    onPress={() => page.toggleStar(item.id)}
-                />
-                <MoreButton item={item} page={page} />
+                <View {...GRID_CELL} className="flex-row items-center gap-3">
+                    <StarButton
+                        isVisible={page.canWrite && !page.isTrash}
+                        name={item.name}
+                        isStarred={page.marks.stateByItem.get(item.id)?.is_starred ?? false}
+                        onPress={() => page.toggleStar(item.id)}
+                    />
+                    <MoreButton item={item} page={page} />
+                </View>
             </Pressable>
         </ItemContextMenu>
     )

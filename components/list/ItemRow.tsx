@@ -2,6 +2,7 @@ import { Pressable, Text, type TextStyle, View } from 'react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import type { DriveItem } from '../../hooks/use-items'
 import { useRow } from '../../hooks/use-row'
+import { GRID_CELL } from '../../lib/grid-cell'
 import { ACTIONS_WIDTH, DATE_WIDTH, type ListColumns, SIZE_WIDTH } from '../../lib/list-columns'
 import { Receiving } from '../dnd/Receiving'
 import { ItemContextMenu, MoreButton } from './ItemMenu'
@@ -33,7 +34,11 @@ export function ItemRow({ item, page, columns }: ItemRowProps) {
                 className={`flex-row items-center border-b border-border px-3 py-2.5 ${row.tone}`}
             >
                 <Receiving isVisible={row.isReceiving} />
-                <View {...row.handle} role="cell" className="min-w-0 flex-1 flex-row items-center">
+                <View
+                    {...row.handle}
+                    {...GRID_CELL}
+                    className="min-w-0 flex-1 flex-row items-center"
+                >
                     <View className="min-w-0 flex-row items-center gap-2.5" style={{ flex: 3 }}>
                         <ItemThumb item={item} size={28} />
                         <Text
@@ -53,6 +58,7 @@ export function ItemRow({ item, page, columns }: ItemRowProps) {
                     <Cell isVisible={columns.size} style={SIZE_STYLE} text={texts.size} />
                 </View>
                 <View
+                    {...GRID_CELL}
                     className="shrink-0 flex-row items-center justify-end"
                     style={{ width: ACTIONS_WIDTH }}
                 >

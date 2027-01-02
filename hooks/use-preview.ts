@@ -1,5 +1,6 @@
 import { usePackage } from '@ferrobase/client/react'
 import type { FilePreviewSource } from '@tinycld/core/client/file-viewer/types'
+import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
 import { useRecord } from '@tinycld/core/client/lib/use-record'
 import { useIsFocused } from 'one'
 import { useEffect } from 'react'
@@ -21,9 +22,17 @@ export function usePreview(items: readonly DriveItem[]) {
     const isInFront = useIsFocused()
 
     const isGone = Boolean(id) && !isLoading && !record?.file
+    // No row: the file does not exist, or the person cannot read it. A folder has a row and no preview
+    const isUnknown = isGone && !record
     useEffect(() => {
-        if (isGone) close()
-    }, [isGone, close])
+        if (!isGone) return
+        if (isUnknown) {
+            useToastStore
+                .getState()
+                .addToast({ title: 'This file does not exist.', variant: 'error', duration: 8000 })
+        }
+        close()
+    }, [isGone, isUnknown, close])
 
     const source: FilePreviewSource | null = record?.file
         ? {

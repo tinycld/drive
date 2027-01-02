@@ -50,7 +50,7 @@ export function useRowPress(item: DriveItem, page: DrivePage) {
         if (opensFolder) page.open(item.id)
         // A file in the trash does not open, and one with no content has nothing to show
         else if (page.isTrash || !item.file) showDetails()
-        else void openFile(item, db)
+        else openFile(item, db)
     }
 
     // The finger that lifts after a long press, or after a drag, is no tap

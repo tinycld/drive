@@ -21,6 +21,8 @@ Each version shows its label or the time it was made, the people who made it, an
 
 In the menu of a file, choose **Upload new version** and pick a file. The file keeps its name, folder, shares and links. The content from before stays as a version. The owner and each person who can edit the file can do this.
 
+Close the editors of the file before you upload. An open editor can write its content over the new version.
+
 ## Preview a version
 
 The preview is read-only. Some file types have no preview. For these, the history shows **Download**.
@@ -33,7 +35,7 @@ Select a version, then choose what the preview shows:
 - **vs. previous**: the selected version, with the changes since the version before it marked.
 - **vs. current**: the saved file as it is now, with the changes since the selected version marked.
 
-To compare two versions, select one, then ⌘-click the other one. On a phone, press and hold the other version in the list. **Clear** ends this compare.
+To compare two versions, select one, then ⌘-click the other one. On a phone, open one version, select **Compare with…**, then tap the other one in the list. **Clear** ends this compare.
 
 Above the preview, **Changed by** names the people who edited in the compared range. Edits that are in no version yet are not counted.
 
@@ -52,13 +54,15 @@ To remove a label, leave the field empty. Only the owner and people who can edit
 1. Select the version.
 2. Select **Restore version**, then confirm.
 
-The file gets the content of that version. The saved content from before stays as a version, and a new version named "Restored from …" is at the top of the list. Only the owner and people who can edit the file can restore.
+The file gets the content of that version. The saved content from before stays as a version, named "Before the restore of …" if it had no version with a name. A new version named "Restored from …" is at the top of the list. Only the owner and people who can edit the file can restore.
 
 Close the editors of the file before you restore. An open editor can write its content over the restored one.
 
 ## Download a version
 
 Select the version, then select **Download version**. The current file does not change.
+
+A file in the Trash shows its history, but you cannot restore or label a version there.
 
 ## Documents that are open in an editor
 

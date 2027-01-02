@@ -2,6 +2,7 @@ import { Pressable, Text, View } from 'react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import type { DriveItem } from '../../hooks/use-items'
 import { useRow } from '../../hooks/use-row'
+import { GRID_CELL } from '../../lib/grid-cell'
 import { Receiving } from '../dnd/Receiving'
 import { ItemContextMenu, MoreButton } from './ItemMenu'
 import { ItemThumb } from './ItemThumb'
@@ -22,12 +23,12 @@ export function GridCard({ item, page }: { item: DriveItem; page: DrivePage }) {
                 <Receiving isVisible={row.isReceiving} />
                 <View
                     {...row.handle}
-                    role="cell"
+                    {...GRID_CELL}
                     className="flex-1 items-center justify-center overflow-hidden"
                 >
                     <ItemThumb item={item} size={item.isFolder ? 64 : 110} />
                 </View>
-                <View className="flex-row items-center gap-1.5">
+                <View {...GRID_CELL} className="flex-row items-center gap-1.5">
                     <Text
                         numberOfLines={1}
                         className="flex-1 text-[13px] font-medium text-foreground"

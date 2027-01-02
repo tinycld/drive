@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import { selectedA11y } from '@tinycld/core/client/lib/a11y-state'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
-import { Download, Pencil, RotateCcw } from 'lucide-react-native'
+import { Download, GitCompareArrows, Pencil, RotateCcw } from 'lucide-react-native'
 import { type GestureResponderEvent, Pressable, Text, View } from 'react-native'
 import type { HistoryScreenState } from '../../hooks/use-history-screen'
 import type { VersionRow } from '../../hooks/use-version-history'
@@ -44,7 +44,8 @@ export function VersionList({ screen }: { screen: HistoryScreenState }) {
     )
 }
 
-function statusOf({ history }: HistoryScreenState) {
+function statusOf({ history, isPhone, baseName }: HistoryScreenState) {
+    if (isPhone && baseName) return `Tap a version to compare it with ${baseName}.`
     if (history.isError) return 'The versions did not load.'
     if (history.isCut) return 'Only the newest versions are shown.'
     if (history.isReady && history.versions.length === 0) return 'This file has no versions.'
@@ -130,6 +131,13 @@ export function VersionActions({
 }) {
     const color = useThemeColor('muted-foreground')
     const actions = [
+        // A wide window has ⌘-click. A finger and a screen reader need a control
+        {
+            label: 'Compare with…',
+            icon: GitCompareArrows,
+            run: () => screen.pickBase(version.id),
+            isVisible: screen.isPhone && screen.history.versions.length > 1,
+        },
         {
             label: 'Rename version',
             icon: Pencil,

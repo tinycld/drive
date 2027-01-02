@@ -1,41 +1,106 @@
-// The actions that other packages give in the slot `drive.itemActions`
+// The actions that other packages give in the slot `drive.itemActions`. A package that fails is reported under its name,
+// and drive goes on without it
 
 import { type SlotEntry, slot } from 'ferrobase:packages'
+import type { Db } from '@tinycld/core/client/lib/data'
 import { log } from '@tinycld/core/client/lib/logger'
 import { create } from '@tinycld/core/client/lib/store'
-import type { DriveItemAction, DriveItemActions } from '../client/item-actions'
+import type { DriveActionFile, DriveItemAction, DriveItemActions } from '../client/item-actions'
+import { inTime } from './in-time'
 
-export const usePeerActionsStore = create<{ actions: DriveItemActions }>()(() => ({ actions: [] }))
+/** The limit of the previews of core for an entry. */
+const LOAD_LIMIT_MS = 10_000
+
+export type PeerAction = DriveItemAction & { peer: string }
+
+export const usePeerActionsStore = create<{
+    actions: readonly PeerAction[]
+    /** The packages that the person has no access to. */
+    closed: ReadonlySet<string>
+}>()(() => ({ actions: [], closed: new Set() }))
 
 type Entry = SlotEntry<DriveItemActions>
 
-const loaded = new Map<Entry, readonly DriveItemAction[]>()
-let running: Promise<DriveItemActions> | null = null
+export const peerEntries = (): readonly Entry[] => slot('drive.itemActions')
 
-async function take(entry: Entry) {
-    try {
-        const { default: actions } = await entry.load()
-        if (!Array.isArray(actions)) throw new Error('The default export of the entry is no list')
-        loaded.set(entry, actions)
-    } catch (error) {
-        // The other packages keep their actions, and the next call loads this one again
-        log.error('core.slot', error, { slot: entry.slot, package: entry.package })
+const report = (peer: string, error: unknown) =>
+    log.error('core.slot', error, { slot: 'drive.itemActions', package: peer })
+
+const guarded = (action: DriveItemAction, peer: string): PeerAction => {
+    const { isApplicable } = action
+    return {
+        ...action,
+        peer,
+        isApplicable:
+            isApplicable &&
+            (file => {
+                try {
+                    return isApplicable(file)
+                } catch (error) {
+                    report(peer, error)
+                    return false
+                }
+            }),
     }
 }
 
-async function loadMissing() {
-    const entries: readonly Entry[] = slot('drive.itemActions')
-    await Promise.all(entries.filter(entry => !loaded.has(entry)).map(take))
-    // The order of the slot, and not that of the answers
-    const actions = entries.flatMap(entry => loaded.get(entry) ?? [])
-    usePeerActionsStore.setState({ actions })
-    return actions
+/** False: the action failed at once, and the caller goes on without it. */
+export function runPeerAction(action: PeerAction, file: DriveActionFile, db: Db): boolean {
+    try {
+        const result: unknown = action.onPress(file, { db })
+        if (result instanceof Promise) result.catch(error => report(action.peer, error))
+        return true
+    } catch (error) {
+        report(action.peer, error)
+        return false
+    }
 }
 
-/** Loads the entries that are not there yet. It never rejects. */
-export function loadPeerActions(): Promise<DriveItemActions> {
-    running ??= loadMissing().finally(() => {
-        running = null
+export const openActions = ({ actions, closed }: ReturnType<typeof usePeerActionsStore.getState>) =>
+    actions.filter(action => !closed.has(action.peer))
+
+export function setPeerClosed(peer: string, isClosed: boolean) {
+    usePeerActionsStore.setState(({ closed }) => {
+        const next = new Set(closed)
+        if (isClosed) next.add(peer)
+        else next.delete(peer)
+        return { closed: next }
     })
+}
+
+const loaded = new Map<Entry, readonly PeerAction[]>()
+let running: Promise<void> | null = null
+
+async function take(entry: Entry) {
+    try {
+        const { default: actions } = await inTime(entry.load(), LOAD_LIMIT_MS)
+        if (!Array.isArray(actions)) throw new Error('The default export of the entry is no list')
+        loaded.set(
+            entry,
+            actions.map(action => guarded(action, entry.package))
+        )
+        // Each entry shows when it comes: a slow one does not hold the others. The order is that of the slot
+        usePeerActionsStore.setState({
+            actions: peerEntries().flatMap(each => loaded.get(each) ?? []),
+        })
+    } catch (error) {
+        // The next call loads this one again
+        report(entry.package, error)
+    }
+}
+
+export const arePeersLoaded = () => peerEntries().every(entry => loaded.has(entry))
+
+/** Loads the entries that are not there yet. It never rejects. */
+export function loadPeerActions(): Promise<void> {
+    running ??= Promise.all(
+        peerEntries()
+            .filter(entry => !loaded.has(entry))
+            .map(take)
+    )
+        .then(() => undefined)
+        .finally(() => {
+            running = null
+        })
     return running
 }

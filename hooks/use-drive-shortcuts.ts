@@ -33,7 +33,7 @@ function openFocused({ page, selection, db }: Keys & { db: Db | null }) {
     if (!item) return
     if (item.isFolder && !page.isTrash) page.open(item.id)
     else if (page.isTrash || !item.file) useDetailsStore.getState().show(item.id)
-    else void openFile(item, db)
+    else openFile(item, db)
 }
 
 const run = ({ actions }: Keys, name: ActionName) =>
