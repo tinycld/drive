@@ -47,10 +47,10 @@ async function stored(
         return tooLarge()
     }
     await jobs.enqueue(DROP, { file: file.id }, { delay: DAY })
-    return Response.json({
-        file: file.id,
-        url: await files.url(file.id, { minutes: ADDRESS_MINUTES }),
-    })
+    const signed = await files.url(file.id, { minutes: ADDRESS_MINUTES })
+    // The server writes its public address, and a client can reach it at another one: the answer is the path, as that
+    // of a zip, and the client puts its own address before it
+    return Response.json({ file: file.id, url: signed.slice(signed.indexOf('/api/files/')) })
 }
 
 async function exportItem(request: Request, ctx: RouteContext) {

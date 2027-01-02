@@ -165,7 +165,7 @@ test('no key removes the selection while a menu or a dialog is open', async ({
     await openDriveAs(page, member)
     await item(page, 'kept.txt').click()
 
-    await item(page, 'kept.txt').getByRole('button', { name: 'More actions' }).click()
+    await item(page, 'kept.txt').getByRole('button', { name: 'More actions for kept.txt' }).click()
     await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeVisible()
     await page.keyboard.press('Delete')
     await page.keyboard.press('Backspace')

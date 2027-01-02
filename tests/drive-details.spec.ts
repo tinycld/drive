@@ -42,7 +42,7 @@ test('the panel of a folder has the menu of the item, and a narrow window closes
     await openDriveAs(page, member)
 
     await chooseAction(page, 'Papers', 'Info')
-    await panel(page).getByRole('button', { name: 'More actions' }).click()
+    await panel(page).getByRole('button', { name: 'More actions for Papers' }).click()
     await expect(page.getByRole('menuitem', { name: 'Rename', exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
     await closeButton(page).click()

@@ -55,7 +55,9 @@ async function openDriveAsGuest(page: Page, guest: NewMember) {
 }
 
 async function openMenu(page: Page, name: string) {
-    await item(page, name).getByRole('button', { name: 'More actions' }).click()
+    await item(page, name)
+        .getByRole('button', { name: `More actions for ${name}` })
+        .click()
     await expect(menuItem(page, 'Info')).toBeVisible()
 }
 

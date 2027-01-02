@@ -267,7 +267,9 @@ test('an action of the ⋯ menu does not also click the row', async ({ page, new
     await item(page, 'second.txt').click({ modifiers: [MOD] })
     await expect(count(page, '2 selected')).toBeVisible()
 
-    const more = item(page, 'second.txt').getByRole('button', { name: 'More actions' })
+    const more = item(page, 'second.txt').getByRole('button', {
+        name: 'More actions for second.txt',
+    })
     await more.click()
     await page.getByRole('menuitem', { name: 'Add star', exact: true }).click()
     await expect(page.getByRole('menuitem')).toHaveCount(0)

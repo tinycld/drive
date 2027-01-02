@@ -57,7 +57,9 @@ export async function openDriveAs(page: Page, person: { email: string; password:
 
 /** Opens the menu of a row with its button, and chooses an action. */
 export async function chooseAction(page: Page, name: string, action: string) {
-    await item(page, name).getByRole('button', { name: 'More actions' }).click()
+    await item(page, name)
+        .getByRole('button', { name: `More actions for ${name}` })
+        .click()
     await page.getByRole('menuitem', { name: action, exact: true }).click()
 }
 
