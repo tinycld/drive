@@ -9,6 +9,7 @@ import {
     test,
 } from '@tinycld/core/e2e-helpers'
 import { chooseFiles, chooseFolder, item, openDriveAs, openItem, textFile } from './helpers'
+import { countRowDraws, rowDraws } from './row-draws'
 import { fileOp, folderRow, insert, write } from './seed'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
@@ -61,29 +62,26 @@ async function selectNinety(page: Page, member: NewMember, server: TestServer) {
     await expect(count(page, '90 selected')).toBeVisible()
 }
 
-// The server sends each moved row alone. A page that renders for each one answers nothing until the last one: each long
-// task here is a time in which a click or a key waits
-test('a move of 90 files never stops the page for long', async ({ page, newMember, server }) => {
+// The server sends each moved row alone. A page that draws all its rows for each one freezes a slow computer
+test('a move of 90 files does not draw each row for each file', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    await countRowDraws(page)
     await selectNinety(page, await newMember(), server)
     const bar = page.getByTestId('drive-selection-bar')
     await bar.getByRole('button', { name: 'Move', exact: true }).click()
-    // A slower computer than this one. On a fast one the changes come with time between them, and each has a task of
-    // its own: on a slow one they wait for each other, and all are in one task
-    const cdp = await page.context().newCDPSession(page)
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
-    const tasks = await page.evaluateHandle(() => {
-        const durations: number[] = []
-        new PerformanceObserver(list => {
-            durations.push(...list.getEntries().map(entry => entry.duration))
-        }).observe({ entryTypes: ['longtask'] })
-        return durations
-    })
+    const before = await rowDraws(page)
+    // The count sees the rows
+    expect(before).toBeGreaterThan(0)
 
     await chooseFolder(page, 'Archive', 'Move here')
     await expect(page.getByText('90 items moved.')).toBeVisible()
     await expect(item(page, 'note-100.txt')).toHaveCount(0)
 
-    expect(Math.max(0, ...(await tasks.jsonValue()))).toBeLessThan(1000)
+    // At most one draw for each moved file. All the rows on the screen for each file is some thousands
+    expect((await rowDraws(page)) - before).toBeLessThanOrEqual(NAMES.length)
 })
 
 test('90 files move in parts, and one "Undo" takes them all back', async ({
