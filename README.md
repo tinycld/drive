@@ -93,7 +93,8 @@ For a guest with no row of a level the share is the grant. The slot `core.guestS
 - A link needs no account, so it has no package level. A signed-in person with the level `none` is a `visitor` of it and opens it as all do. A link whose owner has the level `none` is closed until the owner has access again (`server/share/find.ts`): that owner cannot list it. Nothing is written.
 - A download counts when the visitor asks for it, and a view counts nothing (`server/share/count.ts`, the one place). `countShareDownload` of core applies the download limits: the settings `shareDownloadsPerLink` and `shareDownloadsPerLinkPerDay` of core, which the operator of the server can set.
 - A link of a person who is disabled is closed. It opens again when the account is enabled again.
-- A folder link: `children`, `thumb` and `zip` (`server/share/folder.ts`, `server/zip.ts`). A small picture has a ticket of the scope `drive-thumb`, so `/share/file` does not take it, and it counts nothing. A list has no owner, no person and no folder above the link.
+- A folder link: `children`, `thumb` and `zip` (`server/share/folder.ts`, `server/zip.ts`). A small picture has a ticket of the scope `drive-thumb`, so `/share/file` does not take it, and it counts nothing. A list has no owner, no person and no folder above the link. Its `path` has the folders from the one of the link to the listed one.
+- The page of a link is `public-routes/share/[token].tsx`, with `components/public/`. A file uses `PublicShareLayout` of core, with the editor of a package when `core.previews` gives one for the type (`shareEditors`). A folder has its own list. The folder and the file of the preview are in the address. A member with an own right goes to the item in the app: `visitor` gives the item for that.
 
 ## A guest by code
 
@@ -182,6 +183,7 @@ The two copied rules do not ask the level of drive. So a row of a peer stays rea
 | `migrations/` | The database migrations |
 | `seed.ts` | The seed |
 | `routes/` | The pages |
+| `public-routes/` | The page of a link, which needs no sign-in |
 | `client/` | The entry of the key that opens the package (`t` then `d`) |
 | `help/` | The help topics in the app |
 | `seed-assets/` | Sample files for the seed |

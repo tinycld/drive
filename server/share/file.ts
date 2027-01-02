@@ -5,12 +5,21 @@ import { checkShareFile } from '@tinycld/core/server/sharing/file-ticket'
 import type { CheckedShareLink } from '@tinycld/core/server/sharing/link'
 import { answerTicketRequest } from '@tinycld/core/server/sharing/request'
 import { sharedFileResponse } from '@tinycld/core/server/sharing/shared-file'
-import { leasedStream, linkPlaces, takeLease, tooManyStreams } from '../stream-lease'
+import { hasPlace, leasedStream, linkPlaces, takeLease, tooManyStreams } from '../stream-lease'
 import { findFileIn, findLinkIn } from './find'
 import { SCOPE, serverOf } from './session'
 
 // A smaller file is out in a short time, and one page can show hundreds of them
 const LARGE_BYTES = 1024 * 1024
+
+/** True when the GET of a file of `size` bytes would be refused for its place now. */
+export async function hasNoPlace(
+    link: CheckedShareLink,
+    client: RouteContext<true>['client'],
+    size: number
+) {
+    return size > LARGE_BYTES && !(await hasPlace(linkPlaces(link.id, client)))
+}
 
 /** The answer of a shared file. A large one holds a place of its link while it runs. */
 async function fileResponse(

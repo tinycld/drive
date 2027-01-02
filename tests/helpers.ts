@@ -5,6 +5,9 @@ import { expect, loginAs, navigateToPackage } from '@tinycld/core/e2e-helpers'
 export const heading = (page: Page, name: string) =>
     page.getByRole('heading', { name, exact: true })
 
+/** Also that of the page of a link. */
+export const filePreview = (page: Page) => page.getByTestId('file-preview-modal')
+
 /** The row or card of an item, on the page that shows. A page behind it stays mounted. */
 export const item = (page: Page, name: string) =>
     page.getByTestId(`drive-item-${name}`).filter({ visible: true })

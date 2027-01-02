@@ -7,6 +7,7 @@ import {
     addressOf,
     database,
     folder,
+    linkRow,
     make,
     makeLink,
     member,
@@ -80,7 +81,7 @@ async function bigLink() {
     const session = await open(token)
     const address = String(await addressOf(session, big.id))
     const smallAddress = String(await addressOf(session, small.id))
-    return { owner, team, link, token, session, address, smallAddress }
+    return { owner, team, link, token, session, big, small, address, smallAddress }
 }
 
 /** Makes each delete of a key of `kv` fail that starts with `prefix`, until the end of the test. */
@@ -103,6 +104,8 @@ const eightOf = (address: string) => Promise.all(Array.from({ length: 8 }, () =>
 describe('the streams of one link', () => {
     test('the 9th is refused, and the 8 go on', async () => {
         const { session, address, smallAddress } = await bigLink()
+        // Asked while a place is free: the request of a zip is refused with none
+        const zip = await zipAddress(session)
         const eight = await eightOf(address)
         expect(eight.map(held => held.status)).toEqual(Array(8).fill(200))
         const ninth = await visitor()(address)
@@ -117,11 +120,54 @@ describe('the streams of one link', () => {
             },
         ])
         // A zip is a stream of the link too
-        expect(await statusOf(await zipAddress(session))).toBe(429)
+        expect(await statusOf(zip)).toBe(429)
         // A small file takes no place
         expect(await (await visitor()(smallAddress)).text()).toBe('small.txt')
         for (const held of eight) expect(await held.rest()).toBe(BIG)
         expect(await statusOf(address)).toBe(200)
+    })
+
+    // The page shows the text then: a browser that gets the refusal at the GET only says that the download failed
+    test('a download of a large file is refused at the request, and does not count', async () => {
+        const { owner, link, session, address, big, small } = await bigLink()
+        const eight = await eightOf(address)
+        const before = (await linkRow(owner, link))?.downloads
+        const refused = await session.download(big.id)
+        expect([refused.status, (await refused.json()) as object]).toMatchObject([
+            429,
+            { error: { code: 'too_many_downloads' } },
+        ])
+        expect((await linkRow(owner, link))?.downloads).toBe(before)
+        expect((await session.download(small.id)).status).toBe(200)
+        for (const held of eight) held.stop()
+    })
+
+    test('a zip and a preview are refused at the request, with the same text', async () => {
+        const { owner, link, session, address, big, small } = await bigLink()
+        const eight = await eightOf(address)
+        const before = (await linkRow(owner, link))?.downloads
+        const FULL = { error: { code: 'too_many_downloads' } }
+        for (const asked of [await session.zip(), await session.preview(big.id)]) {
+            expect([asked.status, (await asked.json()) as object]).toMatchObject([429, FULL])
+        }
+        expect((await linkRow(owner, link))?.downloads).toBe(before)
+        expect((await session.preview(small.id)).status).toBe(200)
+        // A new address for a viewer that is open: its GET tells the place
+        expect((await session.addresses([big.id])).status).toBe(200)
+        for (const held of eight) held.stop()
+    })
+
+    // The page of one file has no request for its preview, so the document says it
+    test('the document of a large file says that it has no free place', async () => {
+        const owner = await member()
+        const team = await folder(owner, 'Team')
+        const file = await bigFile(owner, 'alone.bin', team.id)
+        const session = await open((await makeLink(owner, file)).token)
+        const document = async () => (await (await session.document()).json()) as object
+        expect(await document()).not.toHaveProperty('isBusy')
+        const eight = await eightOf(String(await addressOf(session, file.id)))
+        expect(await document()).toMatchObject({ isBusy: true })
+        for (const held of eight) held.stop()
     })
 
     // So that one visitor cannot close a link for all

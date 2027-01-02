@@ -3,9 +3,15 @@
 
 import type { Page } from '@playwright/test'
 import { expect, PHONE, setPackageAccess, test } from '@tinycld/core/e2e-helpers'
-import { chooseAction, chooseFiles, item, openDriveAs, textFile } from './helpers'
+import {
+    chooseAction,
+    chooseFiles,
+    item,
+    openDriveAs,
+    filePreview as preview,
+    textFile,
+} from './helpers'
 
-const preview = (page: Page) => page.getByTestId('file-preview-modal')
 const closePreview = (page: Page) => page.getByRole('button', { name: 'Close preview' })
 const stubFile = (name: string) => ({
     name,

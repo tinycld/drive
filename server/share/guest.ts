@@ -1,6 +1,15 @@
 // A visitor of a commentor or editor link signs in with a code by email and gets the role of the link on the item, by a
 // share. The close or the end of the link does not end that share. The code, the user and the session are of Ferrobase
-import { codes, type Db, kv, log, type RouteContext, routes, type Tx } from 'ferrobase:server'
+import {
+    codes,
+    type Db,
+    kv,
+    log,
+    type ReadDb,
+    type RouteContext,
+    routes,
+    type Tx,
+} from 'ferrobase:server'
 import { isDemoUser } from '@tinycld/core/server/demo'
 import { allowRequest, tooManyRequests } from '@tinycld/core/server/rate-limit'
 import { SHARE_LIMITS } from '@tinycld/core/server/sharing/downloads'
@@ -46,7 +55,17 @@ const addressInUse = () =>
         'This email address cannot sign in here. Tell the person who sent the link.'
     )
 
-const tooMany = () => tooManyRequests(SERVER_WINDOW_MS)
+// Not `tooManyRequests` of core: this wait is long, and its text must say how long
+const tooMany = () =>
+    Response.json(
+        {
+            error: {
+                code: 'too_many_requests',
+                message: 'Too many codes or tries. Wait 15 minutes and try again.',
+            },
+        },
+        { status: 429, headers: { 'Retry-After': String(SERVER_WINDOW_MS / 1000) } }
+    )
 
 const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? error.code : null)
 
@@ -80,11 +99,15 @@ const verifyArgs = z.object({
     name: z.string().trim().max(200).regex(NAME).optional(),
 })
 
+/** False when the link of `link` sends no code: a demo user sends no mail. */
+export async function sendsCodes(db: ReadDb, link: CheckedShareLink) {
+    const row = await db.get('drive/share_links', link.id, { fields: ['owner'] as const })
+    return Boolean(row?.owner) && !(await isDemoUser(db, row?.owner ?? ''))
+}
+
 /** The name of the item of the link, or null when a code must not go out. */
 async function mailedItem(db: Db, link: CheckedShareLink) {
-    const row = await db.get('drive/share_links', link.id, { fields: ['owner'] as const })
-    // A demo user sends no mail
-    if (!row?.owner || (await isDemoUser(db, row.owner))) return null
+    if (!(await sendsCodes(db, link))) return null
     const item = await db.get('drive/items', link.target, { fields: ['name'] as const })
     return item?.name ?? null
 }

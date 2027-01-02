@@ -652,6 +652,9 @@ describe('a guest by code', () => {
             body: { error: { code: 'no_sign_in' } },
         })
         expect(await mailsTo(email)).toEqual([])
+        // The page then offers no sign-in
+        const document = await (await open(token)).document()
+        expect(await document.json()).toMatchObject({ hasNoCode: true })
     })
 
     // Ferrobase stops at 5 code mails of one address in 15 minutes. The limit of core is 10 requests a minute, so the
@@ -664,6 +667,7 @@ describe('a guest by code', () => {
         const headers = { 'X-Share-Token': String(session.body.sessionToken), Origin: server.url }
         const get = visitor()
         const answers: [number, string | null][] = []
+        const texts: (string | undefined)[] = []
         for (let count = 0; count < 11; count += 1) {
             const answer = await get(`${SHARE}/code`, {
                 method: 'POST',
@@ -671,6 +675,8 @@ describe('a guest by code', () => {
                 body: JSON.stringify({ email }),
             })
             answers.push([answer.status, answer.headers.get('retry-after')])
+            const body = (await answer.json()) as { error?: { message: string } }
+            texts.push(body.error?.message)
         }
         expect(answers).toEqual([
             ...Array(5).fill([200, null]),
@@ -678,6 +684,8 @@ describe('a guest by code', () => {
             [429, '60'],
         ])
         expect(await mailsTo(email)).toHaveLength(5)
+        // The page shows the text of the server, so it names the time to wait
+        expect(texts[5]).toBe('Too many codes or tries. Wait 15 minutes and try again.')
     })
 
     // A label of more than 63 bytes: zod takes it, and Ferrobase does not

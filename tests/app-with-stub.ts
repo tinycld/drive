@@ -26,6 +26,8 @@ export function appWithStub() {
     for (const part of [...parts, 'server', 'shared', 'migrations']) {
         cpSync(join(drive, part), join(copy, part), { recursive: true })
     }
+    // The manifest names this folder. Its page imports the client parts, which the copy does not have
+    mkdirSync(join(copy, 'public-routes'))
     const stub = join(app, 'packages/drivestub')
     // Not the page of the stub: it imports the client parts of drive, which the copy does not have
     const pages = join(drive, 'tests/fixtures/packages/drivestub/routes')
