@@ -2,7 +2,7 @@
 import { db, hooks, type ReadDb, rpc } from 'ferrobase:server'
 import { provideAutomation, type TriggerParts } from '@tinycld/core/server/automation/registry'
 import { definitions } from './automation-definitions'
-import { mayMoveInto, moveToFolder } from './move-action'
+import { checkFoldersOfSave, mayMoveInto, moveToFolder } from './move-action'
 import { shape } from './shape'
 
 const ITEMS = 'drive/items'
@@ -53,6 +53,8 @@ const fileAdded: TriggerParts = {
     // Not an attached image of a document, and not a row of a WebDAV copy that runs
     accepts: record => !textOf(record.attached_to) && record.trashed_at !== 1,
 }
+
+hooks.beforeCommit('core/rules', checkFoldersOfSave)
 
 provideAutomation('drive', definitions, {
     server: { db, hooks, rpc },

@@ -5,6 +5,7 @@ import { useShareSession } from '@tinycld/core/client/lib/share-session'
 import type { LinkVisitor } from '../../hooks/use-link-visitor'
 import { useShareDocument } from '../../hooks/use-share-document'
 import { SHARE_API, type SharedDocument, type ShareRequest } from '../../lib/share-api'
+import { SharedEmptyFile } from './SharedEmptyFile'
 import { SharedFile } from './SharedFile'
 import { SharedFolder } from './SharedFolder'
 import { ShareLoading, ShareRefusal } from './ShareMessage'
@@ -34,5 +35,6 @@ function Shared({ token, request, document, link }: SharedProps) {
     if (document.isFolder) {
         return <SharedFolder token={token} request={request} document={document} />
     }
+    if (document.hasNoContent) return <SharedEmptyFile document={document} />
     return <SharedFile token={token} request={request} first={document} link={link} />
 }

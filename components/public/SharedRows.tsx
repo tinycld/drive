@@ -131,7 +131,7 @@ function RowIcon({ item }: { item: SharedItem }) {
 }
 
 function RowDownload({ item, onPress }: { item: SharedItem; onPress: () => void }) {
-    if (item.isFolder) return null
+    if (item.isFolder || item.hasNoContent) return null
     return (
         <Button
             variant="outline"

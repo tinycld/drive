@@ -9,7 +9,7 @@ import type { SharedDownloads } from '../../hooks/use-shared-downloads'
 import type { SharedList } from '../../hooks/use-shared-folder'
 import type { SharedItem } from '../../lib/share-api'
 import { sharePageHref } from '../../lib/share-routing'
-import { NO_ANSWER, refusalText } from '../../lib/share-texts'
+import { NO_ANSWER, NO_CONTENT, refusalText } from '../../lib/share-texts'
 import { PreviewProblem } from './PreviewProblem'
 
 interface PreviewProps {
@@ -35,17 +35,24 @@ export function SharedPreview({ token, asked, file, list, downloads }: PreviewPr
             }))
     if (!file) return null
     if (!item) return <NotInPages list={list} onClose={close} />
-    return (
-        <OneFile
-            key={item.id}
-            token={token}
-            item={item}
-            downloads={downloads}
-            onClose={close}
-            onPrevious={stepTo(files[at - 1])}
-            onNext={stepTo(files[at + 1])}
-        />
-    )
+    const steps = {
+        onClose: close,
+        onPrevious: stepTo(files[at - 1]),
+        onNext: stepTo(files[at + 1]),
+    }
+    if (item.hasNoContent) return <EmptyFile item={item} {...steps} />
+    return <OneFile key={item.id} token={token} item={item} downloads={downloads} {...steps} />
+}
+
+/** The viewer stays, so that a person who steps through the files goes past this one. */
+function EmptyFile({ item, ...steps }: StepProps & { item: SharedItem }) {
+    const source = {
+        fileId: `share ${item.id}`,
+        displayName: item.name,
+        mimeType: item.mimeType,
+        size: item.size,
+    }
+    return <PreviewModal isVisible source={source} notice={NO_CONTENT} {...steps} />
 }
 
 /** A browser goes back: the preview has its own entry. A device has none, so the page only drops the file. */
@@ -76,13 +83,16 @@ function NotInPages({ list, onClose }: { list: SharedList; onClose: () => void }
     )
 }
 
-interface OneFileProps {
-    token: string
-    item: SharedItem
-    downloads: SharedDownloads
+interface StepProps {
     onClose: () => void
     onPrevious?: () => void
     onNext?: () => void
+}
+
+interface OneFileProps extends StepProps {
+    token: string
+    item: SharedItem
+    downloads: SharedDownloads
 }
 
 function OneFile({ token, item, downloads, onClose, onPrevious, onNext }: OneFileProps) {

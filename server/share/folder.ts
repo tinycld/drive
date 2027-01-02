@@ -29,6 +29,7 @@ interface Child {
     mime_type: string | null
     size: number
     updated: number | null
+    has_file: number
 }
 
 interface After {
@@ -41,7 +42,7 @@ interface After {
 // Raw SQL: it only reads, for a route that checked the folder. One statement: a filter of `db.find` cannot continue
 // after a name and an id. The index finds the items of the folder, and the statement then puts its folders first
 const childrenOf = (db: Pick<Tx, 'sql'>, folder: string, after: After) =>
-    db.sql<Child>`SELECT id, name, is_folder, mime_type, size, updated
+    db.sql<Child>`SELECT id, name, is_folder, mime_type, size, updated, COALESCE(file, '') != '' AS has_file
         FROM drive_items INDEXED BY "ix_drive_items:parent,name"
         WHERE parent = ${folder} AND (is_folder = 0, name, id) > (${after.isFile}, ${after.name}, ${after.id})
             AND COALESCE(attached_to, '') = ''
@@ -105,6 +106,7 @@ routes.get(
                 size: row.size,
                 updated: row.updated ?? undefined,
                 thumbUrl: thumbs.get(row.id),
+                ...(!row.is_folder && !row.has_file && { hasNoContent: true }),
             }))
             const last = rows.at(-1)
             const next =

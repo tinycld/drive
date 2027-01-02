@@ -28,6 +28,8 @@ export function refusalTexts(error: unknown): RefusalTexts {
     return { title: 'Could not open this link', text: refusalText(error, NO_ANSWER) }
 }
 
+export const NO_CONTENT = 'This file has no content yet.'
+
 export const NO_ANSWER = 'The server could not answer. Try again in a moment.'
 
 /**

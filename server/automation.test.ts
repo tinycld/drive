@@ -93,6 +93,8 @@ describe('a new file', () => {
     test('an attached file and a running copy start no rule', async () => {
         const alice = await member()
         const document = await make(alice)
+        // The rules of the test above are on, so the document has a job. A late one would find the rule below
+        await settleJobs(server)
         const rule = await makeRule(alice, 'file-added')
         await make(alice, { attached_to: document.id })
         // The mark of a WebDAV copy, which only the server sets

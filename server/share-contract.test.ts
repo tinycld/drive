@@ -253,6 +253,78 @@ describe('a visitor', () => {
         expect(await answerOf(token)).toEqual(unknown)
     })
 
+    test('gets the name of a file with no content, and no address', async () => {
+        const alice = await member()
+        const file = await make(alice, 'empty.txt')
+        const { link, token } = await makeLink(alice, file)
+        const session = await open(token)
+        const answer = await session.document()
+        expect(answer.status).toBe(200)
+        const document = (await answer.json()) as Row
+        expect(document).toMatchObject({ name: 'empty.txt', hasNoContent: true })
+        expect(document.fileUrl).toBeUndefined()
+        const download = await session.download()
+        expect([download.status, await download.json()]).toEqual([404, LINK_ANSWER])
+
+        // A closed link says nothing, as with content
+        await changeLink(alice, link, { isActive: false })
+        const closed = await session.document()
+        expect(closed.status).not.toBe(200)
+        expect(JSON.stringify(await closed.json())).not.toContain('empty.txt')
+    })
+
+    // A link has no password, so there is no case for one
+    const ends = [
+        {
+            name: 'an expired link',
+            // A link that ended says so. An item in the trash answers as a link that never was
+            status: 410,
+            end: async (_owner: SignedInClient, _file: string, link: string) => {
+                database(db =>
+                    db.prepare('UPDATE drive_share_links SET expires_at = 1 WHERE id = ?').run(link)
+                )
+            },
+        },
+        {
+            name: 'a file in the trash',
+            status: 404,
+            end: async (owner: SignedInClient, file: string) => {
+                await update(owner, ITEMS, file, { trashed_at: Date.now() })
+            },
+        },
+    ]
+    for (const { name, status, end } of ends) {
+        test(`learns nothing of a file with no content through ${name}`, async () => {
+            const alice = await member()
+            const file = await make(alice, 'empty.txt')
+            const { link, token } = await makeLink(alice, file)
+            const session = await open(token)
+            await end(alice, file.id, link)
+            const after = await open(token)
+            expect(after.status).toBe(status)
+            expect(JSON.stringify(after.body)).not.toContain('empty.txt')
+            // Also the session from before says nothing
+            for (const answer of [await session.document(), await session.download()]) {
+                expect(answer.status).not.toBe(200)
+                expect(await answer.text()).not.toContain('empty.txt')
+            }
+        })
+    }
+
+    test('sees in the list of a folder which file has no content', async () => {
+        const alice = await member()
+        const team = await folder(alice, 'Team')
+        await textFile(alice, 'plan.txt', { parent: team.id })
+        await make(alice, 'empty.txt', { parent: team.id })
+        const { token } = await makeLink(alice, team)
+        const session = await open(token)
+        const list = (await (await session.children()).json()) as { items: Row[] }
+        expect(list.items.map(item => [item.name, item.hasNoContent])).toEqual([
+            ['empty.txt', true],
+            ['plan.txt', undefined],
+        ])
+    })
+
     test('gets a folder with no file', async () => {
         const alice = await member()
         const team = await folder(alice, 'Team')

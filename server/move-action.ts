@@ -1,14 +1,15 @@
 // The action `move-to-folder`. The hooks get no user for the write of a rule, so the action is server code of drive: it
 // makes the checks of a move by hand with the owner of the rule, and writes with full authority in the same transaction
-import { db, reject, type Tx } from 'ferrobase:server'
+import { type BeforeCommitContext, db, reject, type Tx } from 'ferrobase:server'
 import { auditEvent } from '@tinycld/core/server/audit'
 import type { ActionContext } from '@tinycld/core/server/automation/registry'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import { MOST_SHARED_IN_A_TREE_MOVE } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
+import { foldersToCheck } from '@tinycld/drive/shared/rule-folders'
 import { roleOn } from './access'
 import { checkWrite } from './access-rows'
-import { countLost, ownerOfRows, takeRights, tooMany } from './tree'
+import { countLost, isInTrash, ownerOfRows, takeRights, tooMany } from './tree'
 
 const ITEMS = 'drive/items'
 const FIELDS = [
@@ -67,14 +68,15 @@ async function move(tx: Tx, userId: string, itemId: string, parent: string, rule
     // The hook gives `updated` only to the write of a person
     await tx.update(ITEMS, itemId, { parent, updated: Date.now() })
     await takeRights(tx, itemId, parent, owners, null)
-    // The hook of the log writes nothing here: it gets no user either. No key: the transaction runs one time
+    // The hook of the log writes nothing here: this is no write of `ctx.write`, which has no full authority for the rows
+    // of the tree. So this is the one entry of the move. No key: the transaction runs one time
     await auditEvent(tx, {
         key: null,
         verb: 'updated',
         resourceType: ITEMS,
         resourceId: itemId,
         actor: userId,
-        via: null,
+        via: 'rule',
         metadata: { rule: ruleId },
     })
 }
@@ -104,4 +106,19 @@ export async function moveToFolder(ctx: ActionContext) {
 export async function mayMoveInto(folderId: string, { owner }: ActionContext) {
     const role = await roleOn(db, owner, folderId)
     return role !== null && canWrite(role)
+}
+
+/**
+ * Refuses a rule that a person saves with a folder that its run refuses. Core only checks that the person reads the
+ * folder, and cannot call `mayMoveInto` here: its `db` has no authority in a hook.
+ */
+export async function checkFoldersOfSave({ changes, user, db }: BeforeCommitContext<'core/rules'>) {
+    if (user === null) return
+    for (const { owner, folder, index } of foldersToCheck(changes)) {
+        const role = await roleOn(db, { id: owner }, folder)
+        if (role !== null && canWrite(role) && !(await isInTrash(db, folder))) continue
+        throw reject('record_unavailable', 'You cannot put files into this folder.', {
+            field: `actions.${index}.params.parent`,
+        })
+    }
 }

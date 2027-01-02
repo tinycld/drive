@@ -42,7 +42,7 @@ something being published outside your workspace. As a personal rule it means
 ## Filing things away
 
 The action **Move to folder** moves the file that started the rule into a
-folder whose ID you type. It works only with **A file is added**. It moves with the
+folder that you choose. It works only with **A file is added**. It moves with the
 rights of the owner of the rule, and the same rules as a move by hand apply:
 
 - The owner of the rule must be able to edit the file and the folder.
@@ -53,7 +53,9 @@ A rule of the organization has the rights of the admin who owns it.
 
 ## To name a folder in a rule
 
-A rule takes the ID of a folder, not its name. Open the folder in a web browser and copy the last part of the address. Type it in **Destination folder**, or in a **Folder** condition.
+Choose the folder by its name, in **Destination folder** or in a **Folder** condition. Type a part of the name to find it. The line below the name shows the folder that contains it.
+
+For a **Folder** condition, you can choose each folder that you can see. For **Destination folder**, choose a folder that you can change. A folder that you can only view is gray, and you cannot choose it. The rule cannot be saved with such a folder. A folder in the trash, and each folder inside it, is not in the list. A folder inside a folder that was put in the trash a moment ago can still show for a short time; the rule cannot be saved with it.
 
 ## What the history of an organization rule shows
 

@@ -13,7 +13,8 @@ To open the preview, double-click a file (on a phone, tap it), or choose **Previ
 
 - **Images** — JPG, PNG, GIF, WebP, SVG.
 - **Text and code** — plain text, source code, JSON, YAML, Markdown.
-- **PDF, video and audio** — in a web browser. The phone app shows a card with **Download** in their place.
+- **PDF** — in a web browser and on a phone. A protected file asks for its password. On a phone, two fingers zoom, and the number of the page shows.
+- **Video and audio** — in a web browser. The phone app shows a card with **Download** in their place.
 
 Each other file shows a card with **Download**.
 
