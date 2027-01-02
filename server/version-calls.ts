@@ -4,6 +4,7 @@
 import type { ReadDb, RpcContext, reject as rejectOfServer, Tx } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { LABEL_CHARS } from '@tinycld/drive/shared/limits'
+import { mimeOf } from '@tinycld/drive/shared/mime'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { mayChange } from './guest-share'
@@ -110,7 +111,7 @@ export function versionCalls(server: CallServer) {
                     await tx.as(user).update('drive/items', item, {
                         file,
                         size: next?.size ?? 0,
-                        mime_type: next?.type ?? '',
+                        mime_type: mimeOf(now.name, next?.type ?? ''),
                     })
                 }
             )
@@ -165,7 +166,7 @@ export function versionCalls(server: CallServer) {
                     await tx.update('drive/items', item, {
                         file: restored.id,
                         size: restored.size,
-                        mime_type: restored.type,
+                        mime_type: mimeOf(now.name, restored.type),
                     })
                     const named = { source: 'user' as const, label, by, state: state?.id }
                     await addVersion(tx, now, kept, { ...named, of: restored.id })

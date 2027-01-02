@@ -159,6 +159,63 @@ test('a restore keeps the content of now, and names where the new one came from'
     })
 })
 
+/** An upload as the command line makes it: it claims no type, and text has no type by its bytes. */
+async function untyped(user: SignedInClient, body: string | Uint8Array<ArrayBuffer>) {
+    const answer = await user.fetch('/api/files', {
+        method: 'POST',
+        headers: { 'content-type': 'application/octet-stream', 'x-file-name': 'a' },
+        body,
+    })
+    expect(answer.status).toBe(200)
+    return ((await answer.json()) as { id: string }).id
+}
+
+async function untypedMarkdown(owner: SignedInClient) {
+    const file = await untyped(owner, '# one')
+    return insert(owner, ITEMS, itemOf(owner, { name: `Notes ${newId()}.md`, file, size: 5 }))
+}
+
+const replaceWith = (user: SignedInClient, item: { id: string }, file: string) =>
+    call(user, 'drive.replaceFile', { item: item.id, file })
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+
+test('a replacement with no type gets the type of the name of the item', async () => {
+    const owner = await member()
+    const item = await untypedMarkdown(owner)
+
+    await replaceWith(owner, item, await untyped(owner, '# two'))
+
+    expect(await itemRow(owner, item)).toMatchObject({ mime_type: 'text/markdown' })
+})
+
+test('a restore of a version with no type gets the type of the name of the item', async () => {
+    const owner = await member()
+    const item = await untypedMarkdown(owner)
+    await snapshot(owner, item, 'First')
+    await replaceWith(owner, item, await untyped(owner, PNG))
+    const [first] = await versionsOf(owner, item)
+
+    await restore(owner, item, first?.id)
+
+    expect(await itemRow(owner, item)).toMatchObject({ mime_type: 'text/markdown' })
+})
+
+test('a known type of the new file wins over the name of the item', async () => {
+    const owner = await member()
+    const item = await untypedMarkdown(owner)
+
+    await replaceWith(owner, item, await untyped(owner, PNG))
+    expect(await itemRow(owner, item)).toMatchObject({ mime_type: 'image/png' })
+
+    await snapshot(owner, item, 'Picture')
+    await replaceWith(owner, item, await untyped(owner, '# two'))
+    const picture = (await versionsOf(owner, item)).find(version => version.label === 'Picture')
+    await restore(owner, item, picture?.id)
+
+    expect(await itemRow(owner, item)).toMatchObject({ mime_type: 'image/png' })
+})
+
 /** The versions that the daily job would remove so many days from now. */
 async function goneAfter(owner: SignedInClient, item: { id: string }, days: number) {
     const found = (await versionsOf(owner, item)).map(row => ({

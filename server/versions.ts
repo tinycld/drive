@@ -8,7 +8,7 @@ export type { VersionEditor }
 
 const ATTEMPTS = 3
 
-const ITEM_FIELDS = ['owner', 'file'] as const
+const ITEM_FIELDS = ['name', 'owner', 'file'] as const
 
 /** `db` needs full authority. */
 export interface VersionServer {
@@ -30,6 +30,7 @@ export interface VersionInput {
 
 export interface VersionItem {
     id: string
+    name: string
     owner: string
     file: string | null
 }
@@ -45,7 +46,7 @@ export type NotCopied = 'no_item' | 'too_large' | 'changed'
 
 async function readItem(db: ReadDb, id: string): Promise<VersionItem | null> {
     const row = await db.get('drive/items', id, { fields: ITEM_FIELDS })
-    return row === null ? null : { id, owner: row.owner, file: row.file ?? null }
+    return row === null ? null : { id, name: row.name, owner: row.owner, file: row.file ?? null }
 }
 
 async function deleteCopies(files: Files, copies: readonly Copy[]) {
