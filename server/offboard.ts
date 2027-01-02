@@ -6,6 +6,7 @@
 // `drive/access` follow a write here, and this file writes them itself
 import { hooks, jobs, newId, type Tx } from 'ferrobase:server'
 import { safeName } from '@tinycld/drive/shared/name'
+import { updateGuests } from './guest-rows'
 import { freeNameOf } from './names'
 
 /** Moves the items of the root into a new folder of the new owner, and gives their number. */
@@ -95,6 +96,8 @@ hooks.offboard(async ({ user, to, db }) => {
     // only takes a right away
     await db.sql`DELETE FROM drive_access WHERE user = ${user.id} AND share IS NOT NULL`
     await db.sql`DELETE FROM drive_shares WHERE user = ${user.id}`
+    // No hook saw them go. A leaver who is a guest holds no share now
+    await updateGuests(db, [user.id])
     // A new owner gets the open links, and can close them. With none, nobody holds the access of a link
     const linksClosed = to === null ? await closeLinks(db, user.id) : 0
     // The counters do not see a new owner of this delete
