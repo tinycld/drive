@@ -6,7 +6,7 @@ import type { DrivePage } from '../../hooks/use-drive-page'
 import { useFirstShown } from '../../hooks/use-first-shown'
 import { type GridRow, useGrid } from '../../hooks/use-grid'
 import { marksOf, type RowList, useMarkSets, useRowList } from '../../hooks/use-row-list'
-import { useIsListHeld } from '../dnd/drag-store'
+import { useIsListHeld, useListDrawDistance } from '../dnd/drag-store'
 import { GridCard } from './GridCard'
 import { ListArea } from './ListArea'
 
@@ -21,6 +21,7 @@ export function ItemsGrid({ page }: { page: DrivePage }) {
     const list = useRowList(page)
     const marks = useMarkSets(page)
     const isHeld = useIsListHeld()
+    const drawDistance = useListDrawDistance()
     // A cell of the grid draws again only when this function is new: see the list
     const renderItem = useCallback(
         ({ item: row }: { item: GridRow }) => <GridCell row={row} marks={marks} list={list} />,
@@ -32,6 +33,7 @@ export function ItemsGrid({ page }: { page: DrivePage }) {
                 <FlashList<GridRow>
                     ref={listRef}
                     scrollEnabled={!isHeld}
+                    drawDistance={drawDistance}
                     data={grid.rows}
                     numColumns={grid.columns}
                     extraData={renderItem}
