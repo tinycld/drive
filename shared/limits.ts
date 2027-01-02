@@ -25,13 +25,34 @@
 // did not. A write within a bound can still end in `hook_timeout` on a very busy server, and then it changes nothing.
 
 /**
- * A move that takes rows away. The move of a rule and the moves of a delete for good run the same hook, so they have the
- * same number. The hook of a rule counts nothing, because the action counts outside it: a rule passed at 4,500. One
- * number for each move is easier to tell a person.
+ * A move that takes rows away. The moves of a delete for good run the same hook, so they have the same number. The move
+ * of a rule takes the rows away in its own transaction, as `drive.moveTree` does, and has the bound of that below.
  */
 export const MOST_SHARED_IN_A_MOVE = 2_000
 export const MOST_SHARED_IN_A_TRASH = 2_500
 export const MOST_SHARED_IN_A_ROLE_CHANGE = 2_000
+
+// `drive.moveTree` does the rows in its transaction and not in the hooks. Measured 10 of 10 with 250 ms of CPU for the
+// transaction (a quarter) and 25 ms for each hook, with 1 and 10 shares, on a machine with much other load:
+//   rows of one folder that a move takes away      8,000 passed (the call took 100 to 300 ms; at 12,000 up to 560 ms)
+//   or a trash hides
+//   files, or folders with nothing in them         75 passed (shared 0, 1 and 10 times); 100 did not each time with
+//                                                  10 shares: the log of each item has its share of the 100 ms of the
+//                                                  hooks of the commit
+//   folders with something in them                 shared 1 time 100 passed, 10 times 50; at 25 the call stays
+//                                                  near 300 ms
+//   rows that a move gives                         not counted: 75 files into a folder with 10 and 50 shares passed;
+//                                                  with 200 they did not (with the full limits they did)
+// The writer is held for the time of the call, and each other write of the server waits for it. So a bound is where that
+// time stays near 300 ms, not where the transaction ends. The costs add: a list has one budget, in which each item
+// counts as rows, and the one that counts most is free
+export const MOST_SHARED_IN_A_TREE_MOVE = 8_000
+export const MOST_SHARED_IN_A_TREE_TRASH = 8_000
+export const MOST_ITEMS_IN_A_TREE_WRITE = 75
+/** What an item with nothing below it counts: its rows go in one statement with those of the others. */
+export const SHARED_FOR_A_FILE = 70
+/** What an item with something below it counts, and its rows come on top. */
+export const SHARED_FOR_A_FOLDER = 300
 
 export type TreeWrite = 'move' | 'trash'
 
@@ -57,6 +78,11 @@ export const sharedTooOften = (write: TreeWrite, count: SharedCount) =>
     `These files are shared ${times(count)}. That is too much for one step. ${PARTS[write]} Nothing changed.`
 
 export const foreignSharedTooOften = `A folder of another person in here has files that are shared ${times({ moreThan: MOST_SHARED_IN_A_MOVE })}. Restore this folder, move the folders out of that one, and delete it again. Nothing was deleted.`
+
+export const tooManyItems = `That is more than ${digits(MOST_ITEMS_IN_A_TREE_WRITE)} files in one step. Select fewer. Nothing changed.`
+
+export const tooManyFolders =
+    'That is too many folders for one step. Select fewer. Nothing changed.'
 
 export const roleChangeTooLarge =
     'This folder has too many files to change the role in one step. Remove the share and make a new one.'

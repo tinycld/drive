@@ -21,4 +21,5 @@ export const unguardedCollections = {
     'drive/access': 'No client writes it',
     'drive/share_links': 'No client writes it',
     'drive/item_texts': 'No client writes it',
+    'drive/tree_marks': 'No client writes it',
 }

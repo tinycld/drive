@@ -11,7 +11,7 @@ import {
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { checkWrite } from './access-rows'
-import { countLost, countShown, ownerOfTree } from './tree'
+import { countLost, countShown, ownerOfRows } from './tree'
 
 export interface CountShared {
     item: string
@@ -57,8 +57,8 @@ export async function countShared(
         if (to === (item.parent || null)) return 0
         await checkWrite(tx, user.id, item, to)
         const owners = {
-            before: await ownerOfTree(tx, item.parent, item.owner),
-            after: await ownerOfTree(tx, to, item.owner),
+            before: await ownerOfRows(tx, item.parent, item.owner),
+            after: await ownerOfRows(tx, to, item.owner),
         }
         return countLost(tx, itemId, to ?? '', owners, atMost)
     })
