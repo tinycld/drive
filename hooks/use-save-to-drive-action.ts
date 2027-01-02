@@ -1,0 +1,20 @@
+// "Save to Drive" on each preview: a file of another package becomes a file of the person
+
+import { useFerrobase } from '@ferrobase/client/react'
+import type { FilePreviewSource, PreviewAction } from '@tinycld/core/client/file-viewer/types'
+import { usePkgAccess } from '@tinycld/core/client/lib/use-pkg-access'
+import { Save } from 'lucide-react-native'
+
+export function useSaveToDriveAction(): PreviewAction {
+    const { userId } = useFerrobase()
+    const canWrite = usePkgAccess('drive') === 'full'
+    return {
+        id: 'drive.save',
+        icon: Save,
+        label: 'Save to Drive',
+        // With nobody signed in, as on a public page, there is no drive to save to
+        isApplicable: ({ record }: FilePreviewSource) =>
+            Boolean(userId) && canWrite && record?.collection !== 'drive/items',
+        dialog: { load: () => import('../components/dialogs/SaveToDriveDialog') },
+    }
+}

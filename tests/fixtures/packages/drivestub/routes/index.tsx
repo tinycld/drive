@@ -1,6 +1,7 @@
 import { usePackage } from '@ferrobase/client/react'
 import { eq } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
+import { PreviewModal } from '@tinycld/core/client/file-viewer/PreviewModal'
 import type { PickedFile } from '@tinycld/core/client/file-viewer/picked-file'
 import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
 import { Button, ButtonText } from '@tinycld/core/client/ui/button'
@@ -157,12 +158,39 @@ function Editor({ itemId, onOpen, onPick }: DocumentProps & { itemId: string }) 
                 />
                 <Action label="Trash document" onPress={moveToTrash} />
                 <Action label="Open details" onPress={openDetails} />
+                <Attachment file={data?.file} type={data?.mime_type} size={data?.size} />
             </View>
             <Trashed isVisible={isTrashed} />
             <VersionHistory itemId={itemId} />
             <ShareDialog itemId={itemId} isOpen={isSharing} onClose={() => setSharing(false)} />
             <CopyToFolderDialog itemId={itemId} onCopied={onOpen} />
         </View>
+    )
+}
+
+// A preview of a file that is of no item of drive, as that of a mail attachment
+function Attachment({
+    file,
+    type,
+    size,
+}: {
+    file?: string | null
+    type?: string | null
+    size?: number
+}) {
+    const [isOpen, setOpen] = useState(false)
+    if (!file) return null
+    const source = {
+        fileId: file,
+        displayName: 'attached.txt',
+        mimeType: type ?? '',
+        size: size ?? 0,
+    }
+    return (
+        <>
+            <Action label="Preview attachment" onPress={() => setOpen(true)} />
+            <PreviewModal isVisible={isOpen} source={source} onClose={() => setOpen(false)} />
+        </>
     )
 }
 

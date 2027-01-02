@@ -30,6 +30,10 @@ The preview opens above Drive.
 - The toolbar has **Download**. A document also has **Export to PDF** and **Export to SVG** (a PDF has only the SVG one) — see [Working with files](help://drive:files).
 - The address of the page names the open file. A copy of the address opens the same file.
 
+## Save a file of another app to Drive
+
+To keep a file of another app, such as a mail attachment, open its preview and select **Save to Drive**. Choose a folder, then **Save here**. **Cancel** ends a save that runs. The button is there when you have full access to Drive. A file that is in Drive already does not have it.
+
 ## Thumbnails
 
 In Grid view, every file shows a thumbnail. For images and videos, that's a downscaled version of the file. For PDF, Word and PowerPoint files up to 5 MB, it's the first page. A small Excel file shows its sheet, and a large one shows a category icon. Other files show a category icon. Thumbnails are generated on the server when a file is uploaded, so they appear shortly after upload completes, not instantly.

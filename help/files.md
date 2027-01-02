@@ -13,7 +13,7 @@ On a phone, tap a folder to open it. On a wider screen, a click [selects](help:/
 
 Apps that edit documents add their kinds to the **New** menu of the sidebar. To make a document, select **New**, then the kind. Drive makes an empty file in the folder that you see (in My Files from the other sections) and opens it.
 
-A template is a file whose name ends in `.tmpl.` and the extension of its kind, such as `Report.tmpl.docx`. When you can read a template of a kind, the menu also has **New … from template**. Select it, then the template. Drive makes a copy without the `.tmpl` part of the name and opens it. To make a template, rename a file, or use **Export as template** in its editor.
+A template is a file whose name ends in `.tmpl.` and the extension of its kind, such as `Report.tmpl.docx`. When you can read a template of a kind, the menu also has **New … from template**. Select it, then the template. The list says **Mine** for your own template, and **Organization** for one of another person. Drive makes a copy without the `.tmpl` part of the name and opens it. To make a template, rename a file, or use **Export as template** in its editor.
 
 You see these entries only for the apps that you can use fully.
 

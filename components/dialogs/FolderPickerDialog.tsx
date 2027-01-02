@@ -1,5 +1,6 @@
 import { Dialog } from '@tinycld/core/client/ui/dialog'
 import { HardDrive } from 'lucide-react-native'
+import { Text } from 'react-native'
 import { type FolderChoice, PickerRow, PickerTree, SharedRoots } from './PickerTree'
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
     onConfirm: () => void
     onClose: () => void
     isPending?: boolean
+    /** What the action does now, such as the progress of a save */
+    status?: string
 }
 
 /** A folder of drive, for each action that puts something into one. */
@@ -25,6 +28,7 @@ export function FolderPickerDialog({
     onConfirm,
     onClose,
     isPending = false,
+    status,
 }: Props) {
     return (
         <Dialog isOpen onClose={onClose} title={title} size="md" testID="choose-folder-dialog">
@@ -38,6 +42,7 @@ export function FolderPickerDialog({
                 />
                 <OwnRoots isVisible={isOwnShown} excluded={excluded} chooser={chooser} />
                 <SharedRoots excluded={excluded} chooser={chooser} />
+                <Status text={status} />
             </Dialog.Body>
             <Dialog.Footer>
                 <Dialog.CancelButton onPress={onClose} />
@@ -49,6 +54,11 @@ export function FolderPickerDialog({
             </Dialog.Footer>
         </Dialog>
     )
+}
+
+function Status({ text }: { text?: string }) {
+    if (!text) return null
+    return <Text className="px-3 py-2 text-sm text-muted-foreground">{text}</Text>
 }
 
 function OwnRoots({

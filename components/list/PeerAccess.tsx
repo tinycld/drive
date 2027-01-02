@@ -1,3 +1,4 @@
+import { useIsPackageOpen } from '@tinycld/core/client/lib/use-is-package-open'
 import { usePkgAccessResult } from '@tinycld/core/client/lib/use-pkg-access'
 import { useEffect } from 'react'
 import { View } from 'react-native'
@@ -31,8 +32,12 @@ function KnownMarker({ peers }: { peers: string[] }) {
 // The level of one package is a hook, so each package has its component
 function PeerLevel({ peer }: { peer: string }) {
     const { access, isReady } = usePkgAccessResult(peer)
+    // False also for an app that the owner turned off, or whose terms wait
+    const isOpen = useIsPackageOpen(peer)
+    const isKnown = isReady && isOpen !== undefined
+    const level = isOpen ? access : 'none'
     useEffect(() => {
-        setPeerLevel(peer, isReady ? access : undefined)
-    }, [peer, access, isReady])
+        setPeerLevel(peer, isKnown ? level : undefined)
+    }, [peer, level, isKnown])
     return null
 }

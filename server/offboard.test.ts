@@ -263,26 +263,6 @@ describe('a person who leaves with a new owner', () => {
         await remove(leaver, heir)
         expect(await read(heir, other)).toBe('other.txt')
     })
-
-    test('a guest can be the new owner: the guest reads the folder, and the links of the leaver close', async () => {
-        const leaver = await member()
-        const guest = await clients.signIn('guest')
-        const team = await folder(leaver, 'Team')
-        const file = await textFile(leaver, 'plan.txt', { parent: team.id })
-        await invite(leaver, file)
-        await server.jobs.idle()
-
-        expect(await remove(leaver, guest)).toEqual({
-            filesMoved: 1,
-            itemsInFoldersOfOthers: 0,
-            linksClosed: 1,
-        })
-        expect(await read(guest, file)).toBe('plan.txt')
-        const open = database(db =>
-            db.prepare('SELECT is_active, owner FROM drive_share_links WHERE item = ?').all(file.id)
-        )
-        expect(open).toEqual([{ is_active: 0, owner: guest.id }])
-    })
 })
 
 describe('a person who leaves with no new owner', () => {

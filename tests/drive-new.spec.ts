@@ -1,8 +1,9 @@
 // The documents that other packages can make: the entries of the menu "New". `drivestub` gives one kind
 
 import type { Page } from '@playwright/test'
-import { expect, setPackageAccess, test } from '@tinycld/core/e2e-helpers'
-import { chooseFiles, item, openDriveAs } from './helpers'
+import { expect, login, ownerOf, setPackageAccess, test } from '@tinycld/core/e2e-helpers'
+import { chooseFiles, heading, item, openDriveAs } from './helpers'
+import { insert } from './seed'
 
 const newMenu = (page: Page) => page.getByRole('button', { name: 'New', exact: true })
 const entry = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true })
@@ -56,6 +57,21 @@ test('a person with no access to a package has no entry of it', async ({
     await openDriveAs(page, member)
 
     // Each mounted sidebar has the marker, and the store is one
+    await expect(page.getByTestId('drive-peers-known').first()).toBeAttached()
+    await newMenu(page).click()
+    await expect(entry(page, 'New folder')).toBeVisible()
+    await expect(entry(page, 'New stub')).toHaveCount(0)
+})
+
+// The choice to turn an app off is one for the whole server, so the test has a server of its own
+test('a package that the owner turned off has no entry, also for the owner', async ({
+    page,
+    startSecondServer,
+}) => {
+    const second = await startSecondServer()
+    await insert(await ownerOf(second), 'core/hidden_apps', { package: 'drivestub' })
+    await login(page, { startAt: `${second.url}/a/drive`, landed: heading(page, 'My Files') })
+
     await expect(page.getByTestId('drive-peers-known').first()).toBeAttached()
     await newMenu(page).click()
     await expect(entry(page, 'New folder')).toBeVisible()
