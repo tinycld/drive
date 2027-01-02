@@ -62,6 +62,28 @@ describe('the texts of a refused link', () => {
         expect(refusalText(error, 'fallback')).toBe(text)
     })
 
+    // The codes of the refusals of the routes of a link. Each one is an answer, so the log of queries has no error
+    test('each refusal of a route of a link is quiet, and keeps its text', async () => {
+        for (const code of [
+            'invalid_token',
+            'too_many_downloads',
+            'download_limit',
+            'zip_too_large',
+        ]) {
+            const refused = new FerrobaseError(code, `why: ${code}`)
+            const error = await timedRefusal(Promise.reject(refused)).catch(
+                (caught: unknown) => caught
+            )
+            expect(error).toBeInstanceOf(QueryRefusal)
+            expect(refusalText(error, 'fallback')).toBe(`why: ${code}`)
+        }
+    })
+
+    test('a server that failed is a defect', async () => {
+        const failed = new FerrobaseError('server_error', 'The server could not answer.')
+        await expect(timedRefusal(Promise.reject(failed))).rejects.toBe(failed)
+    })
+
     // A form and a download show only the text of a `UserError`
     test('a refusal with a text, as an error for the user', async () => {
         const gone = Promise.reject(new RefusedWithText('This file is not there.'))

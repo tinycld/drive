@@ -57,7 +57,14 @@ export async function forUser<T>(answer: Promise<T>): Promise<T> {
 const NO_TIME = 'Too many requests. Try again later.'
 const IN_ONE_MINUTE = 'Too many requests. Wait one minute and try again.'
 
-/** `answer`, with a refusal for too many requests as one that says the time to wait. */
+// The refusals of the routes of a link that a read or a download can get, beside 404, 410 and too many requests. Each one
+// is an answer. Not here: a body that the route cannot read and a server that failed, which are defects
+const ANSWERS = new Set(['invalid_token', 'too_many_downloads', 'download_limit', 'zip_too_large'])
+
+/**
+ * `answer`, with each refusal that is no defect as a `RefusedWithText`. The one for too many requests says the time to
+ * wait.
+ */
 export async function timedRefusal<T>(answer: Promise<T>): Promise<T> {
     try {
         return await answer
@@ -65,6 +72,9 @@ export async function timedRefusal<T>(answer: Promise<T>): Promise<T> {
         if (error instanceof FerrobaseError && error.code === 'too_many_requests') {
             const text = error.message === NO_TIME ? IN_ONE_MINUTE : error.message
             throw new RefusedWithText(text)
+        }
+        if (error instanceof FerrobaseError && ANSWERS.has(error.code)) {
+            throw new RefusedWithText(error.message)
         }
         // Core gives the refusal of the opening of a link as a `QueryRefusal`, and each one of it is of this limit. Each
         // other one here is a class of its own

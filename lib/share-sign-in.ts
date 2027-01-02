@@ -23,21 +23,26 @@ export function offeredRole(
 }
 
 /**
- * The role in the line of a signed-in guest, or null for no line: the stronger of the own share and, after a sign-in on
- * the page, of the link. `offered` is the role that a code can still give.
+ * The role in the line of a signed-in guest, or null for no line: the own share and, for the guest that a sign-in on the
+ * page signed in (`signedInAs`), the stronger of it and the link.
  */
 export function lineRole(
     link: ShareRole,
-    account: { role: string } | null,
+    account: { id: string; role: string } | null,
     ownRole: string | null,
-    hasSignedIn: boolean,
-    offered: CodeRole | null
+    signedInAs: string | null
 ): ShareRole | null {
     if (account?.role !== 'guest') return null
     const own = SHARE_ROLES.find(role => role === ownRole) ?? null
-    if (hasSignedIn) return own ? (strongestRole([own, link]) as ShareRole) : link
-    return offered === null ? own : null
+    if (account.id !== signedInAs) return own
+    return own ? (strongestRole([own, link]) as ShareRole) : link
 }
+
+/** `isConfirmed` is false when the server did not say that it ended the session, such as with no network. */
+export const signedOutText = (isConfirmed: boolean) =>
+    isConfirmed
+        ? 'You are signed out.'
+        : 'You are signed out on this device. The server did not confirm it.'
 
 const CAN: Record<ShareRole, string> = { viewer: 'view', commentor: 'comment on', editor: 'edit' }
 // With no editor of a package, the page of the link only shows the file

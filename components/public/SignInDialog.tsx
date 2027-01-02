@@ -82,7 +82,7 @@ type CodeFormProps = Parameters<typeof useCodeForm>[0] & { onStartAgain: () => v
 
 function CodeForm({ onStartAgain, ...options }: CodeFormProps) {
     const { control, errors, isBusy, needsAccount, submit, ...code } = useCodeForm(options)
-    const { needsSignOut, isSignedOut, signOut, isAskingCode, sendAgain } = code
+    const { needsSignOut, signedOut, signOut, isAskingCode, sendAgain } = code
     const { id, email } = options.sent
     return (
         <>
@@ -98,7 +98,7 @@ function CodeForm({ onStartAgain, ...options }: CodeFormProps) {
                 <FormErrorSummary errors={errors} title={null} isEnabled={Boolean(errors.root)} />
                 <AccountLink isVisible={needsAccount} />
                 <SignOutButton isVisible={needsSignOut} isBusy={isBusy} onPress={signOut} />
-                <SignedOut isVisible={isSignedOut} />
+                <SignedOut text={signedOut} />
                 <TextInput
                     control={control}
                     name="code"
@@ -153,11 +153,11 @@ function SignOutButton({ isVisible, isBusy, onPress }: SignOutButtonProps) {
 }
 
 /** It takes the focus: the button that had it is gone. */
-function SignedOut({ isVisible }: { isVisible: boolean }) {
-    if (!isVisible) return null
+function SignedOut({ text }: { text: string | null }) {
+    if (text === null) return null
     return (
         <ContentHeading aria-level={2} className="mb-3 text-sm text-foreground">
-            You are signed out. Select “Sign in” again.
+            {text} Select “Sign in” again.
         </ContentHeading>
     )
 }

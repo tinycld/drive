@@ -7,8 +7,8 @@ import { askVisitor } from '../lib/ask-visitor'
 
 export function useLinkVisitor(token: string) {
     // A new answer after each sign-in: a guest who signs in again is the same user, with another right
-    const [signIns, setSignIns] = useState(0)
-    const visitor = useShareVisitor(() => askVisitor(token), `${token} ${signIns}`)
+    const [signIns, setSignIns] = useState({ count: 0, user: null as string | null })
+    const visitor = useShareVisitor(() => askVisitor(token), `${token} ${signIns.count}`)
     // The page stays while a new answer comes: it has what the visitor typed, and the focus
     const known = useRef<Known | null>(null)
     const user = currentSession()?.auth.user?.id ?? null
@@ -16,11 +16,15 @@ export function useLinkVisitor(token: string) {
     // The answer about another user, such as of a sign-in in another tab, says nothing about this one
     const last = known.current
     const isOfAnother = last !== null && last.visitor.kind !== 'anonymous' && last.user !== user
-    const noteSignIn = useCallback(() => setSignIns(count => count + 1), [])
+    const noteSignIn = useCallback(() => {
+        const signedIn = currentSession()?.auth.user?.id ?? null
+        setSignIns(({ count }) => ({ count: count + 1, user: signedIn }))
+    }, [])
     return {
         visitor: (isOfAnother ? null : last?.visitor) ?? visitor,
         isAsking: visitor.kind === 'loading',
-        hasSignedIn: signIns > 0,
+        /** The user that a sign-in on this page signed in, which another tab can have taken the place of. */
+        signedInAs: signIns.user,
         noteSignIn,
     }
 }

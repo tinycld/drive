@@ -30,15 +30,19 @@ export function useSignInBar({ token, link, hasEditor, hasNoCode }: SignInBarOpt
     // While the answer about the visitor comes, nobody knows what a sign-in gives
     const offered =
         hasNoCode || link.isAsking ? null : offeredRole(linkRole, account, ownRole ?? null)
-    const role = lineRole(linkRole, account, ownRole, link.hasSignedIn, offered)
+    const role = lineRole(linkRole, account, ownRole, link.signedInAs)
     const line = role && account?.email ? signedInText(account.email, role, hasEditor) : null
+    const isSignedInHere = account !== null && account.id === link.signedInAs
+    // A code can give a guest with a weaker share more, but not after the sign-in on this page. With no editor, the
+    // page says nothing about it beside the line
+    const isOffered = line === null || (hasEditor && !isSignedInHere)
     const inDrive = link.visitor.kind === 'guest' && !hasEditor ? link.visitor.href : null
 
     return {
-        offer: line === null && offered ? offerText(offered, hasEditor) : null,
+        offer: isOffered && offered ? offerText(offered, hasEditor) : null,
         line,
         inDrive,
-        hasSignedIn: link.hasSignedIn,
+        hasSignedIn: isSignedInHere,
         signOut,
         isOpen,
         access: { request, signInByLink },

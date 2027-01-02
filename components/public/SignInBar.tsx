@@ -14,7 +14,11 @@ export function SignInBar(props: Parameters<typeof useSignInBar>[0]) {
     const { signOut } = bar
     return (
         <>
-            <OfferRow text={bar.offer} isSignedOut={signOut.isSignedOut} onPress={bar.open} />
+            <OfferRow
+                text={bar.offer}
+                signedOut={bar.line === null ? signOut.signedOut : null}
+                onPress={bar.open}
+            />
             <SignedInRow
                 text={bar.line}
                 inDrive={bar.inDrive}
@@ -53,30 +57,40 @@ function Bar({ children }: { children: ReactNode }) {
 }
 
 interface OfferRowProps {
+    /** Null when the link offers no sign-in, as a viewer link. */
     text: string | null
-    isSignedOut: boolean
+    signedOut: string | null
     onPress: () => void
 }
 
-function OfferRow({ text, isSignedOut, onPress }: OfferRowProps) {
-    if (text === null) return null
+function OfferRow({ text, signedOut, onPress }: OfferRowProps) {
+    if (text === null && signedOut === null) return null
     return (
         <Bar>
-            <SignedOut isVisible={isSignedOut} />
-            <Text className="flex-1 text-sm text-foreground">{text}</Text>
-            <Button className="min-h-11" onPress={onPress}>
-                <ButtonText>Sign in with your email</ButtonText>
-            </Button>
+            <SignedOut text={signedOut} />
+            <Offer text={text} onPress={onPress} />
         </Bar>
     )
 }
 
+function Offer({ text, onPress }: { text: string | null; onPress: () => void }) {
+    if (text === null) return null
+    return (
+        <>
+            <Text className="flex-1 text-sm text-foreground">{text}</Text>
+            <Button className="min-h-11" onPress={onPress}>
+                <ButtonText>Sign in with your email</ButtonText>
+            </Button>
+        </>
+    )
+}
+
 /** It takes the focus: the button that had it is gone. */
-function SignedOut({ isVisible }: { isVisible: boolean }) {
-    if (!isVisible) return null
+function SignedOut({ text }: { text: string | null }) {
+    if (text === null) return null
     return (
         <ContentHeading aria-level={2} className="w-full text-sm text-foreground">
-            You are signed out.
+            {text}
         </ContentHeading>
     )
 }

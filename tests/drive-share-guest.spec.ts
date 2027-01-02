@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test'
 import { expect, PHONE, signInOnDevice, type TestServer, test } from '@tinycld/core/e2e-helpers'
 import { openDriveAs } from './helpers'
-import { dialog, openShare } from './share-steps'
+import { chooseRole, dialog, done, openShare } from './share-steps'
 import { copyLink, newVisitor, storedFile } from './visitor'
 
 const STUB = 'application/x-drivestub'
@@ -281,6 +281,54 @@ test('a guest of a file with no editor opens it in Drive, and can sign out', asy
     await guest.getByRole('button', { name: 'Sign out', exact: true }).click()
     await expect(guest.getByRole('heading', { name: 'You are signed out.' })).toBeFocused()
     await expect(signInButton(guest)).toBeVisible()
+    await expect(notice(guest)).toHaveCount(0)
+    await visitor.close()
+})
+
+test('a guest can sign out with a weaker share, and also at a viewer link', async ({
+    page,
+    browser,
+    baseURL,
+    newMember,
+    server,
+}) => {
+    const boss = await newMember()
+    const asBoss = await signInOnDevice(server, boss)
+    await storedFile(asBoss, { name: 'rota.stub', mimeType: STUB, content: 'rota', owner: boss.id })
+    await openDriveAs(page, boss)
+    const url = await copyLink(page, 'rota.stub', 'Commentor')
+    const linkRole = async (role: string) => {
+        await openShare(page, 'rota.stub')
+        await chooseRole(page, 'Link role', role)
+        await done(page)
+    }
+
+    const visitor = await newVisitor(browser, baseURL)
+    const guest = visitor.page
+    // full load: a visitor opens the address of the link
+    await guest.goto(url)
+    const address = addressOf('ole')
+    await askCode(guest, address)
+    await sendCode(guest, await codeFor(server, address))
+    await expect(notice(guest)).toHaveText(/You can comment on this file\.$/)
+
+    await linkRole('Editor')
+    await guest.reload()
+    await expect(notice(guest)).toHaveText(/You can comment on this file\.$/)
+    await expect(guest.getByText('You can edit this file after you sign in.')).toBeVisible()
+    await expect(guest.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+
+    await linkRole('Viewer')
+    await guest.reload()
+    await expect(notice(guest)).toHaveText(/You can comment on this file\.$/)
+    // The server does not answer the sign-out
+    await guest.route('**/api/auth/sign-out', route => route.abort())
+    await guest.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await expect(
+        guest.getByRole('heading', {
+            name: 'You are signed out on this device. The server did not confirm it.',
+        })
+    ).toBeFocused()
     await expect(notice(guest)).toHaveCount(0)
     await visitor.close()
 })

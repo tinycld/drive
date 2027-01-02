@@ -10,7 +10,13 @@ import { useForm, zodResolver } from '@tinycld/core/client/ui/form'
 import { useState } from 'react'
 import { z } from 'zod'
 import { readShared, SHARE_API, type ShareRequest } from '../lib/share-api'
-import { type CodeValues, codeSchema, type EmailValues, emailSchema } from '../lib/share-sign-in'
+import {
+    type CodeValues,
+    codeSchema,
+    type EmailValues,
+    emailSchema,
+    signedOutText,
+} from '../lib/share-sign-in'
 import { forUser, refusalTexts, timedRefusal } from '../lib/share-texts'
 import { signOutHere } from './use-sign-out'
 
@@ -134,7 +140,7 @@ export function useCodeForm({ request, signInByLink, sent, onNewCode, onDone }: 
         // The server gives this answer only to the person who reads the mailbox
         needsAccount: hasCode(signIn.error, 'full_sign_in'),
         needsSignOut: hasCode(signIn.error, 'already_signed_in') && !signOut.isSuccess,
-        isSignedOut: signOut.isSuccess,
+        signedOut: signOut.isSuccess ? signedOutText(signOut.data) : null,
         signOut: () => signOut.mutate(),
         isAskingCode: newCode.isPending,
         sendAgain: () => {

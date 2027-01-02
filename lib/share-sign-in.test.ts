@@ -6,6 +6,7 @@ import {
     offeredRole,
     offerText,
     signedInText,
+    signedOutText,
 } from './share-sign-in'
 
 const guest = { role: 'guest' }
@@ -69,22 +70,40 @@ describe('the forms of the sign-in', () => {
 })
 
 describe('the role in the line of a signed-in guest', () => {
+    const signedIn = { id: 'g1', role: 'guest' }
+
     test('the stronger of the own share and the link, after the sign-in', () => {
-        expect(lineRole('commentor', guest, 'editor', true, null)).toBe('editor')
-        expect(lineRole('editor', guest, 'commentor', true, null)).toBe('editor')
+        expect(lineRole('commentor', signedIn, 'editor', 'g1')).toBe('editor')
+        expect(lineRole('editor', signedIn, 'commentor', 'g1')).toBe('editor')
         // The answer about the guest is not there yet
-        expect(lineRole('commentor', guest, null, true, null)).toBe('commentor')
+        expect(lineRole('commentor', signedIn, null, 'g1')).toBe('commentor')
     })
 
-    test('the own role after a reload, and no line while a sign-in can give more', () => {
-        expect(lineRole('commentor', guest, 'editor', false, null)).toBe('editor')
-        expect(lineRole('viewer', guest, 'viewer', false, null)).toBe('viewer')
-        expect(lineRole('editor', guest, 'commentor', false, 'editor')).toBeNull()
-        expect(lineRole('editor', guest, null, false, null)).toBeNull()
+    // Also a guest whose share is weaker than the link: the line has the way to sign out
+    test('the own role with no sign-in on this page', () => {
+        expect(lineRole('commentor', signedIn, 'editor', null)).toBe('editor')
+        expect(lineRole('viewer', signedIn, 'viewer', null)).toBe('viewer')
+        expect(lineRole('editor', signedIn, 'commentor', null)).toBe('commentor')
+        expect(lineRole('editor', signedIn, null, null)).toBeNull()
+    })
+
+    // The page signed in one guest, and another tab then another one
+    test('not the role of the link for a guest that another tab signed in', () => {
+        const other = { id: 'g2', role: 'guest' }
+        expect(lineRole('editor', other, null, 'g1')).toBeNull()
+        expect(lineRole('editor', other, 'viewer', 'g1')).toBe('viewer')
     })
 
     test('no line for another account, or for nobody', () => {
-        expect(lineRole('editor', { role: 'member' }, 'editor', false, null)).toBeNull()
-        expect(lineRole('editor', null, null, true, 'editor')).toBeNull()
+        expect(lineRole('editor', { id: 'm1', role: 'member' }, 'editor', null)).toBeNull()
+        expect(lineRole('editor', null, null, 'g1')).toBeNull()
     })
+})
+
+// The device is signed out in each case: only the server can have kept the session
+test('the text after a sign-out', () => {
+    expect(signedOutText(true)).toBe('You are signed out.')
+    expect(signedOutText(false)).toBe(
+        'You are signed out on this device. The server did not confirm it.'
+    )
 })
