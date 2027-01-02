@@ -38,6 +38,7 @@ export const ItemRow = memo(function ItemRow({
     const actions = useRowActions(item, list, isStarred)
     const label = labelOf(
         item.name,
+        isStarred && 'Starred',
         isShared && 'Shared',
         columns.owner && !list.isTrash && texts.owner,
         columns.date && texts.date,

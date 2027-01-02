@@ -21,7 +21,7 @@ interface Props {
 export const GridCard = memo(function GridCard({ item, list, isShared, isStarred }: Props) {
     const row = useRow(item, list)
     const actions = useRowActions(item, list, isStarred)
-    const label = labelOf(item.name, isShared && 'Shared')
+    const label = labelOf(item.name, isStarred && 'Starred', isShared && 'Shared')
     return (
         <ItemContextMenu item={item} list={list} isStarred={isStarred}>
             <Pressable

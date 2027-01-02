@@ -26,7 +26,7 @@ export const ItemCard = memo(function ItemCard({ item, list, isShared, isStarred
     const texts = textsOf(item, list)
     const row = useRow(item, list)
     const actions = useRowActions(item, list, isStarred)
-    const label = labelOf(item.name, isShared && 'Shared', texts.line)
+    const label = labelOf(item.name, isStarred && 'Starred', isShared && 'Shared', texts.line)
     const swipe = useSwipeActions(item, list, isStarred)
     const card = (
         <ItemContextMenu item={item} list={list} isStarred={isStarred}>
