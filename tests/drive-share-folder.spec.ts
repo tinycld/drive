@@ -188,7 +188,10 @@ test('the next page of a folder, and the address of a file on it', async ({
         const response = await route.fetch()
         const list: { items: { name: string }[] } = await response.json()
         const items = list.items.filter(item => item.name === 'a.txt')
-        await route.fulfill({ response, json: { ...list, items, next: { name: 'b', id: '', isFolder: false } } })
+        await route.fulfill({
+            response,
+            json: { ...list, items, next: { name: 'b', id: '', isFolder: false } },
+        })
     })
     // full load: a visitor opens the address of the link
     await guest.goto(visitor.url)
