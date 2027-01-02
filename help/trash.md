@@ -29,7 +29,7 @@ The owner of an item in a restored folder has it at once. Other people get the f
 
 ## Many items
 
-Drive moves more than 10 items to the trash in parts of at most 75 items. You see how far it is, and **Stop** stops before the next part. If a part fails, a message tells how many items moved to the trash, which did not, and why. The items that did not move stay selected. This needs a connection.
+Drive moves more than 10 items to the trash in parts of at most 75 items. You see how far it is, and **Stop** stops before the next part. A part that is too large for the server goes again in smaller parts, down to one item. If a part fails, or one item is too large, the move stops, and a message tells how many items moved to the trash, which did not, and why. The items that did not move stay selected. This needs a connection.
 
 **Undo** in the message takes back all the items that moved. If some cannot come back, a message names them.
 

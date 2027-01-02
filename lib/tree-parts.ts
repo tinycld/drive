@@ -28,8 +28,15 @@ export function splitParts<T extends Movable>(items: readonly T[]): T[][] {
     return parts
 }
 
-const isTooMany = (error: unknown) =>
-    error instanceof Error && 'reason' in error && error.reason === 'too_many_items'
+/** The server did not do the write for its size: a smaller one can pass. */
+export const isSizeRefusal = (error: unknown) =>
+    error instanceof Error &&
+    (('reason' in error && error.reason === 'too_many_shared_items') ||
+        ('code' in error && error.code === 'hook_timeout'))
+
+const isTooLarge = (error: unknown) =>
+    isSizeRefusal(error) ||
+    (error instanceof Error && 'reason' in error && error.reason === 'too_many_items')
 
 export interface Run<T> {
     items: readonly T[]
@@ -61,7 +68,7 @@ export async function runParts<T extends Movable>(run: Run<T>): Promise<RunResul
             await send(part)
             moved.push(...part)
         } catch (failure) {
-            if (!isTooMany(failure) || part.length === 1) {
+            if (!isTooLarge(failure) || part.length === 1) {
                 error = failure
                 break
             }

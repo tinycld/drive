@@ -55,7 +55,7 @@ describe('a write of a tree', () => {
         expect(send).not.toHaveBeenCalled()
     })
 
-    test('that moves nothing gives the refusal', async () => {
+    test('that moves nothing gives each item as left, for their names', async () => {
         const refused = new Error('no')
         const result = writeTree({
             items: files(11),
@@ -63,6 +63,6 @@ describe('a write of a tree', () => {
             send: () => Promise.reject(refused),
             isOnline: true,
         })
-        await expect(result).rejects.toBe(refused)
+        await expect(result).resolves.toEqual({ moved: [], left: files(11), error: refused })
     })
 })

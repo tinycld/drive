@@ -7,7 +7,6 @@ import { safeName } from '@tinycld/drive/shared/name'
 import { SHARE_ROLES, type ShareRole } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
 import { type CopyItem, copyItemOf } from './copy-item'
-import { type CountShared, countShared } from './count-shared'
 import { documentKindOf } from './document-kinds'
 import { inviteTo } from './invite'
 import { requireFolder } from './require-folder'
@@ -168,18 +167,6 @@ export const makeShareLink = rpc.define(
 
 export const changeShareLink = rpc.define('drive.changeLink', async (args: LinkChange, ctx) =>
     changeLink(ctx, parsed(changeLinkArgs, args))
-)
-
-const countArgs = z.object({
-    item: id,
-    write: z.enum(['move', 'trash']),
-    parent: id.nullable().optional(),
-})
-
-export const countSharedRows = rpc.define(
-    'drive.countShared',
-    async (args: CountShared, ctx) => countShared(ctx.admin.db, ctx.user, parsed(countArgs, args)),
-    { scope: 'read' }
 )
 
 /** Only the ids of own items, so the caller learns nothing of another person. With full authority, see `stray.ts`. */

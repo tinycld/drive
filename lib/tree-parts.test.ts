@@ -60,8 +60,30 @@ describe('a run of parts', () => {
         expect(result.left).toHaveLength(2)
     })
 
+    const tooLarge = [
+        refusal('too_many_shared_items'),
+        Object.assign(new Error('too slow'), { code: 'hook_timeout' }),
+    ]
+
+    test.each(tooLarge)('sends a part that is too large for the server in halves', async error => {
+        const result = await run(40, async part => {
+            if (part.length > 10) throw error
+        })
+        expect(result).toMatchObject({ error: null, left: [] })
+        expect(result.moved).toHaveLength(40)
+    })
+
+    test.each(tooLarge)('stops at one item that is too large, which is first left', async error => {
+        const result = await run(8, async part => {
+            if (part.some(item => item.id === 'f5')) throw error
+        })
+        expect(result.error).toBe(error)
+        expect(result.moved.map(item => item.id)).toEqual(files(5).map(item => item.id))
+        expect(result.left[0].id).toBe('f5')
+    })
+
     test('stops at a part that fails, and keeps the parts before it', async () => {
-        const error = refusal('too_many_shared_items')
+        const error = refusal('no_such_item')
         let calls = 0
         const result = await run(200, async () => {
             calls += 1

@@ -327,10 +327,7 @@ async function inherit(db: Tx, item: Written, sources: Sources): Promise<Row[]> 
 
 const isFixed = () => reject('field_fixed', 'You cannot change this.', { field: 'trashed_at' })
 
-/**
- * Refuses a move or a move to the trash as the write itself does, and changes nothing. For `drive.countShared`, which
- * says a number only for a write that this person may do.
- */
+/** Refuses a move or a move to the trash as the write itself does, and changes nothing. */
 export async function checkWrite(
     db: Tx,
     userId: string,

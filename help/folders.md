@@ -30,7 +30,7 @@ A move keeps the versions, the links and the own shares of the item. The access 
 
 ## Moving many items
 
-Drive moves more than 10 items in parts of at most 75 items, one part after the other. You see how far it is, for example "Moving 150 of 1,000". To stop before the next part, press **Stop**. The items that did not move stay selected. If a part fails, the move stops there, and a message tells how many items moved, which did not, and why. A move of more than 10 items needs a connection.
+Drive moves more than 10 items in parts of at most 75 items, one part after the other. You see how far it is, for example "Moving 150 of 1,000". To stop before the next part, press **Stop**. The items that did not move stay selected. A part that is too large for the server goes again in smaller parts, down to one item. If a part fails, or one item is too large, the move stops there, and a message tells how many items moved, which did not, and why. A move of more than 10 items needs a connection.
 
 After a move, press **Undo** in the message to put each moved item back in its old folder. If some items cannot go back, a message names them.
 

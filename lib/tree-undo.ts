@@ -6,14 +6,15 @@ import { byOldParent } from './tree-parts'
  */
 export async function undoMoves<T extends { parent?: string | null }>(
     moved: readonly T[],
-    send: (items: T[], parent: string | null) => Promise<{ left: readonly T[] }>
+    send: (items: T[], parent: string | null) => Promise<{ left: readonly T[]; error?: unknown }>
 ) {
     const lost: T[] = []
     let error: unknown = null
     for (const group of byOldParent(moved)) {
         try {
-            const { left } = await send(group.items, group.parent)
-            lost.push(...left)
+            const result = await send(group.items, group.parent)
+            lost.push(...result.left)
+            error ??= result.error ?? null
         } catch (failure) {
             lost.push(...group.items)
             error ??= failure
