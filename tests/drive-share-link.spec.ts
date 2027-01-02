@@ -233,6 +233,7 @@ test('a member with an own right lands in the app, and a member with none stays 
         // full load: a person opens the address of the link
         await other.page.goto(url)
         await expect(other.page.getByText('for the team')).toBeVisible()
+        // the address is the subject: the page of the link does not send this person to the app
         await expect(other.page).toHaveURL(url)
         await expect(other.page.getByRole('button', { name: 'Save to Drive' })).toHaveCount(0)
         expect(other.problems).toEqual([])
@@ -244,6 +245,7 @@ test('a member with an own right lands in the app, and a member with none stays 
     // full load: a person opens the address of the link
     await own.page.goto(url)
     await expect(filePreview(own.page)).toContainText('team.txt')
+    // the address is the subject: a person with an own right goes from the link to the file in the app
     await expect(own.page).toHaveURL(/\/drive\/shared\?.*preview=1/)
     await own.close()
 })

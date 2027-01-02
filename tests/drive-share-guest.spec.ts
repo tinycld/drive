@@ -96,6 +96,7 @@ test('a commentor signs in with a code, and a wrong code keeps what they wrote',
     await expect(editor).toContainText('Role: commentor')
     await expect(guest.getByTestId('stub-share-name')).toHaveText('Nia')
     await expect(signInButton(guest)).toHaveCount(0)
+    // the address is the subject: the sign-in keeps the visitor on the page of the link
     await expect(guest).toHaveURL(url)
 
     await guest.reload()

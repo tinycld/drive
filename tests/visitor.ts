@@ -52,6 +52,7 @@ export async function storedFile(
     { name, mimeType, content, owner, parent = null }: SharedContent
 ) {
     const bytes = Buffer.from(content)
+    // raw write: the row needs the id of a stored file, and an upload through the screens is not what these specs test
     const response = await as.fetch('/api/files', {
         method: 'POST',
         headers: { 'content-type': mimeType, 'x-file-name': name },
