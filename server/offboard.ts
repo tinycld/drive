@@ -94,7 +94,7 @@ hooks.offboard(async ({ user, to, db }) => {
     // only takes a right away
     await db.sql`DELETE FROM drive_access WHERE user = ${user.id} AND share IS NOT NULL`
     await db.sql`DELETE FROM drive_shares WHERE user = ${user.id}`
-    // With no new owner, nobody holds the access of a link
+    // A new owner gets the open links, and can close them. With none, nobody holds the access of a link
     const linksClosed = to === null ? await closeLinks(db, user.id) : 0
     // The counters do not see a new owner of this delete
     if (to !== null) await jobs.enqueue('storage-recount', {}, { key: 'storage-recount' })

@@ -27,7 +27,9 @@ Click **Done** to give the access. The other person then sees the file in **Shar
 
 ## Sharing with a group
 
-Under the list of people is a **Groups** section. Choose **Add group**, pick a role, and pick a group. Everyone in the group gets that role, also people who join the group later. Remove the group or change its role in the same section.
+Under the list of people is a **Groups** section. Choose **Add group**, pick a role, and pick a group. Everyone in the group gets that role, also people who join the group later. Remove the group or change its role in the same section. The same people can manage its groups as its people.
+
+In a folder with more than about 2,000 files and folders, you cannot change the role of a share. Remove the share and make a new one.
 
 A group can be an editor, commentor or viewer, never an owner. If someone is shared with directly and also through a group, the stronger role applies. Admins manage groups under **Settings → Groups**; see [Groups](help://core:groups).
 

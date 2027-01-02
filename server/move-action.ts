@@ -4,11 +4,11 @@ import { db, reject, type Tx } from 'ferrobase:server'
 import { auditEvent } from '@tinycld/core/server/audit'
 import type { ActionContext } from '@tinycld/core/server/automation/registry'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
-import { RIGHTS_AT_MOST } from '@tinycld/drive/shared/limits'
+import { MOST_SHARED_IN_A_TREE_MOVE } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { checkWrite } from './access-rows'
-import { countLost, placeOf, tooMany } from './tree'
+import { countLost, ownerOfRows, takeRights, tooMany } from './tree'
 
 const ITEMS = 'drive/items'
 const FIELDS = [
@@ -57,11 +57,16 @@ async function move(tx: Tx, userId: string, itemId: string, parent: string, rule
     // The checks of a move by hand: the target, the loop, the tree and the trash
     await checkWrite(tx, userId, item, parent)
     // The write below has full authority, and the hooks may give it no bound
-    const owner = (await placeOf(tx, parent, {})).owner ?? item.owner
-    const lost = await countLost(tx, itemId, parent, owner, RIGHTS_AT_MOST + 1)
-    if (lost > RIGHTS_AT_MOST) throw tooMany('move')
+    const owners = {
+        before: await ownerOfRows(tx, item.parent, item.owner),
+        after: await ownerOfRows(tx, parent, item.owner),
+    }
+    // As `drive.moveTree`: the rows go in this transaction and not in the hook, so the bound is that of the function
+    const most = MOST_SHARED_IN_A_TREE_MOVE
+    if ((await countLost(tx, itemId, parent, owners, most + 1)) > most) throw tooMany('move', most)
     // The hook gives `updated` only to the write of a person
     await tx.update(ITEMS, itemId, { parent, updated: Date.now() })
+    await takeRights(tx, itemId, parent, owners, null)
     // The hook of the log writes nothing here: it gets no user either. No key: the transaction runs one time
     await auditEvent(tx, {
         key: null,

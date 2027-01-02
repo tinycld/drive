@@ -88,13 +88,17 @@ async function read(user: SignedInClient, item: { id: string }) {
 const call = (user: SignedInClient, name: string, args: Row) =>
     user.connection.call(name, args) as Promise<Row>
 
-async function remove(leaver: SignedInClient, to?: SignedInClient) {
+function askToRemove(leaver: SignedInClient, to?: SignedInClient) {
     const query = to ? `?transferTo=${to.id}` : ''
-    const answer = await manager.fetch(`/api/auth/admin/users/${leaver.id}${query}`, {
+    return manager.fetch(`/api/auth/admin/users/${leaver.id}${query}`, {
         method: 'DELETE',
         headers: { 'content-type': 'application/json' },
         body: '{}',
     })
+}
+
+async function remove(leaver: SignedInClient, to?: SignedInClient) {
+    const answer = await askToRemove(leaver, to)
     const body = (await answer.json()) as Row
     expect({ status: answer.status, body }).toMatchObject({ status: 200 })
     await server.jobs.idle()
@@ -263,6 +267,39 @@ describe('a person who leaves with a new owner', () => {
         await remove(leaver, heir)
         expect(await read(heir, other)).toBe('other.txt')
     })
+
+    // Core refuses it, for each package
+    test('a guest cannot be the new owner, and nothing changes', async () => {
+        const leaver = await member()
+        const guest = await clients.signIn('guest')
+        const team = await folder(leaver, 'Team')
+        const file = await textFile(leaver, 'plan.txt', { parent: team.id })
+        await invite(leaver, file)
+        await server.jobs.idle()
+
+        const answer = await askToRemove(leaver, guest)
+        expect({ status: answer.status, body: await answer.json() }).toMatchObject({
+            status: 409,
+            body: { error: { detail: { reason: 'offboard_guest_heir' } } },
+        })
+        const kept = database(db => ({
+            items: db
+                .prepare(
+                    'SELECT name, parent, owner FROM drive_items WHERE owner = ? ORDER BY name'
+                )
+                .all(leaver.id),
+            links: db
+                .prepare('SELECT is_active, owner FROM drive_share_links WHERE item = ?')
+                .all(file.id),
+        }))
+        expect(kept).toEqual({
+            items: [
+                { name: 'Team', parent: null, owner: leaver.id },
+                { name: 'plan.txt', parent: team.id, owner: leaver.id },
+            ],
+            links: [{ is_active: 1, owner: leaver.id }],
+        })
+    })
 })
 
 describe('a person who leaves with no new owner', () => {
@@ -345,3 +382,20 @@ test('a person with more than 10,000 items can leave', async () => {
     }))
     expect(left).toEqual({ root: { n: 1 }, ofLeaver: { n: 0 }, ofHeir: { n: 10_000 } })
 }, 180_000)
+
+test('a share on an attached file itself goes to the new owner, with its role', async () => {
+    const [leaver, heir, friend] = [await member(), await member(), await member()]
+    const document = await make(leaver, 'Text.txt')
+    const image = await make(leaver, 'Image.png', { attached_to: document.id })
+    const grant = await share(leaver, image, { user: friend.id })
+    await server.jobs.idle()
+
+    await remove(leaver, heir)
+    const left = database(db =>
+        db
+            .prepare('SELECT share, user, role, can_write FROM drive_access WHERE item = ?')
+            .all(image.id)
+            .map(row => ({ ...row }))
+    )
+    expect(left).toEqual([{ share: grant.id, user: friend.id, role: 'editor', can_write: 1 }])
+})

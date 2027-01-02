@@ -2,11 +2,16 @@
 // the pin that corrects G199 of Ferrobase. The hook of the write was stopped and could not log, so this function does
 import { log, type RpcContext, reject } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
-import { RIGHTS_AT_MOST, type SharedCount, type TreeWrite } from '@tinycld/drive/shared/limits'
+import {
+    MOST_SHARED_IN_A_MOVE,
+    MOST_SHARED_IN_A_TRASH,
+    type SharedCount,
+    type TreeWrite,
+} from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { checkWrite } from './access-rows'
-import { countLost, countShown, placeOf } from './tree'
+import { countLost, countShown, ownerOfRows } from './tree'
 
 export interface CountShared {
     item: string
@@ -38,11 +43,12 @@ export async function countShared(
     { item: itemId, write, parent }: CountShared
 ) {
     await requirePackageWrite({ db, reject }, user, 'drive')
+    const most = write === 'trash' ? MOST_SHARED_IN_A_TRASH : MOST_SHARED_IN_A_MOVE
     const rows = await db.transaction(async tx => {
         const role = await roleOn(tx, user, itemId)
         const item = await tx.get('drive/items', itemId, { fields: FIELDS })
         if (item === null || role === null || !canWrite(role)) throw noItem()
-        const atMost = RIGHTS_AT_MOST + 1
+        const atMost = most + 1
         if (write === 'trash') {
             await checkWrite(tx, user.id, item, undefined)
             return countShown(tx, itemId, atMost)
@@ -50,10 +56,13 @@ export async function countShared(
         const to = parent ?? null
         if (to === (item.parent || null)) return 0
         await checkWrite(tx, user.id, item, to)
-        const owner = to ? (await placeOf(tx, to, {})).owner : null
-        return countLost(tx, itemId, to ?? '', owner ?? item.owner, atMost)
+        const owners = {
+            before: await ownerOfRows(tx, item.parent, item.owner),
+            after: await ownerOfRows(tx, to, item.owner),
+        }
+        return countLost(tx, itemId, to ?? '', owners, atMost)
     })
-    const count: SharedCount = rows > RIGHTS_AT_MOST ? { moreThan: RIGHTS_AT_MOST } : rows
+    const count: SharedCount = rows > most ? { moreThan: most } : rows
     // The server cannot know if a write did not end in time, so the line says only what it knows. No file name: the log
     // is for an admin, who cannot read the files of another user
     if (rows > 0) {

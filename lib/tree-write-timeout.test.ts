@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import { MOST_SHARED_IN_A_MOVE, sharedTooOften } from '../shared/limits'
 import { treeTimeoutText } from './tree-write-timeout'
 
 const timeout = Object.assign(new Error('the server could not do this write in time'), {
@@ -16,7 +16,7 @@ describe('the text of a write of a tree that did not end in time', () => {
     })
 
     test('says "more than" for a count that stopped at the bound', () => {
-        const count = { moreThan: RIGHTS_AT_MOST }
+        const count = { moreThan: MOST_SHARED_IN_A_MOVE }
         expect(treeTimeoutText(timeout, 'move', count)).toBe(sharedTooOften('move', count))
     })
 
@@ -33,7 +33,7 @@ describe('the text of a write of a tree that did not end in time', () => {
     test('is for no other error', () => {
         const refusal = Object.assign(new Error('no'), { code: 'rejected' })
         for (const error of [refusal, new Error('no'), null, 'hook_timeout']) {
-            expect(treeTimeoutText(error, 'move', RIGHTS_AT_MOST)).toBeNull()
+            expect(treeTimeoutText(error, 'move', MOST_SHARED_IN_A_MOVE)).toBeNull()
         }
     })
 })

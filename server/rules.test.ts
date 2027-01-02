@@ -568,6 +568,47 @@ describe('the parent and the document of an item', () => {
         await expect(update(other, ITEMS, item.id, { parent })).rejects.toMatchObject(noFolder)
     })
 
+    // Only a file goes to a file. Server code has no other rule than a client here
+    test.each([
+        ['a client', (owner: SignedInClient, values: Row) => make(owner, values)],
+        [
+            'server code',
+            (owner: SignedInClient, values: Row) =>
+                server.records.create(ITEMS, itemOf(owner, values)),
+        ],
+    ])('%s cannot attach a folder, or attach to a folder', async (_, create) => {
+        const owner = await member()
+        const document = await make(owner)
+        const folder = await makeFolder(owner)
+        const refused: Row[] = [
+            { attached_to: document.id, is_folder: true },
+            { attached_to: folder.id },
+            { attached_to: folder.id, is_folder: true },
+        ]
+        // The text, as a write of `server.records` gives no reason
+        for (const values of refused) {
+            await expect(create(owner, values)).rejects.toThrow('A folder cannot be attached')
+        }
+        await create(owner, { attached_to: document.id })
+    })
+
+    // So no later write makes what a create refuses
+    test('a client cannot change the document of an item, or make a folder of a file', async () => {
+        const owner = await member()
+        const document = await make(owner)
+        const folder = await makeFolder(owner)
+        const image = await make(owner, { attached_to: document.id })
+        for (const [item, values] of [
+            [image, { attached_to: folder.id }],
+            [folder, { attached_to: document.id }],
+            [image, { is_folder: true }],
+        ] as const) {
+            await expect(update(owner, ITEMS, String(item.id), values)).rejects.toMatchObject(
+                refused('field_fixed')
+            )
+        }
+    })
+
     test('an attached image is readable for each reader of the document, and a viewer cannot attach one', async () => {
         const owner = await member()
         const editor = await member()

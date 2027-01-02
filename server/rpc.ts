@@ -13,6 +13,7 @@ import { requireFolder } from './require-folder'
 import { changeLink, type LinkChange, makeLink } from './share/manage'
 import { strayItemsOf } from './stray'
 import { restoreItem, startDelete } from './trash'
+import { type TreeArgs, writeTree } from './tree-write'
 import { noFile, noItem, versionCalls } from './version-calls'
 
 const id = z.string().min(1)
@@ -184,6 +185,18 @@ export const strayItems = rpc.define(
     'drive.strayItems',
     async (_args: null, ctx) => strayItemsOf(ctx.admin.db, ctx.user.id),
     { scope: 'read' }
+)
+
+const treeArgs = z.object({
+    // No `max`: the bound of `tree-write.ts` gives the text of the refusal, and the server bounds the size of a call
+    // (`writes.maxChangeBytes`)
+    items: z.array(id).min(1),
+    write: z.enum(['move', 'trash']),
+    parent: id.nullable().optional(),
+})
+
+export const moveTree = rpc.define('drive.moveTree', async (args: TreeArgs, ctx) =>
+    writeTree(ctx.admin.db, ctx.user, parsed(treeArgs, args))
 )
 
 export const deleteForever = rpc.define(

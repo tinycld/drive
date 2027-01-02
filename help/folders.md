@@ -28,6 +28,12 @@ You can also [drag items into a folder](help://drive:views-and-selection), or mo
 
 A move keeps the versions, the links and the own shares of the item. The access that came from the old folder ends, and the shares of the new folder apply.
 
+## Very large shared folders
+
+Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive cannot do a move in one step when the move ends shares more than 2,000 times in total. An example is a move out of a shared folder. The limit is for all folders that you move together. Above this limit, Drive can still do the move in one step for up to 8,000 times, with at most 75 files or 25 folders together.
+
+Drive then says so and changes nothing. Move fewer folders at a time, or the folders in them one by one. A move that stays in the same shared folder has no such limit.
+
 ## Copying
 
 To copy a file, open its **⋯** menu and choose **Make a copy** or **Copy to folder**. The copy is yours, has no shares, and changes to it do not change the original. A copy of a document that is open in an editor can miss the last seconds of typing. A folder has no copy, and a file larger than 1 GB cannot be copied. From a terminal, `tinycld drive cp` copies any file (see [Command line](help://drive:command-line)).

@@ -20,7 +20,12 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { foreignSharedTooOften, RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import {
+    foreignSharedTooOften,
+    MOST_SHARED_IN_A_MOVE,
+    MOST_SHARED_IN_A_TRASH,
+    sharedTooOften,
+} from '../shared/limits'
 import { hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
@@ -614,7 +619,7 @@ describe('the restore of a large folder', () => {
         await server.jobs.idle()
         await trash(alice, folder)
         await server.jobs.idle()
-        fill(alice.id, folder.id, RIGHTS_AT_MOST + 500, String(direct.id), 1)
+        fill(alice.id, folder.id, MOST_SHARED_IN_A_TRASH + 500, String(direct.id), 1)
         return { alice, bob, folder, direct, deep, ofBob }
     }
 
@@ -626,7 +631,7 @@ describe('the restore of a large folder', () => {
         expect(shown(direct.id)).toBeLessThan(600)
         await release()
         // The top folder, the items of the tree and the filled ones
-        expect(shown(direct.id)).toBeGreaterThan(RIGHTS_AT_MOST + 500)
+        expect(shown(direct.id)).toBeGreaterThan(MOST_SHARED_IN_A_TRASH + 500)
         expect([await reads(bob, deep), isTrashed(deep)]).toEqual([true, false])
     })
 
@@ -676,10 +681,11 @@ describe('the bound of the trash', () => {
         const bob = await member()
         const folder = await makeFolder(alice)
         const grant = await share(alice, folder, { user: bob.id })
-        fill(alice.id, folder.id, RIGHTS_AT_MOST, grant.id)
+        // With the row of the folder, one row above the bound
+        fill(alice.id, folder.id, MOST_SHARED_IN_A_TRASH, grant.id)
         await expect(trash(alice, folder)).rejects.toMatchObject({
             ...refused('too_many_shared_items'),
-            message: sharedTooOften('trash', { moreThan: RIGHTS_AT_MOST }),
+            message: sharedTooOften('trash', { moreThan: MOST_SHARED_IN_A_TRASH }),
         })
         expect(isTrashed(folder)).toBe(false)
     })
@@ -687,7 +693,7 @@ describe('the bound of the trash', () => {
     test('a folder with no shared item has no such bound', async () => {
         const alice = await member()
         const folder = await makeFolder(alice)
-        fill(alice.id, folder.id, RIGHTS_AT_MOST + 500, null)
+        fill(alice.id, folder.id, MOST_SHARED_IN_A_TRASH + 500, null)
         await trash(alice, folder)
         expect(isTrashed(folder)).toBe(true)
         await restore(alice, folder)
@@ -926,9 +932,20 @@ describe('the delete for good', () => {
         await server.jobs.idle()
         await trash(alice, folder)
         await server.jobs.idle()
-        const grow = () => fill(bob.id, large.id, RIGHTS_AT_MOST + 1, String(grant?.id), 1)
-        return { alice, bob, folder, own, large, grow }
+        const fillLarge = (count: number) => fill(bob.id, large.id, count, String(grant?.id), 1)
+        const grow = () => fillLarge(MOST_SHARED_IN_A_MOVE + 1)
+        return { alice, bob, folder, own, large, grow, fillLarge }
     }
+
+    test('a folder of another owner at the bound is moved, and the delete goes on', async () => {
+        const { alice, folder, own, large, fillLarge } = await largeForeign()
+        // The rows of the folder itself go in the move too
+        const held = countOf('SELECT count(*) AS n FROM drive_access WHERE item = ?', large.id)
+        fillLarge(MOST_SHARED_IN_A_MOVE - held)
+        await deleteForever(alice, folder)
+        await server.jobs.idle()
+        expect([exists(folder), exists(own), exists(large)]).toEqual([false, false, true])
+    })
 
     test('a folder of another owner that is too large stops the delete before it starts', async () => {
         const { alice, folder, own, grow } = await largeForeign()
