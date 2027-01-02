@@ -1,6 +1,7 @@
 // What a link is, and which files it opens. A visitor has no user, so each read here has full authority: the checks of
 // this file are the access. Each public route finds its link and its files here, and nowhere else.
 import { log, type ReadDb, type Tx } from 'ferrobase:server'
+import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import type { FindSharedFile } from '@tinycld/core/server/sharing/file-ticket'
 import type { FindShareLink, ShareLinkKey } from '@tinycld/core/server/sharing/link'
 import { shareOwnerCanHold } from '@tinycld/core/server/sharing/owner'
@@ -31,6 +32,15 @@ async function walked<T>(walk: Promise<T>, ifTooDeep: T): Promise<T> {
     }
 }
 
+/**
+ * As core for a guest and a disabled person: who can neither see nor close a link holds none. With the level `none` in
+ * drive, the owner cannot list the link. A read at each check, so the link opens again with the level.
+ */
+async function canHold(db: ReadDb, owner: string | null) {
+    if (!owner || !(await shareOwnerCanHold({ db, log }, owner, 'drive.share'))) return false
+    return (await packageAccessOf(db, { id: owner }, 'drive')) !== 'none'
+}
+
 /** No link for an item in the trash, or one that is not complete: the answer is that of a token with no link. */
 export const findLinkIn =
     (db: ShareDb): FindShareLink =>
@@ -44,8 +54,8 @@ export const findLinkIn =
             isActive: row.is_active,
             expiresAt: row.expires_at,
             target: row.item,
-            // A link of a guest or of a disabled person is closed: nobody else can see or close it
-            ownerCanHold: () => shareOwnerCanHold({ db, log }, row.owner, 'drive.share'),
+            // A link of a guest, of a disabled person or of one with the level `none` is closed
+            ownerCanHold: () => canHold(db, row.owner),
         }
     }
 

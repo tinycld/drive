@@ -71,6 +71,8 @@ To lower the access of a guest for good, change the share, and also lower the ro
 
 Only the owner of the file can close its link, also when the file is in a folder of another person.
 
+While the owner of a link has no access to Drive, the link does not open. It opens again when the access is back.
+
 ## Sharing a folder by link
 
 You make a link to a folder the same way as a link to a file. A folder link is always view-only.

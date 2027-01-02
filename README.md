@@ -79,7 +79,7 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - A link of an item in the trash, or of a WebDAV copy that is not complete, answers as a link that does not exist.
 - The public routes are below `/api/drive/share/`: `open`, `document`, `addresses`, `download`, `file`, and `visitor` for a signed-in person. `server/share/find.ts` says which files a link opens.
 - To make or change a link, the owner needs the package level `full`. The owner can always close the link: also with less access, and as a guest.
-- A link needs no account, so it has no package level. A signed-in person with the level `none` is a `visitor` of it and opens it as all do. A link whose owner gets the level `none` stays open, and that owner cannot list it.
+- A link needs no account, so it has no package level. A signed-in person with the level `none` is a `visitor` of it and opens it as all do. A link whose owner has the level `none` is closed until the owner has access again (`server/share/find.ts`): that owner cannot list it. Nothing is written.
 - A download counts when the visitor asks for it, and a view counts nothing (`server/share/count.ts`, the one place). `countShareDownload` of core applies the download limits: the settings `shareDownloadsPerLink` and `shareDownloadsPerLinkPerDay` of core, which the operator of the server can set.
 - A link of a person who is disabled is closed. It opens again when the account is enabled again.
 - A folder link: `children`, `thumb` and `zip` (`server/share/folder.ts`, `server/zip.ts`). A small picture has a ticket of the scope `drive-thumb`, so `/share/file` does not take it, and it counts nothing. A list has no owner, no person and no folder above the link.
