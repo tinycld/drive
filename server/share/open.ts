@@ -94,8 +94,11 @@ routes.get(
             if (item.is_folder) return Response.json(shown)
             const [address] = await addressesOf(db, link, [link.target], 'view')
             if (!address || !item.file) return notFound()
+            // The viewer of the page only sees a GET that failed, so the answer says why it would
+            const isBusy = await hasNoPlace(link, ctx.client, item.size ?? 0)
             return Response.json({
                 ...shown,
+                ...(isBusy && { isBusy }),
                 size: item.size,
                 fileUrl: address.url,
                 fileUrlEndsAt: address.endsAt,
@@ -104,7 +107,22 @@ routes.get(
     { public: true }
 )
 
-const addressArgs = z.object({ records: z.array(z.string()).max(MOST_SHARE_FILES) })
+const addressArgs = z.object({
+    records: z.array(z.string()).max(MOST_SHARE_FILES),
+    // The first address of a preview, of one record
+    isPreview: z.boolean().optional(),
+})
+
+/** True when the GET of the file of `record` would be refused for its place now. */
+async function isBusyRecord(
+    db: ShareDb,
+    link: CheckedShareLink,
+    client: Parameters<typeof hasNoPlace>[1],
+    record: string
+) {
+    const item = await db.get('drive/items', record, { fields: ['size'] as const })
+    return hasNoPlace(link, client, item?.size ?? 0)
+}
 
 // New addresses for a page with many files, such as a document with images
 routes.post(
@@ -113,7 +131,14 @@ routes.post(
         withSession(request, ctx, async link => {
             const { data } = addressArgs.safeParse(await bodyOf(request))
             if (!data) return new Response('Bad request', { status: 400 })
-            const signed = await addressesOf(ctx.admin.db, link, data.records, 'view')
+            const { db } = ctx.admin
+            const signed = await addressesOf(db, link, data.records, 'view')
+            const [record] = data.records
+            // A record with no address is not in the link, so its size must not be read
+            const isAsked = data.isPreview && record && signed[0]
+            if (isAsked && (await isBusyRecord(db, link, ctx.client, record))) {
+                return tooManyStreams()
+            }
             return Response.json(signed.map(address => address?.url ?? null))
         }),
     { public: true }
@@ -132,8 +157,7 @@ routes.post(
             const [address] = await addressesOf(db, link, [record], 'download')
             if (!address) return notFound()
             // Before the count: the browser would get the refusal of the GET as a download that failed, with no text
-            const item = await db.get('drive/items', record, { fields: ['size'] as const })
-            if (await hasNoPlace(link, ctx.client, item?.size ?? 0)) return tooManyStreams()
+            if (await isBusyRecord(db, link, ctx.client, record)) return tooManyStreams()
             const counted = await countLinkDownload(db, link.id)
             if (counted === 'gone') return notFound()
             if (counted === 'used_up') return downloadLimitReached()

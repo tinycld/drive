@@ -20,6 +20,8 @@ export const documentSchema = z.object({
     size: z.number().optional(),
     fileUrl: z.string().optional(),
     fileUrlEndsAt: z.number().optional(),
+    // A large file with no free place of its link: its preview cannot load now
+    isBusy: z.boolean().optional(),
 })
 
 const itemSchema = z.object({

@@ -162,6 +162,8 @@ export async function open(token: string) {
         document: () => get(`${SHARE}/document`, { headers }),
         download: (record?: string) => post('/download', record ? { record } : undefined),
         addresses: (records: string[]) => post('/addresses', { records }),
+        /** The first address of a preview. */
+        preview: (record: string) => post('/addresses', { records: [record], isPreview: true }),
         children: (query: Record<string, string> = {}) =>
             get(`${SHARE}/children?${new URLSearchParams(query)}`, { headers }),
         zip: (of?: string) => post('/zip', of ? { folder: of } : {}),

@@ -15,6 +15,7 @@ import { countLinkDownload } from './share/count'
 import { findLinkIn, isInLink, type ShareDb } from './share/find'
 import { bodyOf, notFound, SCOPE, withSession } from './share/session'
 import {
+    hasPlace,
     type Lease,
     leasedStream,
     linkPlaces,
@@ -79,6 +80,8 @@ routes.post(
             if (folder === null) return notFound()
             const zip = await zipOfFolder(db, folder)
             if ('refusal' in zip) return tooLarge(zip.refusal)
+            // As `/share/download`: the browser would show the refusal of the GET as a download that failed
+            if (!(await hasPlace(linkPlaces(link.id, ctx.client)))) return tooManyStreams()
             const counted = await countLinkDownload(db, link.id)
             if (counted === 'gone') return notFound()
             if (counted === 'used_up') return downloadLimitReached()

@@ -9,6 +9,7 @@ import {
 import type { Previews } from '@tinycld/core/client/file-viewer/types'
 import { usePreviews } from '@tinycld/core/client/file-viewer/use-previews'
 import { useRef, useState } from 'react'
+import { useBusyPreview } from '../../hooks/use-busy-preview'
 import {
     documentSchema,
     fileUrlSchema,
@@ -16,6 +17,7 @@ import {
     type SharedDocument,
     type ShareRequest,
 } from '../../lib/share-api'
+import { BusyPreview } from './BusyPreview'
 import { SharedEditor } from './SharedEditor'
 import { ShareLoading } from './ShareMessage'
 
@@ -50,13 +52,15 @@ function FilePage({ previews, token, request, first }: SharedFileProps & { previ
         ((metadata: PublicShareMetadata) => (
             <SharedEditor editor={editor} token={token} mimeType={metadata.mimeType} />
         ))
+    const busy = useBusyPreview(token, request, first)
+    const renderBusy = busy.isBusy ? () => <BusyPreview onRetry={busy.retry} /> : undefined
 
     return (
         <PublicShareLayout
             queryKey={['drive.share', token]}
             fetchMetadata={fetchMetadata}
             fetchDownloadUrl={fetchDownloadUrl}
-            renderPreview={renderEditor}
+            renderPreview={renderEditor ?? renderBusy}
         />
     )
 }

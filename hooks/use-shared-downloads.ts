@@ -32,8 +32,8 @@ export function useSharedDownloads(request: ShareRequest, onRefused: () => void)
         }
     }
     const address = async (answer: () => Promise<string>) => fullUrl(await asked(answer))
-    const addressesOf = (records: string[]) =>
-        asked(() => readShared(request, 'addresses', addressesSchema, { records }))
+    const addressesOf = (records: string[], isPreview?: boolean) =>
+        asked(() => readShared(request, 'addresses', addressesSchema, { records, isPreview }))
 
     // The files whose address ends ask together
     const [renew] = useState(() =>
@@ -44,7 +44,7 @@ export function useSharedDownloads(request: ShareRequest, onRefused: () => void)
     )
     // The first address of a preview. Not in the batch, which tells no reason of a failure
     const open = async (record: string) => {
-        const [url] = await addressesOf([record])
+        const [url] = await addressesOf([record], true)
         if (!url) throw new UserError('This file is not in the folder any more.')
         return fullUrl(url)
     }

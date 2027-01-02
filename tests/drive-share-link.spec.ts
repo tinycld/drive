@@ -279,6 +279,39 @@ test('a closed link is a normal answer for a signed-in person', async ({
     await visitor.close()
 })
 
+test('a large file with no free place says so in its preview', async ({
+    page,
+    browser,
+    baseURL,
+    newMember,
+}) => {
+    await openDriveAs(page, await newMember())
+    await chooseFiles(page, [textFile('large.txt', 12)])
+    await expect(item(page, 'large.txt')).toBeVisible()
+    const url = await copyLink(page, 'large.txt')
+
+    const visitor = await newVisitor(browser, baseURL)
+    const guest = visitor.page
+    // The server says this of a large file when each place of the link is taken, which a browser cannot set up
+    let isBusy = true
+    await guest.route('**/api/drive/share/document', async route => {
+        const response = await route.fetch()
+        const json = { ...(await response.json()), ...(isBusy && { isBusy }) }
+        await route.fulfill({ response, json })
+    })
+    // full load: a visitor opens the address of the link
+    await guest.goto(url)
+    await expect(guest.getByRole('alert')).toHaveText(
+        'Too many downloads run at this time. Wait until one of them ends, then try again.'
+    )
+    await expect(guest.getByText('Could not show this file.')).toHaveCount(0)
+
+    isBusy = false
+    await guest.getByRole('button', { name: 'Try again' }).click()
+    await expect(guest.getByText('aaaaaaaaaaaa')).toBeVisible()
+    await visitor.close()
+})
+
 test('the page of a file on a phone', async ({ page, browser, baseURL, newMember }) => {
     await openDriveAs(page, await newMember())
     await chooseFiles(page, [textFile('phone.txt', 12)])
