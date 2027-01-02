@@ -16,6 +16,10 @@ const endsWith = (name: string, end: string) => name.toLowerCase().endsWith(end.
 export const isTemplateName = (name: string, extension: TemplateExtension) =>
     endsWith(name, extension)
 
+/** The field `is_template` of an item. The server gives it, and the lists of templates filter on it. */
+export const isTemplate = (name: string, isFolder: boolean) =>
+    !isFolder && /\.tmpl\.[^.]+$/i.test(name)
+
 /** A name that is a template already stays, so two exports do not add the end two times. */
 export function toTemplateName(name: string, extension: TemplateExtension): string {
     const trimmed = name.trim()

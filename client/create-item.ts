@@ -16,14 +16,18 @@ export interface NewDocument {
     parent?: string | null
 }
 
-/** A new, empty document of a kind. The answer is a `MadeItem` (`shared/made-item`). */
-export function useCreateDocument() {
+/** The call alone, for a mutation that does more with the answer: one action, one error message. */
+export function useNewDocumentCall() {
     const { connection: given } = useFerrobase()
     const connection = given as Connection<Rpc>
-    return useMutation({
-        mutationFn: ({ type, name, parent }: NewDocument) =>
-            connection.call('drive.newDocument', { type, name, parent: parent ?? undefined }),
-    })
+    return ({ type, name, parent }: NewDocument) =>
+        connection.call('drive.newDocument', { type, name, parent: parent ?? undefined })
+}
+
+/** A new, empty document of a kind. The answer is a `MadeItem` (`shared/made-item`). */
+export function useCreateDocument() {
+    const call = useNewDocumentCall()
+    return useMutation({ mutationFn: call })
 }
 
 export interface NewFile {

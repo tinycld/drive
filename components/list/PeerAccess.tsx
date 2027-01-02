@@ -1,6 +1,7 @@
 import { usePkgAccessResult } from '@tinycld/core/client/lib/use-pkg-access'
 import { useEffect } from 'react'
-import { loadPeers, peerNames, setPeerLevel } from '../../lib/peer-actions'
+import { View } from 'react-native'
+import { loadPeers, peerNames, setPeerLevel, usePeerActionsStore } from '../../lib/peer-actions'
 
 /**
  * Loads what other packages give, so that the opener of a file is known before a press. It also keeps the entries of a
@@ -10,7 +11,21 @@ export function PeerAccess() {
     useEffect(() => {
         void loadPeers()
     }, [])
-    return peerNames().map(peer => <PeerLevel key={peer} peer={peer} />)
+    const peers = peerNames()
+    const levels = peers.map(peer => <PeerLevel key={peer} peer={peer} />)
+    return (
+        <>
+            {levels}
+            <KnownMarker peers={peers} />
+        </>
+    )
+}
+
+// For a spec: only after this, an entry that is not there stays away
+function KnownMarker({ peers }: { peers: string[] }) {
+    const isKnown = usePeerActionsStore(s => s.isLoaded && peers.every(peer => s.levels.has(peer)))
+    if (!isKnown) return null
+    return <View testID="drive-peers-known" />
 }
 
 // The level of one package is a hook, so each package has its component

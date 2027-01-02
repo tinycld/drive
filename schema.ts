@@ -41,6 +41,8 @@ const itemFields = {
     name: text({ required: true, maxBytes: NAME_BYTES }),
     is_folder: bool({ required: true, default: false }),
     mime_type: text(),
+    // From the name (`shared/template-naming.ts`)
+    is_template: bool({ required: true, default: false }),
     parent: relation('items', { onDelete: 'cascade' }),
     // The document that holds this file, such as an image in a text
     attached_to: relation('items', { onDelete: 'cascade' }),
@@ -77,6 +79,7 @@ const items: CollectionDefinition<typeof itemFields, never, never, 'name' | 'des
             { fields: ['trashed_root'] },
             { fields: ['owner', 'trashed_at'] },
             { fields: ['updated'] },
+            { fields: ['is_template', 'mime_type', 'name'] },
         ],
         search: { fields: ['name', 'description'], analyzer: 'words' },
         rules: {
@@ -118,7 +121,12 @@ const items: CollectionDefinition<typeof itemFields, never, never, 'name' | 'des
                 ),
         },
         // `owner` and `attached_to` come with the create, so `server/guards.ts` holds them after it
-        fieldRules: { created_by: ofServer, trashed_root: ofServer, preview: ofServer },
+        fieldRules: {
+            created_by: ofServer,
+            trashed_root: ofServer,
+            preview: ofServer,
+            is_template: ofServer,
+        },
     })
 
 const ownsItem = (item: FieldRef<'ordered' | 'equality', string>) =>

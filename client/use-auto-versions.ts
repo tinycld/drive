@@ -23,7 +23,7 @@ export function useAutoVersions(itemId: string) {
     })
     return {
         isOn,
-        canChange: record !== undefined && canWriteFolder,
+        canChange: record !== undefined && !record.trashed_at && canWriteFolder,
         toggle: () => save.mutate(isOn ? 'off' : 'on'),
     }
 }

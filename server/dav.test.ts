@@ -176,6 +176,15 @@ describe('a PUT', () => {
         expect((await send('GET', 'Notes.txt')).text).toBe('twelve bytes')
     })
 
+    test('a PUT and a MOVE give is_template from the name', async () => {
+        const { user, put, move } = await computer()
+        await put('Offer.tmpl.docx', 'words')
+        await server.jobs.idle()
+        expect(await one(user, 'Offer.tmpl.docx')).toMatchObject({ is_template: true })
+        expect((await move('Offer.tmpl.docx', 'Offer.docx')).status).toBe(201)
+        expect(await one(user, 'Offer.docx')).toMatchObject({ is_template: false })
+    })
+
     test('a PUT over a file keeps the old content as a version', async () => {
         const { user, put, send } = await computer()
         await put('Notes.txt', 'first')

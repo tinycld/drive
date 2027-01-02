@@ -34,7 +34,7 @@ function Picker({
     title = 'New from template',
     isPending = false,
 }: Props) {
-    const { templates, isLoading, isError } = useTemplates({ extension, type })
+    const { templates, isCut, isLoading, isError } = useTemplates({ extension, type })
     const color = useThemeColor('muted-foreground')
     const rows = templates.map(template => {
         const label = templateDisplayName(template.name, extension)
@@ -51,19 +51,33 @@ function Picker({
                 <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>
                     {label}
                 </Text>
+                <Text className="text-xs text-muted-foreground">
+                    {template.isOwn ? 'Mine' : 'Organization'}
+                </Text>
             </Pressable>
         )
     })
     return (
-        <Dialog isOpen onClose={onClose} title={title} size="md">
+        // No way out while the copy runs: the file opens at its end
+        <Dialog isOpen onClose={isPending ? keepOpen : onClose} title={title} size="md">
             <Dialog.Body>
                 <Notice text={noticeOf(isLoading, isError, templates.length)} />
                 {rows}
+                <Notice text={isCut ? 'Showing the first 9,500 templates.' : null} />
             </Dialog.Body>
-            <Dialog.Footer>
-                <Dialog.CancelButton onPress={onClose} />
-            </Dialog.Footer>
+            <Footer isVisible={!isPending} onClose={onClose} />
         </Dialog>
+    )
+}
+
+const keepOpen = () => {}
+
+function Footer({ isVisible, onClose }: { isVisible: boolean; onClose: () => void }) {
+    if (!isVisible) return null
+    return (
+        <Dialog.Footer>
+            <Dialog.CancelButton onPress={onClose} />
+        </Dialog.Footer>
     )
 }
 

@@ -23,7 +23,8 @@ test('a template of a package makes a new document', async ({ page, newMember })
     await openDriveAs(page, await newMember())
     await newMenu(page).click()
     await expect(entry(page, 'New stub')).toBeVisible()
-    // With no template there is no entry
+    // With no template there is no entry. The marker comes when the load ends with none
+    await expect(page.getByTestId('drive-templates-none')).toBeAttached()
     await expect(entry(page, 'New stub from template')).toHaveCount(0)
     await page.keyboard.press('Escape')
     await chooseFiles(page, [
@@ -37,7 +38,9 @@ test('a template of a package makes a new document', async ({ page, newMember })
 
     await newMenu(page).click()
     await entry(page, 'New stub from template').click()
-    await page.getByRole('button', { name: 'Create from template: letter' }).click()
+    const template = page.getByRole('button', { name: 'Create from template: letter' })
+    await expect(template).toContainText('Mine')
+    await template.click()
 
     await expect(page.getByText('The stub opened letter.stub')).toBeVisible()
     await expect(item(page, 'letter.stub')).toBeVisible()
@@ -52,6 +55,8 @@ test('a person with no access to a package has no entry of it', async ({
     await setPackageAccess(server, member.id, 'drivestub', 'none')
     await openDriveAs(page, member)
 
+    // Each mounted sidebar has the marker, and the store is one
+    await expect(page.getByTestId('drive-peers-known').first()).toBeAttached()
     await newMenu(page).click()
     await expect(entry(page, 'New folder')).toBeVisible()
     await expect(entry(page, 'New stub')).toHaveCount(0)

@@ -16,7 +16,9 @@ export const usePeerActionsStore = create<{
     kinds: readonly PeerKind[]
     /** The access of the person to a package. A package is not here while its access is not known. */
     levels: ReadonlyMap<string, AccessLevel>
-}>()(() => ({ actions: [], kinds: [], levels: new Map() }))
+    /** A load of the entries ended, also one where a package failed. */
+    isLoaded: boolean
+}>()(() => ({ actions: [], kinds: [], levels: new Map(), isLoaded: false }))
 
 type State = ReturnType<typeof usePeerActionsStore.getState>
 
@@ -97,4 +99,5 @@ const loadKinds = slotLoader({
 /** Loads the entries that are not there yet. It never rejects. */
 export async function loadPeers(): Promise<void> {
     await Promise.all([loadActions(), loadKinds()])
+    usePeerActionsStore.setState({ isLoaded: true })
 }

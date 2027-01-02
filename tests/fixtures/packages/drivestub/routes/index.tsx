@@ -17,6 +17,7 @@ import { useSaveVersion } from '@tinycld/drive/client/use-save-version'
 import { VersionHistory } from '@tinycld/drive/client/VersionHistory'
 import schema from '@tinycld/drive/schema'
 import { fromTemplateName, toTemplateName } from '@tinycld/drive/shared/template-naming'
+import { useParams } from 'one'
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 
@@ -27,7 +28,9 @@ const TEMPLATE = '.tmpl.stub'
 
 /** The editor of a package that uses each public part of drive. */
 export default function DriveStubPage() {
-    const [itemId, setItemId] = useState<string | null>(null)
+    // `?item=` opens a file that exists
+    const { item } = useParams<{ item?: string }>()
+    const [itemId, setItemId] = useState<string | null>(item ?? null)
     const [isPicking, setPicking] = useState(false)
     const copy = useCopyItem()
     const fromTemplate = (template: { id: string; name: string }) => {
@@ -105,7 +108,11 @@ function Editor({ itemId, onOpen, onPick }: DocumentProps & { itemId: string }) 
                 .findOne(),
     })
     const name = data?.name ?? ''
-    const actions = useFileActions(itemId)
+    const [isTrashed, setTrashed] = useState(false)
+    const { rename, makeCopy, exportAsTemplate, moveToTrash, openDetails } = useFileActions(
+        itemId,
+        { onTrashed: () => setTrashed(true) }
+    )
     const auto = useAutoVersions(itemId)
     const save = useSaveVersion()
     const [isSharing, setSharing] = useState(false)
@@ -133,13 +140,25 @@ function Editor({ itemId, onOpen, onPick }: DocumentProps & { itemId: string }) 
                     isDisabled={!auto.canChange}
                     accessibilityLabel="Automatic versions"
                 />
-                <Action label="Make a copy" onPress={() => actions.makeCopy(`Copy of ${name}`)} />
+                <Action
+                    label="Make a copy"
+                    onPress={makeCopy && (() => makeCopy(`Copy of ${name}`))}
+                />
                 <Action
                     label="Export as template"
-                    onPress={() => actions.exportAsTemplate(toTemplateName(name, TEMPLATE))}
+                    onPress={
+                        exportAsTemplate && (() => exportAsTemplate(toTemplateName(name, TEMPLATE)))
+                    }
                 />
                 <Action label="From template" onPress={onPick} />
+                <Action
+                    label="Rename document"
+                    onPress={rename && (() => rename('renamed.stub'))}
+                />
+                <Action label="Trash document" onPress={moveToTrash} />
+                <Action label="Open details" onPress={openDetails} />
             </View>
+            <Trashed isVisible={isTrashed} />
             <VersionHistory itemId={itemId} />
             <ShareDialog itemId={itemId} isOpen={isSharing} onClose={() => setSharing(false)} />
             <CopyToFolderDialog itemId={itemId} onCopied={onOpen} />
@@ -147,7 +166,14 @@ function Editor({ itemId, onOpen, onPick }: DocumentProps & { itemId: string }) 
     )
 }
 
-function Action({ label, onPress }: { label: string; onPress: () => void }) {
+function Trashed({ isVisible }: { isVisible: boolean }) {
+    if (!isVisible) return null
+    return <Text className="p-2 text-foreground">The page left the file.</Text>
+}
+
+// With no right, there is no button
+function Action({ label, onPress }: { label: string; onPress?: () => void }) {
+    if (!onPress) return null
     return (
         <Button variant="outline" size="sm" onPress={onPress}>
             <ButtonText>{label}</ButtonText>

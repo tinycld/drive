@@ -21,7 +21,7 @@ import {
     Upload,
     UserPlus,
 } from 'lucide-react-native'
-import { useCreateDocument } from '../client/create-item'
+import { useNewDocumentCall } from '../client/create-item'
 import { useDriveRights } from '../hooks/use-drive-rights'
 import { useOpenMade } from '../hooks/use-open-made'
 import { openSection, SECTION_TITLES, type Section, sectionHref } from '../lib/drive-hrefs'
@@ -106,10 +106,10 @@ function NewMenu({ folder, isVisible }: { folder: string | null; isVisible: bool
 /** Makes a document and opens it. The sidebar of a phone can close before the answer, so the mutation opens it. */
 function useNewDocument(folder: string | null) {
     const openMade = useOpenMade()
-    const create = useCreateDocument()
+    const create = useNewDocumentCall()
     const make = useMutation({
         mutationFn: async (kind: PeerKind) => {
-            const made = await create.mutateAsync({
+            const made = await create({
                 type: kind.type,
                 name: kind.defaultName,
                 parent: folder,

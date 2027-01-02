@@ -18,21 +18,26 @@ export function useDriveRights(folder: string | null = null) {
 }
 
 /** What the user can do with one item. For a menu that is open: it reads the rows of the item. */
-export function useItemRights(item: ActionItem) {
-    const canWrite = usePkgAccess('drive') === 'full'
+export function useItemRights(item: ActionItem | null) {
+    const isFull = usePkgAccess('drive') === 'full'
     const { userId } = useFerrobase()
-    const own = useRowRight(item.id)
-    const above = useRowRight(item.parent || null)
+    const id = item?.id ?? null
+    const own = useRowRight(id)
+    const above = useRowRight(item?.parent || null)
     const shares = usePackage('drive').collection(schema.shares)
     // Only a share of the item itself with the person can end. One of a group, or of a folder above, cannot
     const { data } = useMyLiveQuery(
         (q, me) =>
-            q
-                .from({ share: shares })
-                .where(({ share }) => and(eq(share.item, item.id), eq(share.user, me.userId))),
-        { queryKey: ['drive-own-share', item.id] }
+            id
+                ? q
+                      .from({ share: shares })
+                      .where(({ share }) => and(eq(share.item, id), eq(share.user, me.userId)))
+                : null,
+        { queryKey: ['drive-own-share', id ?? ''] }
     )
-    const isOwn = item.ownerId === userId
+    // With no item there is no right: `useRowRight(null)` is My Files
+    const canWrite = isFull && item !== null
+    const isOwn = item !== null && item.ownerId === userId
     return {
         canWrite,
         canEdit: canWrite && (isOwn || own.canWrite),

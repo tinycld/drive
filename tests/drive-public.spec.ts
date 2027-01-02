@@ -1,8 +1,15 @@
 // The parts of drive that other packages show on their own pages. The page of `drivestub` uses each one
 
 import type { Page } from '@playwright/test'
-import { expect, test } from '@tinycld/core/e2e-helpers'
+import {
+    expect,
+    type NewMember,
+    signInOnDevice,
+    type TestServer,
+    test,
+} from '@tinycld/core/e2e-helpers'
 import { openDriveAs, textFile } from './helpers'
+import { folderRow, insert } from './seed'
 
 const STUB = '/a/drivestub'
 const toast = (page: Page, text: string) => page.getByText(text, { exact: true })
@@ -69,4 +76,98 @@ test('a document becomes a template, and a template becomes a document', async (
     await press(page, 'From template')
     await press(page, 'Create from template: Untitled')
     await expect(documentOf(page)).toContainText('Untitled (1).stub')
+})
+
+const panel = (page: Page) => page.getByTestId('drive-detail-panel')
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
+
+/** A file of the boss, which the person has by a share of it or of its folder. */
+async function lentFile(
+    server: TestServer,
+    boss: NewMember,
+    person: NewMember,
+    { role, isInFolder }: { role: 'editor' | 'viewer'; isInFolder: boolean }
+) {
+    const asBoss = await signInOnDevice(server, boss)
+    const folder = isInFolder
+        ? await insert(asBoss, 'drive/items', folderRow('Lent', boss.id))
+        : null
+    const file = await insert(asBoss, 'drive/items', {
+        name: 'lent.stub',
+        owner: boss.id,
+        parent: folder,
+        is_folder: false,
+    })
+    await insert(asBoss, 'drive/shares', { item: folder ?? file, user: person.id, role })
+    return file
+}
+
+async function openFileOnStub(page: Page, file: string) {
+    // full load: the page of the stub has no link
+    await page.goto(`${STUB}?item=${file}`)
+    await expect(documentOf(page)).toContainText('lent.stub')
+}
+
+test('the details of an own file open in My Files', async ({ page, newMember }) => {
+    await openDriveAs(page, await newMember())
+    await openDocument(page)
+
+    await press(page, 'Open details')
+    await expect(heading(page, 'My Files')).toBeVisible()
+    await expect(panel(page)).toContainText('Untitled.stub')
+})
+
+test('the details of a shared file open in Shared with me', async ({ page, newMember, server }) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const file = await lentFile(server, boss, member, { role: 'viewer', isInFolder: false })
+    await openDriveAs(page, member)
+    await openFileOnStub(page, file)
+
+    await press(page, 'Open details')
+    await expect(heading(page, 'Shared with me')).toBeVisible()
+    await expect(panel(page)).toContainText('lent.stub')
+})
+
+test('the details of a file in a shared folder open in the folder', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const file = await lentFile(server, boss, member, { role: 'viewer', isInFolder: true })
+    await openDriveAs(page, member)
+    await openFileOnStub(page, file)
+
+    await press(page, 'Open details')
+    await expect(heading(page, 'Lent')).toBeVisible()
+    await expect(panel(page)).toContainText('lent.stub')
+})
+
+test('the owner renames the document and moves it to the trash', async ({ page, newMember }) => {
+    await openDriveAs(page, await newMember())
+    await openDocument(page)
+
+    await press(page, 'Rename document')
+    await expect(documentOf(page)).toContainText('renamed.stub')
+
+    await press(page, 'Trash document')
+    await expect(page.getByText('The page left the file.')).toBeVisible()
+    await expect(toast(page, 'Moved to trash')).toBeVisible()
+})
+
+test('an editor is asked before the trash takes the file away', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const file = await lentFile(server, boss, member, { role: 'editor', isInFolder: false })
+    await openDriveAs(page, member)
+    await openFileOnStub(page, file)
+
+    await press(page, 'Trash document')
+    const question = page.getByRole('dialog')
+    await expect(question).toContainText('Move to trash')
+    await question.getByRole('button', { name: 'Move to trash', exact: true }).click()
+    await expect(page.getByText('The page left the file.')).toBeVisible()
 })

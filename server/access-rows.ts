@@ -3,6 +3,7 @@
 import { hooks, reject, type Tx } from 'ferrobase:server'
 import { mimeOf } from '@tinycld/drive/shared/mime'
 import { canWrite } from '@tinycld/drive/shared/roles'
+import { isTemplate } from '@tinycld/drive/shared/template-naming'
 import { roleOn } from './access'
 import { freeNameOf } from './names'
 import {
@@ -75,6 +76,7 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
         record.mime_type = ''
         record.size = 0
     } else record.mime_type = mimeOf(record.name, record.mime_type ?? '')
+    record.is_template = isTemplate(record.name, Boolean(record.is_folder))
 })
 
 const CHANGES_UPDATED = ['name', 'parent', 'file', 'description'] as const
@@ -153,6 +155,8 @@ hooks.before('drive/items', 'update', async ({ record, old, user, authority, db 
     if (isMoved || isRestore(change) || record.name !== old.name) {
         record.name = await freeNameOf(db, record)
     }
+    // After the free name
+    record.is_template = isTemplate(record.name, Boolean(old.is_folder))
     if (byUser) {
         const changed = CHANGES_UPDATED.some(field => (record[field] ?? '') !== (old[field] ?? ''))
         record.created_at = old.created_at

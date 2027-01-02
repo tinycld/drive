@@ -2,10 +2,12 @@
 
 import { useFerrobase } from '@ferrobase/client/react'
 import { notify } from '@tinycld/core/client/lib/notify'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FolderPickerDialog } from '../components/dialogs/FolderPickerDialog'
 import { TrashDialog } from '../components/dialogs/TrashDialog'
+import { useItemRights } from '../hooks/use-drive-rights'
 import { useItemRecord } from '../hooks/use-item-record'
+import { usePerson } from '../hooks/use-person'
 import { type ActionItem, actionItemOf } from '../lib/action-item'
 import { type FileAction, useFileActionStore } from '../stores/file-action-store'
 import { type ItemCopy, useCopyItem } from './copy-item'
@@ -41,19 +43,37 @@ export function CopyToFolderDialog({ itemId, onCopied }: Props) {
         })
     }
 
+    // A question belongs to its page, and must not come back with the next one
+    useEffect(() => close, [close])
+
     if (!record || action?.itemId !== itemId) return null
     const item = actionItemOf(record)
     if (action.kind === 'trash') {
-        return (
-            <TrashDialog
-                items={[item]}
-                treeOwned={[]}
-                onClose={close}
-                onTrashed={action.onTrashed}
-            />
-        )
+        return <TrashQuestion item={item} onClose={close} onTrashed={action.onTrashed} />
     }
     return <CopyDialog item={item} action={action} onStart={start} onClose={close} />
+}
+
+function TrashQuestion({
+    item,
+    onClose,
+    onTrashed,
+}: {
+    item: ActionItem
+    onClose: () => void
+    onTrashed?: () => void
+}) {
+    const { isTreeOwner } = useItemRights(item)
+    const owner = usePerson(item.ownerId)
+    return (
+        <TrashDialog
+            items={[item]}
+            treeOwned={isTreeOwner ? [item.id] : []}
+            ownerName={owner?.name}
+            onClose={onClose}
+            onTrashed={onTrashed}
+        />
+    )
 }
 
 function CopyDialog({

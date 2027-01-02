@@ -1,8 +1,9 @@
 // Public: the templates of one kind of document that the person can read
 
-import { usePackage } from '@ferrobase/client/react'
+import { useFerrobase, usePackage } from '@ferrobase/client/react'
 import { and, eq, isNull } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
+import { MOST_ITEMS } from '../hooks/use-folder-items'
 import schema from '../schema'
 import { isTemplateName, type TemplateExtension } from '../shared/template-naming'
 
@@ -15,8 +16,7 @@ export interface TemplateKind {
 /** With no kind, there is no template and no request. */
 export function useTemplates(kind: TemplateKind | undefined) {
     const items = usePackage('drive').collection(schema.items)
-    // A live query has no test of the end of a name. So it takes each document of the type, and the names are
-    // tested here
+    const { userId } = useFerrobase()
     const { data, isLoading, isLoadingError, isCrashed } = useLiveQuery({
         queryKey: ['drive-templates', kind?.type ?? ''],
         query: q =>
@@ -25,6 +25,7 @@ export function useTemplates(kind: TemplateKind | undefined) {
                       .from({ item: items })
                       .where(({ item }) =>
                           and(
+                              eq(item.is_template, true),
                               eq(item.mime_type, kind.type),
                               eq(item.is_folder, false),
                               isNull(item.trashed_at)
@@ -32,12 +33,19 @@ export function useTemplates(kind: TemplateKind | undefined) {
                       )
                       .orderBy(({ item }) => item.name)
                       .orderBy(({ item }) => item.id)
-                      .select(({ item }) => ({ id: item.id, name: item.name }))
+                      // One more, to know if there are more than the list shows
+                      .limit(MOST_ITEMS + 1)
+                      .select(({ item }) => ({ id: item.id, name: item.name, owner: item.owner }))
                 : null,
     })
     const rows = (kind && data) || []
     return {
-        templates: rows.filter(row => kind && isTemplateName(row.name, kind.extension)),
+        templates: rows
+            .slice(0, MOST_ITEMS)
+            // A file of the type can have the template end of another kind
+            .filter(row => kind && isTemplateName(row.name, kind.extension))
+            .map(({ id, name, owner }) => ({ id, name, isOwn: owner === userId })),
+        isCut: rows.length > MOST_ITEMS,
         isLoading: Boolean(kind) && isLoading,
         isError: isLoadingError || isCrashed,
     }
