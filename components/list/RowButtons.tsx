@@ -2,7 +2,15 @@ import { StarIcon } from '@tinycld/core/client/components/StarIcon'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
 import { Users } from 'lucide-react-native'
-import { Pressable, View } from 'react-native'
+import { type GestureResponderEvent, Pressable, View } from 'react-native'
+
+/**
+ * For each control in a row or a card. On a device the menu of the row opens by a timer that watches each touch of the
+ * row, and the release on a control is still its press: so a long press on a control must not reach the row.
+ */
+export const OWN_TOUCH = {
+    onTouchStart: (event: GestureResponderEvent) => event.stopPropagation(),
+}
 
 export function SharedMark({ isVisible }: { isVisible: boolean }) {
     const color = useThemeColor('muted-foreground')
@@ -26,6 +34,7 @@ export function StarButton({ isVisible, name, isStarred, onPress }: StarButtonPr
     if (!isVisible) return null
     return (
         <Pressable
+            {...OWN_TOUCH}
             accessibilityRole="button"
             accessibilityLabel={isStarred ? `Unstar ${name}` : `Star ${name}`}
             className={`items-center justify-center p-1 ${touchTarget}`}

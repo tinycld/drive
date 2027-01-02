@@ -8,6 +8,7 @@ import { Pressable } from 'react-native'
 import type { DriveItem } from '../../hooks/use-items'
 import type { RowList } from '../../hooks/use-row-list'
 import { ItemMenuRows } from './ItemMenuRows'
+import { OWN_TOUCH } from './RowButtons'
 
 interface Props {
     item: DriveItem
@@ -34,6 +35,7 @@ export function MoreButton({ isOpen, onOpenChange, ...props }: MoreButtonProps) 
         <Menu
             trigger={
                 <Pressable
+                    {...OWN_TOUCH}
                     accessibilityRole="button"
                     // No name of the item: a row is found by a name that has it
                     accessibilityLabel="More actions"
