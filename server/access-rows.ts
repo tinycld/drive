@@ -8,6 +8,7 @@ import {
     roleChangeTooLarge,
 } from '@tinycld/drive/shared/limits'
 import { mimeOf } from '@tinycld/drive/shared/mime'
+import { isItemName, NAME_TEXT } from '@tinycld/drive/shared/name'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { isTemplate } from '@tinycld/drive/shared/template-naming'
 import { roleOn } from './access'
@@ -66,6 +67,13 @@ async function requireDocument(db: Tx, userId: string, itemId: string) {
     if (role === null || !canWrite(role)) throw noItem()
 }
 
+// Not for server code: WebDAV refuses such a name itself, and its copy of a folder keeps the names of old items
+function requireName(name: string, user: { session: { kind: string } } | null) {
+    if (!isOfServer(user) && !isItemName(name)) {
+        throw reject('bad_name', NAME_TEXT, { field: 'name' })
+    }
+}
+
 hooks.before('drive/items', 'create', async ({ record, user, authority, db }) => {
     if (authority === 'user') {
         // With no caller (`db.as` in a job), the create rule holds `owner` to the user of the write
@@ -94,6 +102,7 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
     // refuses the file
     else if (isOfServer(user) && !record.size) record.size = 1
     if (!record.owner || !record.name) return
+    requireName(record.name, user)
     // One form of each accent, so that two names that look the same are the same. Not for server code: WebDAV finds an
     // item by the bytes of the name that it gave (G224)
     if (!isOfServer(user)) record.name = record.name.normalize('NFC')
@@ -175,7 +184,8 @@ hooks.before('drive/items', 'update', async ({ record, old, user, authority, db 
     if (isMoved) await checkMove(db, change)
     await giveMarks(db, change)
 
-    // Only a new name, so a write of another field keeps the bytes
+    // Only a new name, so a write of another field keeps the bytes, and an old item keeps a name that is refused now
+    if (record.name !== old.name) requireName(record.name, user)
     if (record.name !== old.name && !isOfServer(user)) record.name = record.name.normalize('NFC')
     // A restore too: another item can have the name now
     if (isMoved || isRestore(change) || record.name !== old.name) {

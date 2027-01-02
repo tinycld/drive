@@ -3,6 +3,7 @@ import { files, log, type RpcContext, reject, rpc } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { LABEL_CHARS } from '@tinycld/drive/shared/limits'
 import type { MadeItem } from '@tinycld/drive/shared/made-item'
+import { safeName } from '@tinycld/drive/shared/name'
 import { SHARE_ROLES, type ShareRole } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
 import { type CopyItem, copyItemOf } from './copy-item'
@@ -50,7 +51,8 @@ async function blankOf(type: string, name: string) {
 export const newDocument = rpc.define(
     'drive.newDocument',
     async (args: { type: string; name: string; parent?: string }, ctx) => {
-        const { type, name, parent } = parsed(newArgs, args)
+        const { type, parent, ...given } = parsed(newArgs, args)
+        const name = safeName(given.name)
         await requirePackageWrite({ db: ctx.admin.db, reject }, ctx.user, 'drive')
         if (parent) await requireFolder(ctx.admin.db, ctx.user, parent)
         const { kind, bytes } = await blankOf(type, name)

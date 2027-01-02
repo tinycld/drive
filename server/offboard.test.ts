@@ -154,7 +154,10 @@ describe('a person who leaves with a new owner', () => {
 
     test('who pays, who owns and who can read after the hand-over', async () => {
         const t = await tree()
-        const name = await nameOf(t.leaver)
+        database(db =>
+            db.prepare('UPDATE users SET name = ? WHERE id = ?').run(`A/B ${newId()}`, t.leaver.id)
+        )
+        const name = (await nameOf(t.leaver)).replace('/', '_')
         const bytes = await counted(t.leaver)
         // The count of items in folders of other people goes into the audit entry of the delete
         expect(await remove(t.leaver, t.heir)).toEqual({

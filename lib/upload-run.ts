@@ -11,6 +11,7 @@ import {
 } from '@tinycld/core/client/lib/new-record'
 import { type Files, throttleProgress, type UploadFile } from '@tinycld/core/client/lib/upload-file'
 import { mimeOf } from '@tinycld/drive/shared/mime'
+import { safeName } from '@tinycld/drive/shared/name'
 import type schema from '../schema'
 
 export interface Target {
@@ -53,7 +54,7 @@ const newRecord = () => {
 }
 
 export function folderJob(name: string, folder: FolderJob | null, root: string | null): FolderJob {
-    return { name: name.normalize('NFC'), folder, root, ...newRecord(), made: null }
+    return { name: safeName(name.normalize('NFC')), folder, root, ...newRecord(), made: null }
 }
 
 interface NewFile {
@@ -72,7 +73,7 @@ export function uploadJob(
     return {
         ...file,
         drop,
-        name: file.name.normalize('NFC'),
+        name: safeName(file.name.normalize('NFC')),
         folder,
         root,
         ...newRecord(),

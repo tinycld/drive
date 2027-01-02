@@ -24,7 +24,7 @@ Right-click a file, or select the **⋯** button of its row (on a phone or table
 - **Download** — save the file to your device.
 - **Export to PDF** / **Export to SVG** — convert a document (Word, Excel, PowerPoint, EPUB, RTF, HTML, Markdown, CSV, plain text) on the server and download the result. A PDF offers only Export to SVG; SVG exports the first page. Images cannot be exported. A file larger than 5 MB, or with an export larger than 32 MB, is too large to export. You can export 20 times in 10 minutes.
 - **Share** — open the [share dialog](help://drive:sharing). Only an owner has this action.
-- **Rename** — change the name of the file.
+- **Rename** — change the name of the file. A name cannot have `/` and cannot be `.` or `..`. Where a program gives the name, Drive writes `_` instead.
 - **Move** — move to another folder.
 - **Make a copy** / **Copy to folder** — make a copy that you own, with no shares.
 - **Info** — open the details panel (see below).
