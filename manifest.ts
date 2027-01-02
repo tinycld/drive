@@ -27,6 +27,7 @@ export default defineManifest({
             'core.notifyEvents': 'client/notify-events',
             'core.notificationTypes': 'client/notification-types',
             'core.previews': 'client/previews',
+            'core.recordPickers': 'client/record-pickers',
         },
     },
 })

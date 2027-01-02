@@ -71,6 +71,17 @@ const share = (
     role = 'editor'
 ) => insert(owner, 'drive/shares', { id: newId(), item: item.id, user: person.id, role })
 
+async function readOnly(owner: SignedInClient, folder: { id: string }) {
+    const found = (await rows(owner, 'drive/shares')).find(row => row.item === folder.id)
+    await update(owner, 'drive/shares', String(found?.id), { role: 'viewer' })
+}
+
+const FOLDER_REFUSED = {
+    code: 'rejected',
+    reason: 'record_unavailable',
+    field: 'actions.0.params.parent',
+}
+
 /** A rule that moves each new item whose name starts with `Move` into `folder`. */
 async function moveRule(
     user: SignedInClient,
@@ -145,8 +156,9 @@ describe('the action that moves a file', () => {
         const alice = await member()
         const bob = await member()
         const folder = await makeFolder(bob)
-        await share(bob, folder, alice, 'viewer')
+        await share(bob, folder, alice)
         const rule = await moveRule(alice, folder)
+        await readOnly(bob, folder)
         const file = await make(alice, { name: rule.name })
         expect(await runOf(alice, rule)).toMatchObject({
             status: 'error',
@@ -203,17 +215,13 @@ describe('the action that moves a file', () => {
 
     test('refuses a folder inside the moved folder', async () => {
         const alice = await member()
-        const inner = newId()
-        const rule = await moveRule(alice, { id: inner })
+        const inner = await makeFolder(alice)
+        const rule = await moveRule(alice, inner)
         const top = itemOf(alice, { name: rule.name, is_folder: true })
-        // In one write, so the folder inside is there when the rule runs
+        // In one write, so the folder is inside when the rule runs
         await alice.connection.write([
             { op: 'insert', collection: ITEMS, row: top },
-            {
-                op: 'insert',
-                collection: ITEMS,
-                row: itemOf(alice, { id: inner, is_folder: true, parent: top.id }),
-            },
+            { op: 'update', collection: ITEMS, id: inner.id, set: { parent: top.id } },
         ])
         expect(await runOf(alice, rule)).toMatchObject({
             status: 'error',
@@ -328,6 +336,75 @@ describe('the action that moves a file', () => {
         await server.jobs.drain({ withinMs: 120_000 })
         expect(await runOf(alice, rule)).toMatchObject({ status: 'ok' })
         expect(await parentOf(file)).toBeNull()
+    })
+})
+
+// So that no rule is saved that its run refuses
+describe('the save of a rule with a folder', () => {
+    test('refuses a folder that the person can only read', async () => {
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(bob)
+        await share(bob, folder, alice, 'viewer')
+        await expect(moveRule(alice, folder)).rejects.toMatchObject(FOLDER_REFUSED)
+    })
+
+    test('refuses a folder in the trash', async () => {
+        const alice = await member()
+        const top = await makeFolder(alice)
+        const folder = await makeFolder(alice, { parent: top.id })
+        await update(alice, ITEMS, top.id, { trashed_at: Date.now() })
+        await expect(moveRule(alice, folder)).rejects.toMatchObject(FOLDER_REFUSED)
+    })
+
+    // A rule can watch a folder that its owner only reads
+    test('takes a folder that the person reads as a condition, and no file', async () => {
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(bob)
+        await share(bob, folder, alice, 'viewer')
+        const file = await make(alice)
+        const inFolder = (value: string) => ({
+            id: newId(),
+            name: 'rule',
+            scope: 'personal',
+            owner: alice.id,
+            trigger_ref: 'drive:file-added',
+            conditions: {
+                match: 'all',
+                groups: [{ match: 'all', conditions: [{ field: 'parent', op: 'is', value }] }],
+            },
+            actions: [{ uid: 'a', ref: 'core:notify', params: { title: 'New' } }],
+        })
+        await insert(alice, 'core/rules', inFolder(folder.id))
+        await expect(insert(alice, 'core/rules', inFolder(file.id))).rejects.toMatchObject({
+            reason: 'record_unavailable',
+            field: 'conditions.groups.0.conditions.0.value',
+        })
+    })
+
+    test('takes another change of a rule whose folder is read-only now', async () => {
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(bob)
+        await share(bob, folder, alice)
+        const rule = await moveRule(alice, folder)
+        await readOnly(bob, folder)
+        await update(alice, 'core/rules', rule.id, { name: 'renamed' })
+        await update(alice, 'core/rules', rule.id, { enabled: false })
+    })
+
+    // The person who changes an organization rule becomes its owner, and its run has the rights of that person
+    test('refuses a new owner who cannot write the folder, and lets that person turn it off', async () => {
+        const admin = await clients.signIn('admin')
+        const folder = await makeFolder(manager)
+        await share(manager, folder, admin, 'viewer')
+        const rule = await moveRule(manager, folder, 'org')
+        const changed = { match: 'all', groups: [] }
+        await expect(
+            update(admin, 'core/rules', rule.id, { conditions: changed })
+        ).rejects.toMatchObject(FOLDER_REFUSED)
+        await update(admin, 'core/rules', rule.id, { enabled: false })
     })
 })
 

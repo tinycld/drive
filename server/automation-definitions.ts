@@ -8,7 +8,7 @@ const FILE_FIELDS: FieldRef[] = [
     { key: 'mime_type', label: 'Type' },
     'size',
     { key: 'is_folder', label: 'Is a folder' },
-    { key: 'parent', label: 'Folder' },
+    { key: 'parent', label: 'Folder', relationMatch: { is_folder: true } },
 ]
 
 export const definitions: AutomationDefinitions = {
