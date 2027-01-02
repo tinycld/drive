@@ -489,37 +489,6 @@ describe('the tree', () => {
         expect((await bob.move('Team/Mine', 'Other/Mine')).status).toBe(403)
     })
 
-    // Such a folder is in the tree of its document, here the tree of Carol
-    test('a MOVE into and out of a folder attached to a document follows that tree', async () => {
-        const alice = await computer()
-        const bob = await computer()
-        const carol = await computer()
-        const top = await makeFolder(carol.user, { name: 'Of Carol' })
-        await share(carol.user, top, alice.user, 'editor')
-        await share(carol.user, top, bob.user, 'editor')
-        const doc = await make(alice.user, { name: 'Document', parent: top.id })
-        const target = await makeFolder(alice.user, { name: 'Attached', attached_to: doc.id })
-        const plain = await makeFolder(alice.user, { name: 'Plain' })
-        for (const item of [plain, target]) await share(alice.user, item, bob.user, 'editor')
-        await alice.send('MKCOL', 'Plain/Mixed')
-        await bob.put('Plain/Mixed/Of Bob.txt', 'bob')
-        await alice.put('Plain/Outside.txt', 'alice')
-        await alice.put('Attached/Inside.txt', 'alice')
-        await alice.put('Of Carol/Beside.txt', 'alice')
-        await alice.send('MKCOL', 'Own')
-        await server.jobs.idle()
-        const moved = async (who: typeof alice, from: string, to: string) =>
-            (await who.move(from, to)).status
-        expect(await moved(alice, 'Plain/Mixed', 'Attached/Mixed')).toBe(403)
-        expect((await named(carol.user, 'Of Bob.txt')).length).toBe(0)
-        expect(await moved(bob, 'Plain/Outside.txt', 'Attached/Outside.txt')).toBe(403)
-        expect(await moved(bob, 'Attached/Inside.txt', 'Plain/Inside.txt')).toBe(403)
-        // `Of Carol` and the attached folder are one tree
-        expect(await moved(bob, 'Attached/Inside.txt', 'Of Carol/Inside.txt')).toBe(201)
-        expect(await moved(bob, 'Of Carol/Beside.txt', 'Attached/Beside.txt')).toBe(201)
-        expect(await moved(alice, 'Own', 'Attached/Own')).toBe(201)
-    })
-
     test('a copy that runs is in no list', async () => {
         const alice = await computer()
         const folder = await makeFolder(alice.user, { name: 'Source' })

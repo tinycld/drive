@@ -52,17 +52,6 @@ function database(sql: string) {
     }
 }
 
-function found(sql: string) {
-    const [path] = globSync('*/db/data.sqlite', { cwd: temporary })
-    const db = new DatabaseSync(join(temporary, String(path)))
-    try {
-        db.exec('PRAGMA busy_timeout = 20000')
-        return db.prepare(sql).all()
-    } finally {
-        db.close()
-    }
-}
-
 const member = () => clients.signIn('member')
 
 const itemOf = (owner: SignedInClient, values: Row = {}): Row & { id: string } => ({
@@ -289,96 +278,6 @@ describe('the action that moves a file', () => {
         await server.jobs.drain({ withinMs: 172_800_000 })
         return { run: await runOf(alice, rule), folder, team, out }
     }
-
-    // The rows must be right at the commit, with no help of a job that comes later
-    test('into a folder attached to a document keeps the rows of the normal write', async () => {
-        const alice = await member()
-        const carol = await member()
-        const top = await makeFolder(carol)
-        await share(carol, top, alice)
-        const doc = await make(alice, { parent: top.id })
-        const target = await makeFolder(alice, { attached_to: doc.id })
-        const rule = await moveRule(alice, target)
-        const tree = async (name: string) => {
-            const folder = await makeFolder(alice, { name, parent: top.id })
-            const below = await make(alice, { parent: folder.id })
-            return { folder, below }
-        }
-        await server.jobs.idle()
-        database(`CREATE TRIGGER later_spread AFTER INSERT ON _jobs
-            WHEN NEW.name IN ('drive.spread-tree', 'drive.mark-tree')
-            BEGIN UPDATE _jobs SET run_at = run_at + 86400000 WHERE id = NEW.id; END`)
-        const single = await tree(`Single ${newId()}`)
-        const ofRule = await tree(rule.name)
-        // The items below get their rows of the create at once. The rule runs as a job
-        expect(await runOf(alice, rule)).toMatchObject({ status: 'ok' })
-        await alice.connection.write([
-            { op: 'update', collection: ITEMS, id: single.folder.id, set: { parent: target.id } },
-        ])
-        const grants = (item: { id: string }) => [
-            ...found(`SELECT user, role, can_write, hidden FROM drive_access
-                WHERE item = '${item.id}' ORDER BY user`),
-        ]
-        const [folder, below] = [grants(ofRule.folder), grants(ofRule.below)]
-        database('DROP TRIGGER later_spread')
-        expect(await parentOf(ofRule.folder)).toBe(target.id)
-        expect(folder).toEqual(grants(single.folder))
-        expect(below).toEqual(grants(single.below))
-    })
-
-    /** A folder attached to a document of Carol's tree, which Alice can write. */
-    async function attachedFolder() {
-        const alice = await member()
-        const carol = await member()
-        const top = await makeFolder(carol)
-        await share(carol, top, alice)
-        const doc = await make(alice, { parent: top.id })
-        const target = await makeFolder(alice, { attached_to: doc.id })
-        return { alice, carol, top, target }
-    }
-
-    test('into an attached folder refuses a folder with files of another person', async () => {
-        const { alice, carol, target } = await attachedFolder()
-        const bob = await member()
-        const rule = await moveRule(alice, target)
-        const theirs = newId()
-        // The file of Bob, and the row of Alice as the owner of the tree, come with the folder: the rule runs at once
-        database(`CREATE TRIGGER with_file AFTER INSERT ON drive_items WHEN NEW.name = '${rule.name}'
-            BEGIN
-                INSERT INTO drive_items (id, name, is_folder, parent, owner, size)
-                    VALUES ('${theirs}', 'of Bob', 0, NEW.id, '${bob.id}', 0);
-                INSERT INTO drive_access (id, item, share, user, role, can_write, hidden)
-                    VALUES ('${newId()}', '${theirs}', NULL, '${alice.id}', 'owner', 1, 0);
-            END`)
-        const folder = await makeFolder(alice, { name: rule.name })
-        const run = await runOf(alice, rule)
-        database('DROP TRIGGER with_file')
-        expect(run).toMatchObject({
-            status: 'error',
-            message: 'This folder has files of other people. Move them out first.',
-        })
-        expect(await parentOf(folder)).toBeNull()
-        expect(
-            found(`SELECT 1 FROM drive_access WHERE item = '${theirs}' AND user = '${carol.id}'`)
-        ).toEqual([])
-    })
-
-    test('of another person moves a file into and out of an attached folder only in its tree', async () => {
-        const { alice, carol, top, target } = await attachedFolder()
-        const bob = await member()
-        const plain = await makeFolder(alice)
-        for (const item of [plain, target]) await share(alice, item, bob)
-        await share(carol, top, bob)
-        const result = async (from: { id: string }, to: { id: string }) => {
-            const rule = await moveRule(bob, to)
-            const file = await make(alice, { name: rule.name, parent: from.id })
-            const run = await runOf(bob, rule)
-            return [run?.status, await parentOf(file)]
-        }
-        expect(await result(plain, target)).toEqual(['error', plain.id])
-        expect(await result(target, plain)).toEqual(['error', target.id])
-        expect(await result(target, top)).toEqual(['ok', top.id])
-    })
 
     // The write of the action has full authority, which has no bound of its own. The action takes the rows away in its
     // transaction, so its bound is that of `drive.moveTree`

@@ -296,24 +296,17 @@ function grantsOf(items: readonly { id: string }[], names: ReadonlyMap<unknown, 
     )
 }
 
-/** A folder attached to a document of Carol's tree, which Alice can write. */
-async function attachedFolder() {
-    const alice = await clients.signIn('member')
-    const carol = await clients.signIn('member')
-    const top = await make(carol)
-    await share(carol, top, alice)
-    const doc = await make(alice, { parent: top.id, is_folder: false })
-    const target = await make(alice, { attached_to: doc.id })
-    return { alice, carol, top, target }
-}
-
-// The owner of the tree of such a folder is that of its document
-describe('a folder that is attached to a document', () => {
-    /** Items of each kind that one list can have, and that go to the attached folder. */
+// Items of each kind that one list can have, and that go into a folder of the tree of Carol
+describe('a mixed list', () => {
     async function mixed() {
-        const { alice, carol, top, target } = await attachedFolder()
+        const alice = await clients.signIn('member')
         const bob = await clients.signIn('member')
+        const carol = await clients.signIn('member')
         const dave = await clients.signIn('member')
+        const top = await make(carol)
+        await share(carol, top, alice)
+        await share(carol, top, bob)
+        const target = await make(alice, { parent: top.id })
         const root = await make(alice)
         await share(alice, root, bob)
         const own = await make(alice, { is_folder: false })
@@ -322,17 +315,26 @@ describe('a folder that is attached to a document', () => {
         const shared = await make(alice, { is_folder: false })
         await share(alice, shared, dave)
         const fromAbove = await make(alice, { parent: root.id, is_folder: false })
+        // Another person's item moves only inside the tree of its owner: here that of Carol
+        const ofBob = await make(bob, { parent: top.id, is_folder: false })
+        const doc = await make(alice, { is_folder: false })
+        await share(alice, doc, dave)
+        const attached = await make(alice, { attached_to: doc.id, is_folder: false })
+        const held = await make(alice, { attached_to: doc.id, parent: root.id, is_folder: false })
         await server.jobs.idle()
-        const items = { own, folder, shared, fromAbove, inside, root, top }
+        const items = { own, folder, shared, fromAbove, ofBob, attached, held, inside }
         const people = { alice, bob, carol, dave }
         const names = new Map<unknown, string>(
-            Object.entries({ ...items, ...people }).map(([name, { id }]) => [id, name])
+            Object.entries({ ...items, ...people, root, top, doc }).map(([name, { id }]) => [
+                id,
+                name,
+            ])
         )
-        const list = [own, folder, shared, fromAbove]
-        return { alice, target, list, all: [...list, inside], names }
+        const { inside: _, ...listed } = items
+        return { alice, target, list: Object.values(listed), all: Object.values(items), names }
     }
 
-    test('gets from a list the rows that single writes give', async () => {
+    test('gets the rows that single writes give', async () => {
         const single = await mixed()
         for (const item of single.list) {
             await single.alice.connection.write([
@@ -343,90 +345,6 @@ describe('a folder that is attached to a document', () => {
         await move(list.alice, list.list, list.target)
         await server.jobs.idle()
         expect(grantsOf(list.all, list.names)).toEqual(grantsOf(single.all, single.names))
-    })
-
-    const ways = [
-        [
-            'a normal write',
-            (user: SignedInClient, item: { id: string }, parent: { id: string }) =>
-                user.connection.write([
-                    { op: 'update', collection: ITEMS, id: item.id, set: { parent: parent.id } },
-                ]),
-        ],
-        [
-            'drive.moveTree',
-            (user: SignedInClient, item: { id: string }, parent: { id: string }) =>
-                move(user, [item], parent),
-        ],
-    ] as const
-
-    describe.each(ways)('by %s', (_, put) => {
-        test('does not take a folder with files of another person', async () => {
-            const { alice, carol, target } = await attachedFolder()
-            const bob = await clients.signIn('member')
-            const mine = await make(alice)
-            await share(alice, mine, bob)
-            const theirs = await make(bob, { parent: mine.id, is_folder: false })
-            await server.jobs.idle()
-            await expect(put(alice, mine, target)).rejects.toMatchObject({
-                reason: 'folder_has_others_items',
-            })
-            await server.jobs.idle()
-            expect(rightsOf(carol, mine, theirs)).toEqual([[], []])
-        })
-
-        test('takes a folder of the owner with own files', async () => {
-            const { alice, carol, target } = await attachedFolder()
-            const mine = await make(alice)
-            const below = await make(alice, { parent: mine.id, is_folder: false })
-            await server.jobs.idle()
-            await put(alice, mine, target)
-            await server.jobs.idle()
-            expect(rightsOf(carol, mine, below)).toEqual([[0], [0]])
-        })
-
-        test('lets another person move an item only inside the tree of its owner', async () => {
-            const { alice, carol, top, target } = await attachedFolder()
-            const bob = await clients.signIn('member')
-            const plain = await make(alice)
-            for (const item of [plain, target]) await share(alice, item, bob)
-            await share(carol, top, bob)
-            const outside = await make(alice, { parent: plain.id, is_folder: false })
-            const inside = await make(alice, { parent: target.id, is_folder: false })
-            const inTop = await make(alice, { parent: top.id, is_folder: false })
-            await server.jobs.idle()
-            const refused = { reason: 'no_such_folder' }
-            await expect(put(bob, outside, target)).rejects.toMatchObject(refused)
-            await expect(put(bob, inside, plain)).rejects.toMatchObject(refused)
-            // The attached folder and `top` are in the tree of Carol
-            await put(bob, inside, top)
-            await put(bob, inTop, target)
-        })
-    })
-
-    test('gives the row of the owner of that tree away when an item leaves it', async () => {
-        const { alice, carol, top, target } = await attachedFolder()
-        const tree = async () => {
-            const folder = await make(alice, { parent: target.id })
-            const below = await make(alice, { parent: folder.id, is_folder: false })
-            return { folder, below }
-        }
-        const single = await tree()
-        const list = await tree()
-        await server.jobs.idle()
-        // With no share of the tree, only the row of its owner says where the items are
-        const [grant] = rows(`SELECT id FROM drive_shares WHERE item = '${top.id}'`)
-        await carol.connection.write([
-            { op: 'delete', collection: 'drive/shares', id: String(grant?.id) },
-        ])
-        expect(rightsOf(carol, single.folder, single.below)).toEqual([[0], [0]])
-        await alice.connection.write([
-            { op: 'update', collection: ITEMS, id: single.folder.id, set: { parent: null } },
-        ])
-        await move(alice, [list.folder], null)
-        for (const { folder, below } of [single, list]) {
-            expect(rightsOf(carol, folder, below)).toEqual([[], []])
-        }
     })
 })
 

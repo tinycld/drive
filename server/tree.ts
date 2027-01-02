@@ -114,22 +114,15 @@ export async function placeOf(
 }
 
 /**
- * What the item `source` and all above it say about an item in it, or attached to it. An attached folder is in the tree
- * of its document. Each write of rows takes the owner of the tree from here.
- */
-export const placeAbove = (db: Pick<Tx, 'sql'>, source: string) =>
-    placeOf(db, source, { viaDocument: true })
-
-/**
  * The owner of the tree of an item in the folder `parent`, for the rows and for the checks of a move: in the root, the
- * owner of the item.
+ * owner of the item. No folder is attached to a document, so the folders above it say all
  */
 export async function ownerOfRows(
     db: Pick<Tx, 'sql'>,
     parent: string | null | undefined,
     own: string
 ) {
-    return parent ? ((await placeAbove(db, parent)).owner ?? own) : own
+    return parent ? ((await placeOf(db, parent, {})).owner ?? own) : own
 }
 
 /**
@@ -146,7 +139,7 @@ export async function placeOfWritten(
 ): Promise<Place> {
     const source = item.attached_to || item.parent
     const above = source
-        ? await placeAbove(db, source)
+        ? await placeOf(db, source, { viaDocument: true })
         : { owner: item.owner ?? null, trashRoot: null }
     const isOwnRoot = Boolean(item.trashed_at) && !item.trashed_root
     return isOwnRoot ? { ...above, trashRoot: item.id } : above

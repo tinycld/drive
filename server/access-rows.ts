@@ -37,6 +37,14 @@ import { enqueueMarks, enqueueSpread } from './tree-jobs'
 
 const noFolder = () => reject('no_such_folder', 'This folder does not exist.', { field: 'parent' })
 const noItem = () => reject('no_such_item', 'This file does not exist.', { field: 'attached_to' })
+const attachedFolder = () =>
+    reject(
+        'attached_folder',
+        'A folder cannot be attached, and nothing can be attached to a folder.',
+        {
+            field: 'attached_to',
+        }
+    )
 const folderInTrash = () =>
     reject('parent_in_trash', 'This folder is in the trash.', { field: 'parent' })
 const itemInTrash = () => reject('item_in_trash', 'This is in the trash. Restore it first.')
@@ -71,6 +79,13 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
         for (const above of [record.parent, record.attached_to]) {
             if (above && !isOfServer(user) && (await isInTrash(db, above))) throw folderInTrash()
         }
+    }
+    // For each authority, and after the checks of the rights: a stranger learns nothing of the document. Only a file is
+    // attached, and only to a file. A guard holds both fields after the create
+    if (record.attached_to) {
+        const fields = ['is_folder'] as const
+        const document = await db.get('drive/items', record.attached_to, { fields })
+        if (record.is_folder || document?.is_folder) throw attachedFolder()
     }
     // A size with no file would fill a storage limit with bytes that are not there
     if (!record.file) record.size = 0
@@ -246,8 +261,7 @@ async function keepInTree(
     item: { id: string; parent?: string | null },
     old: { owner: string; parent?: string | null; is_folder?: boolean }
 ) {
-    // An item in the root is the top of its own tree. The same tree as for the rows: else a move gives rows of a tree
-    // that this check did not see
+    // An item in the root is the top of its own tree
     const before = await ownerOfRows(db, old.parent, old.owner)
     const after = await ownerOfRows(db, item.parent, old.owner)
     if (userId !== old.owner) {
@@ -340,12 +354,9 @@ async function ownerBefore(db: Tx, parent: string, { oldParents }: Write, own: s
     let id = parent
     while (!seen.has(id)) {
         seen.add(id)
-        const fields = ['owner', 'parent', 'attached_to'] as const
-        const folder = await db.get('drive/items', id, { fields })
+        const folder = await db.get('drive/items', id, { fields: ['owner', 'parent'] as const })
         if (folder === null) break
-        // As `placeAbove`: an attached item is in the tree of its document
-        const above =
-            folder.attached_to || (oldParents.has(id) ? oldParents.get(id) : folder.parent)
+        const above = oldParents.has(id) ? oldParents.get(id) : folder.parent
         if (!above) return folder.owner
         id = above
     }

@@ -314,29 +314,20 @@ describe('a write of `drive.moveTree`', () => {
     })
 
     // The rights of an attached item come from its document, so its move takes no row
-    test('does not count the rows of an attached folder that moves', async () => {
-        const alice = await clients.signIn('member')
-        const bob = await clients.signIn('member')
+    test('does not count the rows of an attached file that moves', async () => {
+        // The folder takes all that the bound of a list with two items has left
+        const most = MOST_SHARED_IN_A_TREE_MOVE - SHARED_FOR_A_FOLDER
+        const { alice, bob, inner } = await large(most)
         const doc = await make(alice, { is_folder: false })
-        // A row that the new folder does not have
+        // A row that the root does not have
         await insert(alice, SHARES, { id: newId(), item: doc.id, user: bob.id, role: 'editor' })
-        const attached = await make(alice, { attached_to: doc.id })
-        const to = await make(alice)
-        fill({
-            folder: attached,
-            count: MOST_SHARED_IN_A_TREE_MOVE + 1,
-            owner: alice,
-            grant: null,
-            reader: bob,
+        const home = await make(alice)
+        const attached = await make(alice, {
+            attached_to: doc.id,
+            parent: home.id,
+            is_folder: false,
         })
-        await expect(call(alice, [attached.id], 'move')).resolves.toEqual({ written: 0 })
-        await expect(
-            alice.connection.call('drive.moveTree', {
-                items: [attached.id],
-                write: 'move',
-                parent: to.id,
-            })
-        ).resolves.toEqual({ written: 1 })
+        await expect(call(alice, [inner.id, attached.id], 'move')).resolves.toEqual({ written: 2 })
     })
 
     test('puts a folder in the trash at its bound', async () => {
@@ -489,39 +480,6 @@ describe('an own folder leaves its tree when the tree has very many files of oth
         const { bob, inner, out } = await crowded()
         await make(bob, { parent: inner.id })
         await expect(out()).rejects.toMatchObject({
-            code: 'rejected',
-            reason: 'folder_has_others_items',
-        })
-    })
-})
-
-describe('a file of another person below an attached folder', () => {
-    test.each([
-        ['few', 5],
-        ['very many', 5_000],
-    ])('keeps its folder in the tree, with %s rows of the owner', async (_name, others) => {
-        const alice = await clients.signIn('member')
-        const bob = await clients.signIn('member')
-        const carol = await clients.signIn('member')
-        const team = await make(alice)
-        await insert(alice, SHARES, { id: newId(), item: team.id, user: bob.id, role: 'editor' })
-        const theirs = await make(bob, { parent: team.id })
-        const folder = await make(alice)
-        const document = await make(alice, { parent: folder.id })
-        const attached = await make(alice, { attached_to: document.id })
-        await server.jobs.idle()
-        await update(alice, ITEMS, theirs.id, { parent: attached.id })
-        const target = await make(carol)
-        await insert(carol, SHARES, {
-            id: newId(),
-            item: target.id,
-            user: alice.id,
-            role: 'editor',
-        })
-        await server.jobs.idle()
-        fill({ folder: team, count: others, owner: bob, grant: null, reader: alice })
-
-        await expect(update(alice, ITEMS, folder.id, { parent: target.id })).rejects.toMatchObject({
             code: 'rejected',
             reason: 'folder_has_others_items',
         })

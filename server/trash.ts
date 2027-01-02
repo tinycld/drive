@@ -13,7 +13,7 @@ import { auditEvent, viaOf } from '@tinycld/core/server/audit'
 import { packageAccessOf, requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { foreignSharedTooOften, MOST_SHARED_IN_A_MOVE } from '@tinycld/drive/shared/limits'
 import { z } from 'zod'
-import { COPY_MARK, countLost, isInTrash, placeAbove, placeOf } from './tree'
+import { COPY_MARK, countLost, isInTrash, placeOf } from './tree'
 
 const DELETE = 'drive.delete-tree'
 // The rows that one transaction deletes
@@ -142,7 +142,7 @@ async function isTooLarge(
     skipped: readonly string[]
 ) {
     const most = MOST_SHARED_IN_A_MOVE
-    const before = (await placeAbove(db, folder.id)).owner ?? folder.owner
+    const before = (await placeOf(db, folder.id, {})).owner ?? folder.owner
     const owners = { before, after: folder.owner }
     return (await countLost(db, folder.id, '', owners, most + 1, skipped)) > most
 }
