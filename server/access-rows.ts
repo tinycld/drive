@@ -1,6 +1,7 @@
 // The writes of the tree: the checks that a rule cannot make, the fields that the server gives, and the rows of
 // `drive/access` that a write changes. A rule for "can write the parent, also through a group" needs two join steps.
 import { hooks, newId, reject, type Tx } from 'ferrobase:server'
+import { packageGrantOf } from '@tinycld/core/server/pkgaccess'
 import {
     MOST_ITEMS_IN_A_TREE_WRITE,
     MOST_SHARED_IN_A_MOVE,
@@ -12,11 +13,13 @@ import { isItemName, NAME_TEXT } from '@tinycld/drive/shared/name'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { isTemplate } from '@tinycld/drive/shared/template-naming'
 import { roleOn } from './access'
+import { mayChange } from './guest-share'
 import { hideLeaves, itemsOf, type ListItem, leavesOf, moveLeaves } from './leaves'
 import { freeNameOf } from './names'
 import { hasOwnerRows } from './owner-rows'
 import {
     type Changed,
+    COPY_MARK,
     giveRights,
     grantsOf,
     hasChildren,
@@ -62,6 +65,19 @@ async function requireFolder(db: Tx, userId: string, folderId: string) {
     if (!folder?.is_folder) throw noFolder()
 }
 
+/**
+ * The folder is of a WebDAV copy that this person makes. Its rows of `drive/access` are hidden, so `roleOn` gives a
+ * guest, who does not own the copy, no role there
+ */
+async function isRunningCopy(db: Tx, folderId: string | null | undefined, userId: string) {
+    if (!folderId) return false
+    const fields = ['is_folder', 'trashed_at', 'created_by'] as const
+    const folder = await db.get('drive/items', folderId, { fields })
+    return Boolean(
+        folder?.is_folder && folder.trashed_at === COPY_MARK && folder.created_by === userId
+    )
+}
+
 async function requireDocument(db: Tx, userId: string, itemId: string) {
     const role = await roleOn(db, { id: userId }, itemId)
     if (role === null || !canWrite(role)) throw noItem()
@@ -74,6 +90,23 @@ function requireName(name: string, user: { session: { kind: string } } | null) {
     }
 }
 
+/**
+ * What a guest with no row of a level makes belongs to the owner of the top folder, who also pays its storage. The guest
+ * keeps the role of the share on it by the rows of `drive/access`. The rights of an attached item come from its
+ * document, so a folder beside it must be in the same tree
+ */
+async function ownerForGuest(
+    db: Tx,
+    { parent, attached_to }: { parent?: string | null; attached_to?: string | null }
+) {
+    const ownerAbove = async (item: string) =>
+        (await placeOf(db, item, { viaDocument: true })).owner
+    const above = attached_to || parent
+    const owner = above ? await ownerAbove(above) : null
+    if (!owner || (parent && (await ownerAbove(parent)) !== owner)) throw noFolder()
+    return owner
+}
+
 hooks.before('drive/items', 'create', async ({ record, user, authority, db }) => {
     if (authority === 'user') {
         // With no caller (`db.as` in a job), the create rule holds `owner` to the user of the write
@@ -83,8 +116,13 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
         record.created_by = writer
         record.created_at = Date.now()
         record.updated = record.created_at
-        if (record.parent) await requireFolder(db, writer, record.parent)
+        const isInOwnCopy = isOfServer(user) && (await isRunningCopy(db, record.parent, writer))
+        if (record.parent && !isInOwnCopy) await requireFolder(db, writer, record.parent)
         if (record.attached_to) await requireDocument(db, writer, record.attached_to)
+        // Before the name: a name is free for the owner
+        if ((await packageGrantOf(db, { id: writer }, 'drive')) === 'shared') {
+            record.owner = await ownerForGuest(db, record)
+        }
         for (const above of [record.parent, record.attached_to]) {
             if (above && !isOfServer(user) && (await isInTrash(db, above))) throw folderInTrash()
         }
@@ -126,12 +164,22 @@ interface Change {
 const isMove = ({ record, old }: Change) => (record.parent || null) !== (old.parent || null)
 const isRestore = ({ record, old }: Change) => Boolean(old.trashed_at) && !record.trashed_at
 
+/**
+ * A guest with no row of a level moves an item only to a folder with an editor share, never to the root, also an item
+ * that they own. Each move of a person comes here: a client write, `drive.moveTree` and a WebDAV MOVE
+ */
+async function requireSharedTarget(db: Tx, userId: string, parent: string | null | undefined) {
+    if ((await packageGrantOf(db, { id: userId }, 'drive')) !== 'shared') return
+    if (!(await mayChange(db, userId, parent))) throw noFolder()
+}
+
 async function checkMove(db: Tx, change: Change) {
     const { record, old, user, byUser } = change
     if (byUser) {
         // With no caller, nothing says who writes
         if (user === null) throw noFolder()
         if (record.parent) await requireFolder(db, user.id, record.parent)
+        await requireSharedTarget(db, user.id, record.parent)
     }
     // For each authority: no code may detach a tree
     if (record.parent) await placeOf(db, record.parent, { moved: record.id })

@@ -18,6 +18,7 @@ export default defineManifest({
             documentKinds: 'client/document-kinds#DriveDocumentKinds',
         },
         slots: {
+            'core.guestShares': 'client/guest-shares',
             'core.packageKey': 'client/package-key',
             'core.notifyEvents': 'client/notify-events',
             'core.notificationTypes': 'client/notification-types',

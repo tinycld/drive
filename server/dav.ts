@@ -2,12 +2,13 @@
 // kind `server`, so the rules and the hooks of drive hold there too. This file gives it the fields of an item, and the
 // checks that it makes before a write.
 import { db, files, registries } from 'ferrobase:server'
-import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
+import { packageGrantOf } from '@tinycld/core/server/pkgaccess'
 import { type RoomDb, storageRoom } from '@tinycld/core/server/quota/storage-room'
 import { MOST_SHARED_IN_A_TRASH, sharedTooOften } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
-import { countShown } from './tree'
+import { mayChange } from './guest-share'
+import { countShown, placeOf } from './tree'
 import { keepVersion, newestHolds } from './versions'
 
 registries.provide('dav.files', {
@@ -64,11 +65,26 @@ async function askRoom(roomDb: RoomDb, owner: string) {
     return room.hasRoom ? ok : refuse(507, STORAGE_FULL)
 }
 
+/**
+ * Whether the user can write `item`: with full access, or a guest with an editor share of it. Then `payer` is the owner
+ * of a new item below it. Null when the write itself is refused, and no version comes first.
+ */
+async function writerOf(user: string, item: string | null) {
+    const grant = await packageGrantOf(db, { id: user }, 'drive')
+    if (grant === 'full') return { payer: async () => user }
+    // Hidden rows too, for the folders of a COPY that runs. A trashed item is not there for a file client
+    const isShared =
+        grant === 'shared' && item && (await mayChange(db, user, item, { hiddenToo: true }))
+    if (!item || !isShared) return null
+    const payer = async () => (await placeOf(db, item, { viaDocument: true })).owner ?? user
+    return { payer }
+}
+
 async function beforeWrite(roomDb: RoomDb, { user, resource, create, set }: Write) {
-    // With no full access, the write itself is refused, and no version comes first
-    if ((await packageAccessOf(db, { id: user }, 'drive')) !== 'full') return ok
+    const writer = await writerOf(user, resource)
+    if (writer === null) return ok
     // With `create`, `resource` is the folder of the new item. A COPY asks for each of its files
-    if (create || !resource) return set.is_folder ? ok : askRoom(roomDb, user)
+    if (create || !resource) return set.is_folder ? ok : askRoom(roomDb, await writer.payer())
     const old = await db.get('drive/items', resource, {
         fields: ['name', 'parent', 'file', 'owner'] as const,
     })
@@ -84,7 +100,7 @@ async function beforeWrite(roomDb: RoomDb, { user, resource, create, set }: Writ
 /** The write refuses such a tree too (`server/tree.ts`), but a file client then gets no text. */
 async function beforeDelete(user: string, item: string) {
     // The count says how often the files are shared. A person who may not delete gets the answer of the write
-    if ((await packageAccessOf(db, { id: user }, 'drive')) !== 'full') return ok
+    if ((await writerOf(user, item)) === null) return ok
     const role = await roleOn(db, { id: user }, item)
     if (role === null || !canWrite(role)) return ok
     const most = MOST_SHARED_IN_A_TRASH

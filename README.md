@@ -19,6 +19,15 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - An own item in a folder that the owner cannot read (after an offboard, or when a share of an editor ended) shows in My Files. The app gets the ids with `drive.strayItems` (at most 500) when My Files opens. So a right that ends while the page is open shows only after the next opening.
 - A person with the level `none` in drive reads nothing of drive. Each read rule has `mayReadPackage('drive')`, and `roleOn` gives null. An owner and an admin read as before.
 
+## Guests
+
+For a guest with no row of a level the share is the grant. The slot `core.guestShares` and `server/guest-share.ts` say what a share permits; only a row of `drive/access` counts, so not a group and not an own item that nobody shared.
+
+- A viewer changes nothing. A viewer has the own star and last view, and can leave the share.
+- An editor writes items, versions and the trash below the share, and creates below a shared folder, never in the root. `server/access-rows.ts` gives a new item to the owner of the top folder, who pays its storage; `created_by` is the guest.
+- Closed: share, link, invite, restore and delete for good.
+- A file that a guest uploads and no item holds counts for nobody, until the server removes it.
+
 ## The tree and the trash
 
 - The rows of `drive/access` that a write takes away go in that write. Jobs only add rows: `drive.spread-tree` gives the items below a new share or a moved folder their rows. `shares.spread_at` is null until it is done.
@@ -102,7 +111,7 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - A code mail counts against the mail limit of a package (`mail.packageSendsPerMinute`, 30 a minute). So all links together send at most 30 codes in a minute, and the invite mails use the same limit.
 - An open link gives its role to each person who proves an address. To remove a guest for good, remove the share, and also close the link or make it view only. To lower the access of a guest for good, change the share, and also lower the role of the link. Only the owner of the file can close its link, also when the file is in a folder of another person.
 - The server keeps no address of a deleted user. So the address of a removed person makes a new guest, with this share only.
-- A guest has no write of the collections of drive: the level of a guest with no row is `none` for writes. A guest with a row of the level `none` in drive gets the share and a session, and reads nothing of drive.
+- A guest with no row of a level writes what the role of the share permits (see "Guests" below). A guest with a row of the level `none` in drive gets the share and a session, and reads nothing of drive.
 - A package that has the text of a document (text, calc) decides what its own collections give a guest.
 
 ## The zip

@@ -328,7 +328,7 @@ describe('a peer of drive', () => {
         expect(await roleOf(inGroup, item)).toBe('editor')
         const seats = await rows(manager, 'group_members')
         expect(seats.map(row => row.id)).toContain(seat)
-        // With full access to both packages, only the rules refuse
+        // With full access to both packages, only the right on the item refuses
         for (const pkg of ['drive', 'drivestub']) {
             const row = { id: newId(), user: guest.id, pkg, access: 'full' }
             await insert(manager, 'core/org_pkg_access', row)
@@ -338,7 +338,9 @@ describe('a peer of drive', () => {
         expect(await commentIds(guest)).not.toContain(comment.id)
         expect(await roleOf(guest, item)).toBeNull()
         await expect(update(guest, ITEMS, item.id, { name: 'No' })).rejects.toMatchObject(unseen)
-        await expect(make(guest, { parent: item.id })).rejects.toMatchObject(denied)
+        // A guest with the level `full` can create in drive, so the right on the folder refuses
+        const noFolder = { code: 'rejected', reason: 'no_such_folder' }
+        await expect(make(guest, { parent: item.id })).rejects.toMatchObject(noFolder)
         await expect(insert(guest, COMMENTS, commentOn(item))).rejects.toMatchObject(denied)
     })
 })
@@ -664,6 +666,27 @@ describe('the kinds of documents of a peer', () => {
         await expect(
             callAs(owner, 'drive.newDocument', { type: TYPE, name: 'broken' })
         ).rejects.toMatchObject({ reason: 'document_not_made' })
+    })
+
+    test('a guest makes a new document only in a folder with an editor share', async () => {
+        const owner = await member()
+        const editor = await clients.signIn('guest')
+        const viewer = await clients.signIn('guest')
+        const folder = await make(owner, { is_folder: true })
+        await share(owner, folder, { user: editor.id, role: 'editor' })
+        await share(owner, folder, { user: viewer.id })
+        const into = { type: TYPE, name: 'Plan', parent: folder.id }
+        const noAccess = { code: 'rejected', reason: 'package_no_access' }
+
+        await expect(callAs(viewer, 'drive.newDocument', into)).rejects.toMatchObject(noAccess)
+        const top = callAs(editor, 'drive.newDocument', { type: TYPE, name: 'Top' })
+        await expect(top).rejects.toMatchObject(noAccess)
+        const { item } = await callAs(editor, 'drive.newDocument', into)
+
+        expect(await itemNow(owner, { id: String(item) })).toMatchObject({
+            owner: owner.id,
+            created_by: editor.id,
+        })
     })
 
     test('a version shows with the render of its kind', async () => {
