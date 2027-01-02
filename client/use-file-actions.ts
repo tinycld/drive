@@ -53,7 +53,7 @@ export function useFileActions(
 
     const isListed = record !== undefined && !record.trashed_at
     const canEdit = isListed && rights.canEdit
-    const canCopy = isListed && rights.canWrite && !record.is_folder
+    const canCopy = isListed && rights.canMake && !record.is_folder
     const isPlaceKnown =
         record !== undefined && (!record.parent || folder !== undefined || isFolderHidden)
 

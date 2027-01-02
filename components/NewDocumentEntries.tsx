@@ -2,6 +2,7 @@ import { Menu } from '@tinycld/core/client/ui/menu'
 import { LayoutTemplate } from 'lucide-react-native'
 import { View } from 'react-native'
 import { useTemplates } from '../client/use-templates'
+import { useDriveLevel } from '../hooks/use-drive-rights'
 import { allowedKinds, type PeerKind, usePeerActionsStore } from '../lib/peer-actions'
 import { useItemDialogStore } from '../stores/item-dialog-store'
 
@@ -40,9 +41,11 @@ function KindEntries({
 // With no template of the kind, there is no entry. A load that failed is not "no template"
 function TemplateEntry({ kind, parent }: { kind: PeerKind; parent: string | null }) {
     const openDialog = useItemDialogStore(s => s.open)
+    // A document from a template is a copy, which a guest cannot make
+    const { canMake } = useDriveLevel()
     const { templateExtension: extension, type } = kind
     const { templates, isLoading, isError } = useTemplates(extension && { extension, type })
-    if (isLoading) return null
+    if (!canMake || isLoading) return null
     // The marker lets a spec know that the list is empty and not still on its way
     if (templates.length === 0 && !isError) return <View testID="drive-templates-none" />
     return (

@@ -17,6 +17,7 @@ import { undoTrash } from '../lib/undo-trash'
 import schema from '../schema'
 import { useItemDialogStore } from '../stores/item-dialog-store'
 import { tracked } from '../stores/tree-job-store'
+import { useDriveLevel } from './use-drive-rights'
 import { useRestore } from './use-restore'
 import { useSaveItems } from './use-save-items'
 import { queuedInClient, useTreeWrite } from './use-tree-write'
@@ -41,9 +42,11 @@ export function useItemActions() {
     const db = useDb()
     const treeWrite = useTreeWrite()
     const save = useSaveItems()
+    const { isGuest } = useDriveLevel()
 
     const planOf = (items: readonly ActionItem[], treeOwned: ReadonlySet<string>) =>
-        trashPlan(items, userId, treeOwned)
+        // A guest restores nothing, also not an item that has them as owner for a moment
+        trashPlan(items, isGuest ? '' : userId, treeOwned)
     const undo = useMutation({
         mutationFn: (plan: ReturnType<typeof planOf>) => {
             const ids = [...plan.own, ...plan.tree].map(item => item.id)

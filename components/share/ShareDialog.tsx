@@ -25,7 +25,7 @@ import { PeopleList } from './PeopleList'
 function useShareRights(item: ActionItem) {
     const { userId } = useFerrobase()
     const { role } = useCurrentRole()
-    const { canWrite } = useDriveRights(null)
+    const { canMake: canWrite } = useDriveRights(null)
     const isOwn = item.ownerId === userId
     return {
         userId: userId ?? '',

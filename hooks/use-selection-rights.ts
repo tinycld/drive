@@ -1,10 +1,10 @@
 import { useFerrobase, usePackage } from '@ferrobase/client/react'
 import { and, eq, inArray } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
-import { usePkgAccess } from '@tinycld/core/client/lib/use-pkg-access'
 import { accessChunks } from '../lib/access-chunks'
 import { inAny } from '../lib/in-any'
 import schema from '../schema'
+import { useDriveLevel } from './use-drive-rights'
 import type { DriveItem } from './use-items'
 import { useItemsAccess } from './use-items-access'
 
@@ -40,13 +40,14 @@ function useOwnShares(ids: string[]) {
 
 /** What the user can do with all the selected items. An action that one item does not permit is not there. */
 export function useSelectionRights(items: readonly DriveItem[]) {
-    const canWrite = usePkgAccess('drive') === 'full'
+    const { isGuest, canMake, canChange } = useDriveLevel()
     const { userId } = useFerrobase()
-    const others = items.filter(item => item.ownerId !== userId).map(item => item.id)
+    // For a guest only a share gives a right, also on an item that has them as owner for a moment
+    const isOwn = (item: DriveItem) => !isGuest && item.ownerId === userId
+    const others = items.filter(item => !isOwn(item)).map(item => item.id)
     const { writable, treeOwned } = useItemsAccess(others)
     const shares = useOwnShares(others)
 
-    const isOwn = (item: DriveItem) => item.ownerId === userId
     // Only a share of an item itself with the person can end
     const shareOf = new Map(shares.map(share => [share.item, share.id]))
     const shareIds = items.flatMap(item => {
@@ -54,8 +55,9 @@ export function useSelectionRights(items: readonly DriveItem[]) {
         return share ? [share] : []
     })
     return {
-        canWrite,
-        canEdit: canWrite && items.every(item => isOwn(item) || writable.has(item.id)),
+        canMake,
+        canChange,
+        canEdit: canChange && items.every(item => isOwn(item) || writable.has(item.id)),
         /** Each item is of the user, or is in a tree of the user. */
         isTreeOwner: items.every(item => isOwn(item) || treeOwned.has(item.id)),
         shareIds: items.length > 0 && shareIds.length === items.length ? shareIds : null,
