@@ -1,6 +1,5 @@
-// One drag at a time, from its start to its drop. All that the drag needs is here and in the store, not in the component
-// of its row. On a device the touch events still go to the view of that row, so the list keeps it (`held-window.ts`),
-// and a row that is removed all the same ends its drag (`use-row-hold.ts`)
+// One drag at a time, from its start to its drop. A row can leave the screen during the drag, so all the drag needs is
+// here and in the store, not in the component of the row
 import { Platform, type ViewInstance } from 'react-native'
 import type { DriveItem } from '../../hooks/use-items'
 import type { ActionItem } from '../../lib/action-item'
