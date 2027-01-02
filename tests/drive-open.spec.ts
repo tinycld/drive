@@ -68,7 +68,9 @@ test('a file with an opener opens in its app, and the menu still has the preview
     await expect(page.getByText('The stub opened plan.stub')).toBeVisible()
     await expect(preview(page)).toHaveCount(0)
 
-    await item(page, 'plan.stub').getByRole('button', { name: 'More actions' }).click()
+    await item(page, 'plan.stub')
+        .getByRole('button', { name: 'More actions for plan.stub' })
+        .click()
     await expect(page.getByRole('menuitem', { name: 'Open in Stub' })).toBeVisible()
 })
 
@@ -77,7 +79,9 @@ test('a package that fails does not break the menu or the open', async ({ page, 
     await chooseFiles(page, [stubFile('throws-check.stub'), stubFile('throws-open.stub')])
     await expect(item(page, 'throws-open.stub')).toBeVisible()
 
-    await item(page, 'throws-check.stub').getByRole('button', { name: 'More actions' }).click()
+    await item(page, 'throws-check.stub')
+        .getByRole('button', { name: 'More actions for throws-check.stub' })
+        .click()
     await expect(page.getByRole('menuitem', { name: 'Open in Stub' })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Check in Stub' })).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -97,7 +101,9 @@ test('a person with no access to a package does not see its actions', async ({
     await chooseFiles(page, [stubFile('mine.stub')])
     await expect(item(page, 'mine.stub')).toBeVisible()
 
-    await item(page, 'mine.stub').getByRole('button', { name: 'More actions' }).click()
+    await item(page, 'mine.stub')
+        .getByRole('button', { name: 'More actions for mine.stub' })
+        .click()
     await expect(page.getByRole('menuitem', { name: 'Preview', exact: true })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Open in Stub' })).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -109,7 +115,9 @@ test('a person with no access to a package does not see its actions', async ({
 test('a file with no opener has no action of the stub', async ({ page, newMember }) => {
     await openDriveAs(page, await newMember())
     await chooseFiles(page, [textFile('plain.txt')])
-    await item(page, 'plain.txt').getByRole('button', { name: 'More actions' }).click()
+    await item(page, 'plain.txt')
+        .getByRole('button', { name: 'More actions for plain.txt' })
+        .click()
     await expect(page.getByRole('menuitem', { name: 'Preview', exact: true })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: 'Open in Stub' })).toHaveCount(0)
 })

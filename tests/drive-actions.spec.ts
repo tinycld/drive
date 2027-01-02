@@ -107,7 +107,7 @@ test('a viewer has no rename, move, trash or share action', async ({ page, newMe
 
     await openDriveAs(page, member)
     await clickSidebarItem(page, 'Shared with me')
-    await item(page, 'Looks').getByRole('button', { name: 'More actions' }).click()
+    await item(page, 'Looks').getByRole('button', { name: 'More actions for Looks' }).click()
     // The last row of the menu: the menu has the rights of the item now
     await expect(page.getByRole('menuitem', { name: 'Remove from my files' })).toBeVisible()
     for (const name of ['Rename', 'Move', 'Move to trash', 'Share']) {

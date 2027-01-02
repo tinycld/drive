@@ -7,6 +7,9 @@ export interface RowAction {
     onPress: () => void
 }
 
+/** The name of the button "⋯" of an item, and of the same action of its row. */
+export const moreLabelOf = (itemName: string) => `More actions for ${itemName}`
+
 export const actionsA11y = (actions: readonly RowAction[]) => ({
     accessibilityActions: actions.map(({ name, label }) => ({ name, label })),
     onAccessibilityAction: ({ nativeEvent }: { nativeEvent: { actionName: string } }) =>
