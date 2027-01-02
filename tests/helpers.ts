@@ -81,3 +81,15 @@ export async function chooseFolder(page: Page, folder: string, confirm: string) 
     await dialog.getByRole('button', { name: folder, exact: true }).click()
     await dialog.getByRole('button', { name: confirm }).click()
 }
+
+/** Drops files and folders of the disk on the list, as a person does from the computer. */
+export async function dropPaths(page: Page, paths: string[]) {
+    const box = await page.getByTestId('drive-drop-zone').filter({ visible: true }).boundingBox()
+    if (!box) throw new Error('the drop zone does not show')
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    const data = { items: [], files: paths, dragOperationsMask: 1 }
+    const session = await page.context().newCDPSession(page)
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+        await session.send('Input.dispatchDragEvent', { type, ...at, data })
+    }
+}

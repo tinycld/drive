@@ -1,5 +1,6 @@
 import { useFerrobase, usePackage } from '@ferrobase/client/react'
 import { type UploadingFile, useUploadStore } from '@tinycld/core/client/file-viewer/upload-store'
+import { useDb } from '@tinycld/core/client/lib/data-context'
 import { useStorageHeadroom } from '@tinycld/core/client/lib/quota/use-storage-headroom'
 import { useFiles } from '@tinycld/core/client/lib/use-files'
 import { uploadRefusal } from '@tinycld/core/shared/lib/quota/upload-refusal'
@@ -42,6 +43,7 @@ export function useUploads(folder: string | null) {
     const items = usePackage('drive').collection(schema.items)
     const { uploadFile } = useFiles()
     const { userId } = useFerrobase()
+    const db = useDb()
     const { availableBytes, refresh } = useStorageHeadroom()
     const target: Target | null = userId ? { items, uploadFile, userId } : null
 
@@ -66,6 +68,8 @@ export function useUploads(folder: string | null) {
     }
 
     function queue(jobs: UploadJob[], names: string[]) {
+        // The read of a dropped folder can end after a sign-out, and the names would show to the next person
+        if (db?.isClosed) return
         uploadJobs.put(jobs)
         useUploadStore
             .getState()
