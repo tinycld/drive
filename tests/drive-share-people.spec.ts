@@ -59,7 +59,7 @@ test('a person who gets a file by the dialog sees it and who shared it, with no 
     await chooseAction(page, 'Handover', 'Info')
     await expect(page.getByTestId('drive-detail-panel')).toContainText('Shared by')
 
-    await item(page, 'Handover').getByRole('button', { name: 'More actions' }).click()
+    await item(page, 'Handover').getByRole('button', { name: 'More actions for Handover' }).click()
     const leave = page.getByRole('menuitem', { name: 'Remove from my files', exact: true })
     // The menu is there, with no share action
     await expect(leave).toBeVisible()

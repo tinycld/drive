@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { Pressable } from 'react-native'
 import type { DriveItem } from '../../hooks/use-items'
 import type { RowList } from '../../hooks/use-row-list'
+import { moreLabelOf } from '../../lib/row-access'
 import { ItemMenuRows } from './ItemMenuRows'
 import { OWN_TOUCH } from './RowButtons'
 
@@ -37,8 +38,7 @@ export function MoreButton({ isOpen, onOpenChange, ...props }: MoreButtonProps) 
                 <Pressable
                     {...OWN_TOUCH}
                     accessibilityRole="button"
-                    // No name of the item: a row is found by a name that has it
-                    accessibilityLabel="More actions"
+                    accessibilityLabel={moreLabelOf(props.item.name)}
                     className={`items-center justify-center p-1 ${touchTarget}`}
                     // The row below the button opens a folder
                     onPress={event => event.stopPropagation()}

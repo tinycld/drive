@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { actionsA11y, type RowAction } from '../lib/row-access'
+import { actionsA11y, moreLabelOf, type RowAction } from '../lib/row-access'
 import type { DriveItem } from './use-items'
 import type { RowList } from './use-row-list'
 
@@ -15,7 +15,7 @@ export function useRowActions(item: DriveItem, list: RowList, isStarred: boolean
     }
     const more: RowAction = {
         name: 'more',
-        label: 'More actions',
+        label: moreLabelOf(item.name),
         onPress: () => setMenuFor(item.id),
     }
     return {
