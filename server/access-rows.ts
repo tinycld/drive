@@ -10,6 +10,7 @@ import {
 import { mimeOf } from '@tinycld/drive/shared/mime'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
+import { hideLeaves, itemsOf, type ListItem, leavesOf, moveLeaves } from './leaves'
 import { freeNameOf } from './names'
 import { hasOwnerRows } from './owner-rows'
 import {
@@ -387,15 +388,23 @@ const oldParentsOf = (items: Iterable<Written>) =>
 
 /**
  * The work that the hook of the commit does for each changed item, for `drive.moveTree`, which does it in its own
- * transaction. `olds` are the items before their writes. A mark of each item tells the hook that the work is done.
+ * transaction. `olds` are the items before their writes, which were all moves to `parent`, or with a null `parent` all
+ * moves to the trash. A mark of each item tells the hook that the work is done.
  */
-export async function followNow(db: Tx, olds: readonly Written[]) {
+export async function followNow(db: Tx, olds: readonly ListItem[], parent: string | null) {
     const write: Write = { oldParents: oldParentsOf(olds), changed: null }
+    const before = new Map(olds.map(old => [old.id, old]))
+    const items = await itemsOf(db, [...before.keys()])
+    // All items with nothing below in one step, and each other one as the hook does it
+    const leaves = await leavesOf(db, items)
+    if (parent === null) await hideLeaves(db, leaves)
+    else await moveLeaves(db, leaves, parent)
+    const done = new Set(leaves.map(item => item.id))
     const marks: object[] = []
-    for (const old of olds) {
-        const item = await db.get('drive/items', old.id)
-        if (item === null) continue
-        await follow(db, item, old, write)
+    for (const item of items) {
+        const old = before.get(item.id)
+        if (old === undefined) continue
+        if (!done.has(item.id)) await follow(db, item, old, write)
         marks.push({
             id: newId(),
             item: item.id,

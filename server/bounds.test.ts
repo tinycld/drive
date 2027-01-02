@@ -22,8 +22,10 @@ import {
     MOST_SHARED_IN_A_TREE_MOVE,
     MOST_SHARED_IN_A_TREE_TRASH,
     roleChangeTooLarge,
-    SHARED_FOR_AN_ITEM,
+    SHARED_FOR_A_FILE,
+    SHARED_FOR_A_FOLDER,
     sharedTooOften,
+    tooManyFolders,
     tooManyItems,
 } from '../shared/limits'
 
@@ -343,8 +345,30 @@ describe('a write of `drive.moveTree`', () => {
         return { alice, ids, grant }
     }
 
+    // All but the first folder are empty, so each one counts as a file
     const allowed =
-        MOST_SHARED_IN_A_TREE_TRASH - SHARED_FOR_AN_ITEM * (MOST_ITEMS_IN_A_TREE_WRITE - 1)
+        MOST_SHARED_IN_A_TREE_TRASH - SHARED_FOR_A_FILE * (MOST_ITEMS_IN_A_TREE_WRITE - 1)
+
+    /** `count` folders of a shared folder with one file in each. */
+    async function fullFolders(count: number) {
+        const { alice, ids, grant } = await list(count, count)
+        for (const id of ids) {
+            fill({ folder: { id }, count: 1, owner: alice, grant, reader: { id: alice.id } })
+        }
+        return { alice, ids }
+    }
+    const mostFolders = Math.floor(MOST_SHARED_IN_A_TREE_TRASH / SHARED_FOR_A_FOLDER) + 1
+
+    test('takes the most folders with something in them, and one more is refused', async () => {
+        const { alice, ids } = await fullFolders(mostFolders + 1)
+        await expect(call(alice, ids, 'trash')).rejects.toMatchObject({
+            reason: 'too_many_items',
+            message: tooManyFolders,
+        })
+        await expect(call(alice, ids.slice(1), 'trash')).resolves.toEqual({
+            written: mostFolders,
+        })
+    })
 
     test('takes the most items, with the rows that they may have', async () => {
         const { alice, ids, grant } = await list(MOST_ITEMS_IN_A_TREE_WRITE, allowed)

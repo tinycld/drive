@@ -195,6 +195,85 @@ describe('a move of a selection to the trash', () => {
     })
 })
 
+// A client that lost the answer sends the call again
+describe('the same call again', () => {
+    test('of a move writes nothing', async () => {
+        const { alice, one, two } = await shared()
+        await move(alice, [one, two], null)
+        // The jobs of the first call write too
+        await server.jobs.idle()
+        const before = state()
+        await expect(move(alice, [one, two], null)).resolves.toEqual({ written: 0 })
+        expect(state()).toBe(before)
+    })
+
+    // The trash hides the item from an editor, who still gets no error
+    test('of a move to the trash writes nothing, also for an editor', async () => {
+        const { alice, bob, one } = await shared()
+        for (const user of [bob, alice]) {
+            await trash(user, [one])
+            await server.jobs.idle()
+            const before = state()
+            await expect(trash(user, [one])).resolves.toEqual({ written: 0 })
+            expect(state()).toBe(before)
+            await alice.connection.write([
+                { op: 'update', collection: ITEMS, id: one.id, set: { trashed_at: null } },
+            ])
+            await server.jobs.idle()
+        }
+    })
+
+    test('of a person with no right is refused for an item in the trash too', async () => {
+        const { alice, folder, one } = await shared()
+        const eve = await clients.signIn('member')
+        const viewer = await clients.signIn('member')
+        await share(alice, folder, viewer, 'viewer')
+        await server.jobs.idle()
+        await trash(alice, [one])
+        for (const user of [eve, viewer]) {
+            await expect(trash(user, [one])).rejects.toMatchObject({ reason: 'no_such_item' })
+        }
+    })
+})
+
+// The rows of items with nothing below are written for all of them together
+describe('a list of files and folders', () => {
+    test('gets the rows of the new folder, each of them', async () => {
+        const { alice, bob, folder, one, inOne, inTwo } = await shared()
+        const to = await make(alice)
+        const eve = await clients.signIn('member')
+        await share(alice, to, eve, 'viewer')
+        await server.jobs.idle()
+        await move(alice, [one, inTwo], to)
+        await server.jobs.idle()
+        expect(rightsOf(bob, one, inOne, inTwo, folder)).toEqual([[], [], [], [0]])
+        expect(rightsOf(eve, one, inOne, inTwo)).toEqual([[0], [0], [0]])
+    })
+
+    test('gets the rows of the owner of the new tree', async () => {
+        const { alice, bob, folder, one, two, inTwo } = await shared()
+        const mine = await make(bob)
+        const kept = await make(bob, { parent: folder.id })
+        const file = await make(bob, { parent: kept.id })
+        await server.jobs.idle()
+        await move(bob, [kept], mine)
+        await server.jobs.idle()
+        expect(rightsOf(alice, kept, file)).toEqual([[], []])
+        await move(bob, [file], two)
+        expect(rightsOf(alice, file)).toEqual([[0]])
+        expect(rightsOf(bob, one, inTwo)).toEqual([[0], [0]])
+    })
+
+    test('is hidden in the trash, each of them', async () => {
+        const { alice, bob, one, inTwo } = await shared()
+        await trash(alice, [one, inTwo])
+        expect(rightsOf(bob, one, inTwo)).toEqual([[1], [1]])
+        expect(
+            rows(`SELECT trashed_at IS NULL AS live FROM drive_items WHERE id = '${inTwo.id}'`)
+        ).toEqual([{ live: 0 }])
+    })
+})
+
 describe('a person with no right', () => {
     const noItem = { code: 'rejected', reason: 'no_such_item' }
 

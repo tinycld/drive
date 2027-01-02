@@ -1,31 +1,27 @@
 // `drive.moveTree`: a move or a move to the trash of a selection, above the bounds of the hook of a write. One
 // transaction does all: the checks, the write of each item as the person (the rules, the guards and the hooks of a
 // normal write), and then the rows of each item and of all below it. So there is no time in which a person who lost a
-// folder can still open a file in it. The hook of the commit (`access-rows.ts`) sees the marks and does not do it again
+// folder can still open a file in it. The hook of the commit (`access-rows.ts`) sees the marks and does not do it again.
+//
+// A client that lost the answer sends the same call again: an item that is at the target already is not written
 import { type Db, type RpcContext, reject, type Tx } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import {
     MOST_ITEMS_IN_A_TREE_WRITE,
     MOST_SHARED_IN_A_TREE_MOVE,
     MOST_SHARED_IN_A_TREE_TRASH,
-    SHARED_FOR_AN_ITEM,
+    SHARED_FOR_A_FILE,
+    SHARED_FOR_A_FOLDER,
+    tooManyFolders,
     tooManyItems,
 } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { followNow } from './access-rows'
+import { countLeavesLost, countLeavesShown, itemsOf, type ListItem, leavesOf } from './leaves'
 import { countLost, countShown, ownerOfTree, tooMany } from './tree'
 
 const ITEMS = 'drive/items'
-const FIELDS = [
-    'name',
-    'owner',
-    'parent',
-    'attached_to',
-    'is_folder',
-    'trashed_at',
-    'trashed_root',
-] as const
 
 export interface TreeArgs {
     items: string[]
@@ -34,47 +30,106 @@ export interface TreeArgs {
     parent?: string | null
 }
 
-/**
- * The item before its write. Only a person who may write it goes on: the write makes all other checks, and the count of
- * its rows comes after it.
- */
-async function writable(tx: Tx, userId: string, itemId: string) {
-    const item = await tx.get(ITEMS, itemId, { fields: FIELDS })
-    const role = item && (await roleOn(tx, { id: userId }, itemId))
-    // One answer for an item that does not exist and one that the user cannot write
-    if (item === null || role === null || !canWrite(role)) {
-        throw reject('no_such_item', 'This file does not exist.')
-    }
-    return item
+const noItem = () => reject('no_such_item', 'This file does not exist.')
+
+const isInTrashByItself = (item: ListItem) => Boolean(item.trashed_at) && !item.trashed_root
+
+/** The trash hides the rows of a person who could write the item, and who can have moved it there just now. */
+async function hadWrite(tx: Tx, userId: string, itemId: string) {
+    // Raw SQL: it only reads
+    const found = await tx.sql`SELECT 1 AS found FROM drive_access
+        WHERE item = ${itemId} AND can_write = 1 AND hidden = 1 AND (
+            user = ${userId} OR group_id IN (SELECT group_id FROM group_members WHERE user = ${userId})
+        ) LIMIT 1`
+    return found.length > 0
 }
 
-type Item = Awaited<ReturnType<typeof writable>>
+/**
+ * The items that the write changes, as they are before it. Only a person who may write each one goes on: the write
+ * makes all other checks, and the count of the rows comes after it.
+ */
+async function writable(tx: Tx, userId: string, ids: string[], args: TreeArgs) {
+    const byId = new Map((await itemsOf(tx, ids)).map(item => [item.id, item]))
+    const items: ListItem[] = []
+    for (const id of ids) {
+        const item = byId.get(id)
+        // One answer for an item that does not exist and one that the user cannot write
+        if (item === undefined) throw noItem()
+        // The owner of an item writes it: `requirePackageWrite` asked all else that `roleOn` asks
+        const role = item.owner === userId ? 'owner' : await roleOn(tx, { id: userId }, id)
+        if (role === null) {
+            const isDone = args.write === 'trash' && isInTrashByItself(item)
+            if (isDone && (await hadWrite(tx, userId, id))) continue
+            throw noItem()
+        }
+        if (!canWrite(role)) throw noItem()
+        const isThere =
+            args.write === 'move'
+                ? (item.parent || null) === (args.parent ?? null)
+                : isInTrashByItself(item)
+        if (!isThere) items.push(item)
+    }
+    return items
+}
 
-/** The rows that a list of `items` may change: each item costs time too. */
-const mostFor = (most: number, items: number) => most - SHARED_FOR_AN_ITEM * Math.max(items - 1, 0)
+/** The owner of the tree of each item before the write: one walk for each folder that holds some of them. */
+async function ownersBefore(tx: Tx, items: readonly ListItem[]) {
+    const ofFolder = new Map<string, string>()
+    const owners = new Map<string, string>()
+    for (const item of items) {
+        const known = item.parent ? ofFolder.get(item.parent) : item.owner
+        const owner = known ?? (await ownerOfTree(tx, item.parent, item.owner))
+        if (item.parent) ofFolder.set(item.parent, owner)
+        owners.set(item.id, owner)
+    }
+    return owners
+}
 
-/** Refuses a move that takes too many rows away. The owners of the trees are those of before the writes. */
-async function boundMove(tx: Tx, items: readonly Item[], parent: string, befores: string[]) {
-    const most = mostFor(MOST_SHARED_IN_A_TREE_MOVE, items.length)
-    let lost = 0
-    for (const [at, item] of items.entries()) {
+/** The rows that a list may change: each item costs time too. `leaves` are its items with nothing below them. */
+function mostFor(most: number, items: number, leaves: number) {
+    const folders = items - leaves
+    const spent = SHARED_FOR_A_FILE * leaves + SHARED_FOR_A_FOLDER * folders
+    // The item that counts most is free, so one folder has all of the bound
+    const left = most - spent + (folders > 0 ? SHARED_FOR_A_FOLDER : SHARED_FOR_A_FILE)
+    if (left < 0) throw reject('too_many_items', tooManyFolders)
+    return left
+}
+
+/** Refuses a move that takes too many rows away. */
+async function boundMove(
+    tx: Tx,
+    items: readonly ListItem[],
+    parent: string,
+    befores: ReadonlyMap<string, string>
+) {
+    const ids = items.map(item => item.id)
+    const leaves = await leavesOf(tx, await itemsOf(tx, ids))
+    const most = mostFor(MOST_SHARED_IN_A_TREE_MOVE, items.length, leaves.length)
+    let lost = await countLeavesLost(tx, leaves, parent)
+    const done = new Set(leaves.map(item => item.id))
+    for (const item of items) {
+        if (lost > most) break
+        if (done.has(item.id)) continue
         const owners = {
-            before: String(befores[at]),
+            before: String(befores.get(item.id)),
             after: await ownerOfTree(tx, parent, item.owner),
         }
         lost += await countLost(tx, item.id, parent, owners, most - lost + 1)
-        if (lost > most) throw tooMany('move', most)
     }
+    if (lost > most) throw tooMany('move', most)
 }
 
 /** As `boundMove`, for a move to the trash. */
-async function boundTrash(tx: Tx, items: readonly Item[]) {
-    const most = mostFor(MOST_SHARED_IN_A_TREE_TRASH, items.length)
-    let hidden = 0
+async function boundTrash(tx: Tx, items: readonly ListItem[]) {
+    const leaves = await leavesOf(tx, items)
+    const most = mostFor(MOST_SHARED_IN_A_TREE_TRASH, items.length, leaves.length)
+    let hidden = await countLeavesShown(tx, leaves)
+    const done = new Set(leaves.map(item => item.id))
     for (const { id } of items) {
-        hidden += await countShown(tx, id, most - hidden + 1)
-        if (hidden > most) throw tooMany('trash', most)
+        if (hidden > most) break
+        if (!done.has(id)) hidden += await countShown(tx, id, most - hidden + 1)
     }
+    if (hidden > most) throw tooMany('trash', most)
 }
 
 export async function writeTree(db: Db, user: RpcContext['user'], args: TreeArgs) {
@@ -86,25 +141,16 @@ export async function writeTree(db: Db, user: RpcContext['user'], args: TreeArgs
     // The hook of the write gives the time of the server
     const set = () => (isMove ? { parent } : { trashed_at: Date.now() })
     return db.transaction(async tx => {
-        const items: Item[] = []
-        const befores: string[] = []
-        for (const id of ids) {
-            const item = await writable(tx, user.id, id)
-            // In the folder, or in the trash by itself, already
-            const isThere = isMove
-                ? (item.parent || null) === parent
-                : Boolean(item.trashed_at) && !item.trashed_root
-            if (isThere) continue
-            items.push(item)
-            if (isMove) befores.push(await ownerOfTree(tx, item.parent, item.owner))
-        }
+        const items = await writable(tx, user.id, ids, args)
+        if (items.length === 0) return { written: 0 }
+        const befores = isMove ? await ownersBefore(tx, items) : new Map<string, string>()
         // All writes before the rows change: a person can lose the own right by a move, and the rules see the rights
         // of before
         for (const { id } of items) await tx.as(user).update(ITEMS, id, set())
         if (isMove) await boundMove(tx, items, parent ?? '', befores)
         else await boundTrash(tx, items)
         // The removal of the rights is a part of this. A failure ends the transaction with the writes above
-        await followNow(tx, items)
+        await followNow(tx, items, isMove ? (parent ?? '') : null)
         return { written: items.length }
     })
 }
