@@ -120,6 +120,18 @@ export async function placeOf(
 }
 
 /**
+ * The owner of the tree of an item in the folder `parent`, for the rows and for the checks of a move: in the root, the
+ * owner of the item. No folder is attached to a document, so the folders above it say all
+ */
+export async function ownerOfRows(
+    db: Pick<Tx, 'sql'>,
+    parent: string | null | undefined,
+    own: string
+) {
+    return parent ? ((await placeOf(db, parent, {})).owner ?? own) : own
+}
+
+/**
  * The place of a written item. The walk starts above it: the deepest item that a folder can hold has one step more than
  * the limit of a walk.
  */
@@ -211,15 +223,6 @@ export async function insertRights(db: Tx, rows: readonly Row[]) {
         SELECT value ->> 'id', value ->> 'item', value ->> 'share', value ->> 'user', value ->> 'group_id',
             value ->> 'role', value ->> 'can_write', value ->> 'hidden'
         FROM json_each(${values})`
-}
-
-/** The owner of the tree that holds the items of the folder `parent`: in the root, the owner of the item. */
-export async function ownerOfTree(
-    db: Pick<Tx, 'sql'>,
-    parent: string | null | undefined,
-    own: string
-) {
-    return parent ? ((await placeOf(db, parent, {})).owner ?? own) : own
 }
 
 /** The owner of the tree before a move and after it. */

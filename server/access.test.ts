@@ -171,7 +171,7 @@ test('a lower role takes the right to write at once, also from the items in the 
     const folder = await makeFolder(owner)
     const grant = await share(owner, folder, { user: other.id, role: 'editor' })
     const file = await make(owner, { parent: folder.id })
-    const image = await make(owner, { attached_to: folder.id })
+    const image = await make(owner, { attached_to: file.id })
     const seen = await live(other, ACCESS)
     await update(other, ITEMS, file.id, { name: 'Before' })
 

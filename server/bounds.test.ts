@@ -15,11 +15,18 @@ import {
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import {
+    MOST_ITEMS_IN_A_TREE_WRITE,
     MOST_SHARED_IN_A_MOVE,
     MOST_SHARED_IN_A_ROLE_CHANGE,
     MOST_SHARED_IN_A_TRASH,
+    MOST_SHARED_IN_A_TREE_MOVE,
+    MOST_SHARED_IN_A_TREE_TRASH,
     roleChangeTooLarge,
+    SHARED_FOR_A_FILE,
+    SHARED_FOR_A_FOLDER,
     sharedTooOften,
+    tooManyFolders,
+    tooManyItems,
 } from '../shared/limits'
 
 const ITEMS = 'drive/items'
@@ -280,6 +287,132 @@ describe('a move to the trash', () => {
     })
 })
 
+// `drive.moveTree` does the rows in its transaction, so it passes above the bounds of a normal write
+describe('a write of `drive.moveTree`', () => {
+    const call = (user: SignedInClient, ids: unknown[], write: 'move' | 'trash') =>
+        user.connection.call('drive.moveTree', {
+            items: ids,
+            write,
+            ...(write === 'move' && { parent: null }),
+        })
+    const hidden = (share: unknown) =>
+        (JSON.parse(rightsOf(share)) as Row[]).filter(row => row.hidden === 1).length
+
+    test('moves a folder at its bound', async () => {
+        const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TREE_MOVE)
+        await call(alice, [inner.id], 'move')
+        expect(rowCount(grant.id)).toBe(2)
+    })
+
+    test('refuses a move one row above, and changes nothing', async () => {
+        const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TREE_MOVE + 1)
+        const before = rightsOf(grant.id)
+        await expect(call(alice, [inner.id], 'move')).rejects.toMatchObject(
+            refused(sharedTooOften('move', { moreThan: MOST_SHARED_IN_A_TREE_MOVE }))
+        )
+        expect(rightsOf(grant.id)).toBe(before)
+    })
+
+    // The rights of an attached item come from its document, so its move takes no row
+    test('does not count the rows of an attached file that moves', async () => {
+        // The folder takes all that the bound of a list with two items has left
+        const most = MOST_SHARED_IN_A_TREE_MOVE - SHARED_FOR_A_FOLDER
+        const { alice, bob, inner } = await large(most)
+        const doc = await make(alice, { is_folder: false })
+        // A row that the root does not have
+        await insert(alice, SHARES, { id: newId(), item: doc.id, user: bob.id, role: 'editor' })
+        const home = await make(alice)
+        const attached = await make(alice, {
+            attached_to: doc.id,
+            parent: home.id,
+            is_folder: false,
+        })
+        await expect(call(alice, [inner.id, attached.id], 'move')).resolves.toEqual({ written: 2 })
+    })
+
+    test('puts a folder in the trash at its bound', async () => {
+        const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TREE_TRASH)
+        await call(alice, [inner.id], 'trash')
+        expect(hidden(grant.id)).toBe(MOST_SHARED_IN_A_TREE_TRASH)
+    })
+
+    test('refuses a move to the trash one row above', async () => {
+        const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TREE_TRASH + 1)
+        await expect(call(alice, [inner.id], 'trash')).rejects.toMatchObject(
+            refused(sharedTooOften('trash', { moreThan: MOST_SHARED_IN_A_TREE_TRASH }))
+        )
+        expect(hidden(grant.id)).toBe(0)
+    })
+
+    /** `count` folders of a shared folder, with `rows` rows of the share in them together. */
+    async function list(count: number, rows: number) {
+        const { alice, bob, other, grant } = await large(1)
+        const ids: string[] = []
+        for (let at = 0; at < count; at += 1) {
+            ids.push(String((await make(alice, { parent: other.id })).id))
+        }
+        await server.jobs.idle()
+        fill({
+            folder: { id: String(ids[0]) },
+            count: rows - count,
+            owner: alice,
+            grant,
+            reader: bob,
+        })
+        return { alice, ids, grant }
+    }
+
+    // All but the first folder are empty, so each one counts as a file
+    const allowed =
+        MOST_SHARED_IN_A_TREE_TRASH - SHARED_FOR_A_FILE * (MOST_ITEMS_IN_A_TREE_WRITE - 1)
+
+    /** `count` folders of a shared folder with one file in each. */
+    async function fullFolders(count: number) {
+        const { alice, ids, grant } = await list(count, count)
+        for (const id of ids) {
+            fill({ folder: { id }, count: 1, owner: alice, grant, reader: { id: alice.id } })
+        }
+        return { alice, ids }
+    }
+    const mostFolders = Math.floor(MOST_SHARED_IN_A_TREE_TRASH / SHARED_FOR_A_FOLDER) + 1
+
+    test('takes the most folders with something in them, and one more is refused', async () => {
+        const { alice, ids } = await fullFolders(mostFolders + 1)
+        await expect(call(alice, ids, 'trash')).rejects.toMatchObject({
+            reason: 'too_many_items',
+            message: tooManyFolders,
+        })
+        await expect(call(alice, ids.slice(1), 'trash')).resolves.toEqual({
+            written: mostFolders,
+        })
+    })
+
+    test('takes the most items, with the rows that they may have', async () => {
+        const { alice, ids, grant } = await list(MOST_ITEMS_IN_A_TREE_WRITE, allowed)
+        await call(alice, ids, 'trash')
+        expect(hidden(grant.id)).toBe(allowed)
+    })
+
+    test('counts each item against the rows', async () => {
+        const { alice, ids, grant } = await list(MOST_ITEMS_IN_A_TREE_WRITE, allowed + 1)
+        await expect(call(alice, ids, 'trash')).rejects.toMatchObject(
+            refused(sharedTooOften('trash', { moreThan: allowed }))
+        )
+        expect(hidden(grant.id)).toBe(0)
+    })
+
+    test('refuses one item more', async () => {
+        const { alice, ids } = await list(
+            MOST_ITEMS_IN_A_TREE_WRITE + 1,
+            MOST_ITEMS_IN_A_TREE_WRITE + 1
+        )
+        await expect(call(alice, ids, 'trash')).rejects.toMatchObject({
+            reason: 'too_many_items',
+            message: tooManyItems,
+        })
+    })
+})
+
 describe('a new role of a share', () => {
     const toViewer = (user: SignedInClient, grant: { id: string }) =>
         update(user, SHARES, grant.id, { role: 'viewer' })
@@ -347,39 +480,6 @@ describe('an own folder leaves its tree when the tree has very many files of oth
         const { bob, inner, out } = await crowded()
         await make(bob, { parent: inner.id })
         await expect(out()).rejects.toMatchObject({
-            code: 'rejected',
-            reason: 'folder_has_others_items',
-        })
-    })
-})
-
-describe('a file of another person below an attached folder', () => {
-    test.each([
-        ['few', 5],
-        ['very many', 5_000],
-    ])('keeps its folder in the tree, with %s rows of the owner', async (_name, others) => {
-        const alice = await clients.signIn('member')
-        const bob = await clients.signIn('member')
-        const carol = await clients.signIn('member')
-        const team = await make(alice)
-        await insert(alice, SHARES, { id: newId(), item: team.id, user: bob.id, role: 'editor' })
-        const theirs = await make(bob, { parent: team.id })
-        const folder = await make(alice)
-        const document = await make(alice, { parent: folder.id })
-        const attached = await make(alice, { attached_to: document.id })
-        await server.jobs.idle()
-        await update(alice, ITEMS, theirs.id, { parent: attached.id })
-        const target = await make(carol)
-        await insert(carol, SHARES, {
-            id: newId(),
-            item: target.id,
-            user: alice.id,
-            role: 'editor',
-        })
-        await server.jobs.idle()
-        fill({ folder: team, count: others, owner: bob, grant: null, reader: alice })
-
-        await expect(update(alice, ITEMS, folder.id, { parent: target.id })).rejects.toMatchObject({
             code: 'rejected',
             reason: 'folder_has_others_items',
         })

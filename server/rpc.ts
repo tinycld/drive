@@ -9,6 +9,7 @@ import { documentKindOf } from './document-kinds'
 import { inviteTo } from './invite'
 import { changeLink, type LinkChange, makeLink } from './share/manage'
 import { restoreItem, startDelete } from './trash'
+import { type TreeArgs, writeTree } from './tree-write'
 import { LABEL_CHARS, noFile, noItem, versionCalls } from './version-calls'
 
 const id = z.string().min(1)
@@ -167,6 +168,18 @@ export const countSharedRows = rpc.define(
     'drive.countShared',
     async (args: CountShared, ctx) => countShared(ctx.admin.db, ctx.user, parsed(countArgs, args)),
     { scope: 'read' }
+)
+
+const treeArgs = z.object({
+    // No `max`: the bound of `tree-write.ts` gives the text of the refusal, and the server bounds the size of a call
+    // (`writes.maxChangeBytes`)
+    items: z.array(id).min(1),
+    write: z.enum(['move', 'trash']),
+    parent: id.nullable().optional(),
+})
+
+export const moveTree = rpc.define('drive.moveTree', async (args: TreeArgs, ctx) =>
+    writeTree(ctx.admin.db, ctx.user, parsed(treeArgs, args))
 )
 
 export const deleteForever = rpc.define(

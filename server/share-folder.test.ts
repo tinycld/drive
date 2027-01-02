@@ -214,6 +214,35 @@ describe('the list of a shared folder', () => {
         })
     })
 
+    // `drive.moveTree` writes the rows in its own transaction, so a link is asked at once
+    test('a move by drive.moveTree takes a file out of the link and another in', async () => {
+        const { alice, team, a, token } = await tree()
+        const other = await textFile(alice, 'other.txt')
+        const session = await open(token)
+        const address = String(await addressOf(session, a.id))
+        const move = (item: { id: string }, parent: string | null) =>
+            call(alice, 'drive.moveTree', { items: [item.id], write: 'move', parent })
+
+        await move(a, null)
+        await move(other, team.id)
+        expect((await session.get(address)).status).toBe(404)
+        expect(await addressOf(session, a.id)).toBeNull()
+        expect(await addressOf(session, other.id)).not.toBeNull()
+        expect(await namesOf(session)).toEqual(['other.txt', 'sub'])
+    })
+
+    test('a move to the trash by drive.moveTree closes a link, and a link below the folder', async () => {
+        const { alice, team, b, token } = await tree()
+        const ofFile = await makeLink(alice, b)
+        const session = await open(token)
+        await call(alice, 'drive.moveTree', { items: [team.id], write: 'trash' })
+        for (const of of [token, ofFile.token]) {
+            const { status, body } = await open(of)
+            expect([status, body]).toEqual([404, LINK_ANSWER])
+        }
+        expect((await session.children()).status).toBe(404)
+    })
+
     test('an item beside the folder opens nothing', async () => {
         const { alice, token } = await tree()
         const beside = await folder(alice, 'Beside')
