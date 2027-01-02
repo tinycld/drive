@@ -1,0 +1,87 @@
+// How a large move or trash is split into calls of `drive.moveTree`, and the order of the calls
+import { MOST_ITEMS_IN_A_TREE_WRITE } from '../shared/limits'
+
+/** Folders cost the server more time than files, so a part has fewer of them. */
+const FOLDERS_IN_A_PART = 25
+
+interface Movable {
+    isFolder: boolean
+}
+
+export function splitParts<T extends Movable>(items: readonly T[]): T[][] {
+    const parts: T[][] = []
+    let part: T[] = []
+    let folders = 0
+    for (const item of items) {
+        const isFull =
+            part.length === MOST_ITEMS_IN_A_TREE_WRITE ||
+            (item.isFolder && folders === FOLDERS_IN_A_PART)
+        if (isFull) {
+            parts.push(part)
+            part = []
+            folders = 0
+        }
+        part.push(item)
+        if (item.isFolder) folders += 1
+    }
+    if (part.length > 0) parts.push(part)
+    return parts
+}
+
+const isTooMany = (error: unknown) =>
+    error instanceof Error && 'reason' in error && error.reason === 'too_many_items'
+
+export interface Run<T> {
+    items: readonly T[]
+    send: (part: T[]) => Promise<unknown>
+    /** Before each call, when there is more than one */
+    onProgress?: (done: number, total: number) => void
+    /** True: no further part goes out */
+    shouldStop?: () => boolean
+}
+
+export interface RunResult<T> {
+    moved: T[]
+    left: T[]
+    /** The failure that ended the run, or null */
+    error: unknown
+}
+
+/** One part after the other. The first failure ends the run: the parts before it stay written. */
+export async function runParts<T extends Movable>(run: Run<T>): Promise<RunResult<T>> {
+    const { items, send, onProgress, shouldStop } = run
+    const waiting = splitParts(items)
+    const moved: T[] = []
+    let error: unknown = null
+    let hasParts = waiting.length > 1
+    for (let part = waiting.shift(); part; part = waiting.shift()) {
+        if (shouldStop?.()) break
+        if (hasParts) onProgress?.(moved.length, items.length)
+        try {
+            await send(part)
+            moved.push(...part)
+        } catch (failure) {
+            if (!isTooMany(failure) || part.length === 1) {
+                error = failure
+                break
+            }
+            const half = Math.ceil(part.length / 2)
+            waiting.unshift(part.slice(0, half), part.slice(half))
+            hasParts = true
+        }
+    }
+    const done = new Set(moved)
+    return { moved, left: items.filter(item => !done.has(item)), error }
+}
+
+/** The items by the folder that they were in, null for My Files: an undo takes each one back there. */
+export function byOldParent<T extends { parent?: string | null }>(items: readonly T[]) {
+    const groups = new Map<string | null, T[]>()
+    for (const item of items) {
+        const parent = item.parent || null
+        const group = groups.get(parent)
+        if (group) group.push(item)
+        else groups.set(parent, [item])
+    }
+    return [...groups].map(([parent, group]) => ({ parent, items: group }))
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { undoTrash } from './undo-trash'
 
-const item = (id: string) => ({ id, name: `${id}.txt` })
+const item = (id: string) => ({ id, name: `${id}.txt`, isFolder: false })
 
 function server(fails: { write?: boolean; calls?: string[] } = {}) {
     const sent: unknown[] = []

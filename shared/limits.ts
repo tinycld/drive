@@ -5,8 +5,7 @@ export const LABEL_CHARS = 500
 // server and for the client. A row is one item times one share, or the owner of the tree.
 //
 // All `beforeCommit` hooks of a collection share 100 ms of CPU, and such a write cannot go in parts until G199 of
-// Ferrobase. At the pin that corrects G199, these constants, the function `drive.countShared` and
-// `lib/tree-write-timeout.ts` go.
+// Ferrobase. At the pin that corrects G199, these constants and the function `drive.countShared` go.
 //
 // A number is for a series of 10 of 10 at its bound with a limit of 25 ms, a margin of 4 for a slow server. A move does
 // not always hold it, see below. Measure again before you make a number larger. Measured 2027-01-01 on a loaded Apple

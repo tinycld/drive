@@ -2,58 +2,67 @@ import { UserError } from '@tinycld/core/client/lib/user-error'
 import { describe, expect, test, vi } from 'vitest'
 import { writeTree } from './tree-write'
 
+const files = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `f${i}`, isFolder: false }))
 const timeout = Object.assign(new Error('too slow'), { code: 'hook_timeout' })
-const connectionOf = (call: () => Promise<unknown>) =>
-    ({ call: vi.fn(call) }) as unknown as Parameters<typeof writeTree>[0]['connection']
+const shared = Object.assign(new Error('shared'), { reason: 'too_many_shared_items' })
 
-const run = (error: unknown, call: () => Promise<unknown>) =>
-    writeTree({
-        connection: connectionOf(call),
-        write: 'trash',
-        items: ['a'],
-        save: () => Promise.reject(error),
-    })
+function run(count: number, save: () => Promise<unknown>, isOnline = true) {
+    const send = vi.fn(async (_part: { id: string }[]) => {})
+    const result = writeTree({ items: files(count), save, send, isOnline })
+    return { result, send }
+}
 
 describe('a write of a tree', () => {
-    test('one that did not end in time says how often the files are shared', async () => {
-        const failed = run(timeout, async () => ({ count: 12000 }))
-        await expect(failed).rejects.toBeInstanceOf(UserError)
-        await expect(failed).rejects.toThrow('shared 12,000 times in total')
+    test('of a small selection is the normal write', async () => {
+        const save = vi.fn(async () => {})
+        const { result, send } = run(10, save, false)
+        await expect(result).resolves.toMatchObject({ left: [], error: null })
+        expect(save).toHaveBeenCalledOnce()
+        expect(send).not.toHaveBeenCalled()
     })
 
-    test('with no count, the text still says what to do', async () => {
-        const failed = run(timeout, async () => Promise.reject(new Error('offline')))
-        await expect(failed).rejects.toThrow('shared very many times')
+    test.each([
+        timeout,
+        shared,
+    ])('that the server refuses for its size goes in a call', async error => {
+        const { result, send } = run(3, () => Promise.reject(error))
+        await expect(result).resolves.toMatchObject({ error: null })
+        expect(send).toHaveBeenCalledWith(files(3))
     })
 
-    test('another error stays as it is', async () => {
+    test('with another refusal stays refused', async () => {
         const refused = new Error('This is in the trash.')
-        await expect(run(refused, async () => ({ count: 1 }))).rejects.toBe(refused)
-    })
-})
-
-describe('a write of several items', () => {
-    const items = ['a', 'b']
-
-    test('one that did not end in time says that nothing changed', async () => {
-        const call = vi.fn(async () => ({ count: 1 }))
-        const failed = writeTree({
-            connection: connectionOf(call),
-            write: 'move',
-            items,
-            save: () => Promise.reject(timeout),
-        })
-        await expect(failed).rejects.toThrow('Nothing changed. Take fewer items.')
+        const { result, send } = run(3, () => Promise.reject(refused))
+        await expect(result).rejects.toBe(refused)
+        expect(send).not.toHaveBeenCalled()
     })
 
-    test('another error stays as it is', async () => {
-        const refused = new Error('This is in the trash.')
-        const failed = writeTree({
-            connection: connectionOf(async () => ({ count: 1 })),
-            write: 'move',
-            items,
-            save: () => Promise.reject(refused),
+    test('of more than 10 items goes in a call at once', async () => {
+        const save = vi.fn(async () => {})
+        const { result, send } = run(11, save)
+        await result
+        expect(save).not.toHaveBeenCalled()
+        expect(send).toHaveBeenCalledOnce()
+    })
+
+    test('of more than 10 items needs a connection', async () => {
+        const save = vi.fn(async () => {})
+        const { result, send } = run(11, save, false)
+        await expect(result).rejects.toBeInstanceOf(UserError)
+        await expect(result).rejects.toThrow('needs a connection')
+        expect(save).not.toHaveBeenCalled()
+        expect(send).not.toHaveBeenCalled()
+    })
+
+    test('that moves nothing gives the refusal', async () => {
+        const refused = new Error('no')
+        const result = writeTree({
+            items: files(11),
+            save: async () => {},
+            send: () => Promise.reject(refused),
+            isOnline: true,
         })
-        await expect(failed).rejects.toBe(refused)
+        await expect(result).rejects.toBe(refused)
     })
 })

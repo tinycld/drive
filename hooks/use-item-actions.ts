@@ -1,6 +1,7 @@
 import type { Connection } from '@ferrobase/client'
 import { useFerrobase, usePackage } from '@ferrobase/client/react'
 import { useDb } from '@tinycld/core/client/lib/data-context'
+import { errorToString } from '@tinycld/core/client/lib/errors'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
 import type { Rpc } from '../ferrobase-rpc'
@@ -9,13 +10,13 @@ import { downloadItem } from '../lib/download-item'
 import { type ExportFormat, exportItem } from '../lib/export-item'
 import { trashPlan } from '../lib/trash-plan'
 import { namesOf, trashedText } from '../lib/trash-texts'
-import { writeTree } from '../lib/tree-write'
+import { partialText, someNames } from '../lib/tree-texts'
+import { offerUndo, READ_MS, UNDO_MS } from '../lib/undo-toast'
 import { undoTrash } from '../lib/undo-trash'
 import schema from '../schema'
 import { useItemDialogStore } from '../stores/item-dialog-store'
-
-// Long enough to read the message and to reach its action
-const UNDO_MS = 10_000
+import { tracked } from '../stores/tree-job-store'
+import { useTreeWrite } from './use-tree-write'
 
 const tell = useToastStore.getState
 
@@ -36,35 +37,42 @@ export function useItemActions() {
     const { connection: given, userId } = useFerrobase()
     const connection = given as Connection<Rpc>
     const db = useDb()
+    const treeWrite = useTreeWrite()
 
     const planOf = (items: readonly ActionItem[], treeOwned: ReadonlySet<string>) =>
         trashPlan(items, userId, treeOwned)
     const undo = useMutation({
         mutationFn: (plan: ReturnType<typeof planOf>) =>
-            undoTrash(
-                {
-                    write: ops => connection.write(ops),
-                    call: (name, args) => connection.call(name, args),
-                },
-                plan
+            tracked(
+                'Restoring',
+                () => db?.isClosed ?? true,
+                watch =>
+                    undoTrash(
+                        {
+                            write: ops => connection.write(ops),
+                            call: (name, args) => connection.call(name, args),
+                        },
+                        plan,
+                        watch.onProgress
+                    )
             ),
         onSuccess: lost => {
             if (lost.length === 0) return
             tell().addToast({
                 title: 'Not all items came back',
-                body: `Still in the trash: ${lost.join(', ')}.`,
+                body: `Still in the trash: ${someNames(lost)}.`,
                 variant: 'error',
-                duration: UNDO_MS,
+                duration: READ_MS,
             })
         },
     })
     const trash = useMutation({
         mutationFn: ({ items }: TrashOptions & { items: readonly ActionItem[] }) => {
             const ids = items.map(item => item.id)
-            return writeTree({
-                connection,
+            return treeWrite({
                 write: 'trash',
-                items: ids,
+                verb: 'Moving to trash',
+                items,
                 save: () =>
                     collection
                         .update(ids, drafts => {
@@ -75,23 +83,20 @@ export function useItemActions() {
                         .when('settled'),
             })
         },
-        onSuccess: (_done, { items, treeOwned, ownerName, onTrashed }) => {
-            onTrashed?.()
-            const plan = planOf(items, treeOwned)
+        onSuccess: ({ moved, left, error }, { treeOwned, ownerName, onTrashed }) => {
+            if (moved.length === 0 && left.length === 0) return
+            if (moved.length > 0) onTrashed?.()
+            const plan = planOf(moved, treeOwned)
             const isBack = plan.own.length > 0 || plan.tree.length > 0
-            // The message stays after its action, and a second Undo would report a failure
-            const takeBack = () => {
-                const { toasts, removeToast } = tell()
-                const own = toasts.find(toast => toast.action?.onPress === takeBack)
-                if (own) removeToast(own.id)
-                undo.mutate(plan)
-            }
-            tell().addToast({
-                title: 'Moved to trash',
-                body: trashedText(items, plan, ownerName),
-                variant: 'info',
-                duration: UNDO_MS,
-                action: isBack ? { label: 'Undo', onPress: takeBack } : undefined,
+            const isWhole = left.length === 0
+            offerUndo({
+                title: isWhole ? 'Moved to trash' : 'Not all items moved to the trash',
+                body: isWhole
+                    ? trashedText(moved, plan, ownerName)
+                    : partialText(moved.length, left, error ? errorToString(error) : null),
+                variant: isWhole ? 'info' : 'error',
+                duration: isWhole ? UNDO_MS : READ_MS,
+                undo: isBack ? () => undo.mutate(plan) : undefined,
             })
         },
     })
