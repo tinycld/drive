@@ -94,6 +94,7 @@ export async function upload(
     type = 'text/plain',
     name = 'a.txt'
 ): Promise<string> {
+    // raw write: a server test has no screen
     const answer = await user.fetch('/api/files', {
         method: 'POST',
         headers: { 'content-type': type, 'x-file-name': name },
@@ -182,6 +183,7 @@ export async function addressOf(session: Session, record: string): Promise<strin
 }
 
 export async function adminChange(user: { id: string }, change: Row) {
+    // raw write: a server test has no screen
     const answer = await manager.fetch(`/api/auth/admin/users/${user.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },

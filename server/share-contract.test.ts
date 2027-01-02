@@ -343,6 +343,46 @@ describe('the owner closes a link', () => {
         })
     }
 
+    // Who can neither see nor close a link holds none, as a guest and a disabled person
+    test('the link of an owner with the level none is closed until the level is back', async () => {
+        const alice = await member()
+        const file = await textFile(alice, 'plan.txt')
+        const team = await folder(alice, 'Team')
+        await textFile(alice, 'one.txt', { parent: team.id })
+        const { token } = await makeLink(alice, file, { role: 'commentor' })
+        const ofFolder = await makeLink(alice, team)
+        const session = await open(token)
+        const folderSession = await open(ofFolder.token)
+        const address = String(await addressOf(session, file.id))
+        const post = (path: string, body: Row) =>
+            visitor()(`${SHARE}/${path}`, {
+                method: 'POST',
+                headers: {
+                    'X-Share-Token': String(session.body.sessionToken),
+                    Origin: server.url,
+                },
+                body: JSON.stringify(body),
+            })
+        const email = `${newId().toLowerCase()}@example.org`
+        const asked = (await (await post('code', { email })).json()) as Row
+        const [mail] = await server.mail({ to: email })
+        const code = String(/\b\d{6}\b/.exec(String(mail?.text))?.[0])
+        const answers = async () => [
+            (await open(token)).status,
+            (await session.document()).status,
+            (await session.get(address)).status,
+            (await folderSession.zip()).status,
+            (await post('code', { email })).status,
+            (await post('verify', { id: asked.id, code })).status,
+        ]
+
+        const level = await packageLevel(alice, 'none')
+        expect(await answers()).toEqual([410, 410, 410, 410, 410, 410])
+
+        await update(manager, 'core/org_pkg_access', level.id, { access: 'readonly' })
+        expect(await answers()).toEqual([200, 200, 200, 200, 200, 200])
+    })
+
     test('as a guest, and no other person does', async () => {
         const alice = await member()
         const { link, token, record } = await fileLink(alice)

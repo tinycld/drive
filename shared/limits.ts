@@ -34,6 +34,23 @@ export const MOST_SHARED_IN_A_MOVE = 2_000
 export const MOST_SHARED_IN_A_TRASH = 2_500
 export const MOST_SHARED_IN_A_ROLE_CHANGE = 2_000
 
+// The limits of one zip, until G159 of Ferrobase: each byte goes through JavaScript in one call. An entry is a file or a
+// folder. The number of entries is small because each opened file stays in the 16 MiB of the call until its end, so
+// many `files.get` in one call end with "out of memory" (G231 of Ferrobase): measured 2027-01-01, 3,500 small files
+// pass and 4,000 end that way
+export const ZIP_ENTRIES_AT_MOST = 2_000
+export const ZIP_BYTES_AT_MOST = 500 * 1024 * 1024
+export const ZIP_DEPTH_AT_MOST = 64
+
+const ZIP_REASONS = {
+    entries: 'It has more than 2,000 files and folders.',
+    bytes: 'Its files are more than 500 MB.',
+    depth: 'Its folders are more than 64 levels deep.',
+}
+
+export const zipTooLarge = (reason: keyof typeof ZIP_REASONS) =>
+    `This folder is too large to download at once. ${ZIP_REASONS[reason]}`
+
 // `drive.moveTree` does the rows in its transaction and not in the hooks. Measured 10 of 10 with 250 ms of CPU for the
 // transaction (a quarter) and 25 ms for each hook, with 1 and 10 shares, on a machine with much other load:
 //   rows of one folder that a move takes away      8,000 passed (the call took 100 to 300 ms; at 12,000 up to 560 ms)
@@ -55,23 +72,6 @@ export const MOST_ITEMS_IN_A_TREE_WRITE = 75
 export const SHARED_FOR_A_FILE = 70
 /** What an item with something below it counts, and its rows come on top. */
 export const SHARED_FOR_A_FOLDER = 300
-
-// The limits of one zip, until G159 of Ferrobase: each byte goes through JavaScript in one call. An entry is a file or a
-// folder. The number of entries is small because each opened file stays in the 16 MiB of the call until its end, so
-// many `files.get` in one call end with "out of memory" (G231 of Ferrobase): measured 2027-01-01, 3,500 small files
-// pass and 4,000 end that way
-export const ZIP_ENTRIES_AT_MOST = 2_000
-export const ZIP_BYTES_AT_MOST = 500 * 1024 * 1024
-export const ZIP_DEPTH_AT_MOST = 64
-
-const ZIP_REASONS = {
-    entries: 'It has more than 2,000 files and folders.',
-    bytes: 'Its files are more than 500 MB.',
-    depth: 'Its folders are more than 64 levels deep.',
-}
-
-export const zipTooLarge = (reason: keyof typeof ZIP_REASONS) =>
-    `This folder is too large to download at once. ${ZIP_REASONS[reason]}`
 
 export type TreeWrite = 'move' | 'trash'
 
