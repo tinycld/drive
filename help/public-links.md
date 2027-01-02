@@ -111,6 +111,10 @@ One link gives at most 8 large downloads at one time, to all recipients together
 - Set an expiry for time-bound sharing (interview portfolios, draft documents).
 - If you are not sure that a link is still in use, look at **Downloads** and **Last opened** in the share dialog.
 
+## What your organization can see
+
+An owner or an admin of your organization can see everything, also files that you did not share. This gives a manager, a member or a guest no more rights.
+
 ## For administrators: a link and the access of its owner
 
 A public link is closed while its owner has no access to Drive (the level **None**). Visitors cannot open it. The link is not removed: it opens again when the owner has access again.
