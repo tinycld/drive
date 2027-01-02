@@ -164,6 +164,10 @@ test('a card of a phone drags into a folder', async ({ page, newMember, server }
     await openDriveAs(page, member)
     await page.getByTestId('drive-view-grid').click()
     await page.setViewportSize(PHONE)
+    // The page draws the layout of a phone a moment later. Until then the cards are at their wide places, partly
+    // outside the screen, and a press at such a place goes to nothing
+    await expect(item(page, 'coin.txt')).toBeInViewport({ ratio: 1 })
+    await expect(item(page, 'Pocket')).toBeInViewport({ ratio: 1 })
 
     await drop(page, item(page, 'coin.txt'), item(page, 'Pocket'))
     await expect(item(page, 'coin.txt')).toHaveCount(0)
