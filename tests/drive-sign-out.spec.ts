@@ -192,3 +192,21 @@ test('a folder dropped before a sign-out is not shown to the next person', async
     await openDrivePageAgain(page, page.getByText('No files in this location'))
     await showsNothingOfTheFirst(page)
 })
+
+test('a dropped folder whose read fails after a sign-out shows nothing to the next person', async ({
+    page,
+    newMember,
+}, testInfo) => {
+    const [first, second] = [await newMember(), await newMember()]
+    await openDriveAs(page, first)
+    const release = await holdTheRead(page)
+    const folder = testInfo.outputPath('secret-trip')
+    mkdirSync(folder, { recursive: true })
+    await dropPaths(page, [folder])
+    await signOut(page)
+    await signInAs(page, second)
+    await expect(page.getByText('No files in this location')).toBeVisible()
+    await release(true)
+    await openDrivePageAgain(page, page.getByText('No files in this location'))
+    await showsNothingOfTheFirst(page)
+})
