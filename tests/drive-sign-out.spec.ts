@@ -59,7 +59,9 @@ async function showsNothingOfTheFirst(page: Page) {
     await expect(page.getByText(/secret/i)).toHaveCount(0)
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
-    await expect(page.getByText(/moved|not saved|wasn't saved|went wrong/i)).toHaveCount(0)
+    await expect(
+        page.getByText(/moved|not saved|wasn't saved|went wrong|was not made|could not/i)
+    ).toHaveCount(0)
 }
 
 test('a move, a rename and an upload on their way at a sign-out show nothing after it', async ({
@@ -147,7 +149,7 @@ test('files chosen after a sign-out are not shown to the next person', async ({
  *  no load follows */
 async function holdTheRead(page: Page) {
     const gate = await page.evaluateHandle(() => {
-        const held = Promise.withResolvers<void>()
+        const held = Promise.withResolvers<boolean>()
         const entryOf = DataTransferItem.prototype.webkitGetAsEntry
         DataTransferItem.prototype.webkitGetAsEntry = function () {
             const entry = entryOf.call(this) as FileSystemDirectoryEntry
@@ -156,14 +158,18 @@ async function holdTheRead(page: Page) {
                 const reader = readerOf()
                 const read = reader.readEntries.bind(reader)
                 reader.readEntries = (done, failed) =>
-                    void held.promise.then(() => read(done, failed))
+                    void held.promise.then(isFailed =>
+                        isFailed
+                            ? failed?.(new DOMException('the disk is gone'))
+                            : read(done, failed)
+                    )
                 return reader
             }
             return entry
         }
         return held
     })
-    return () => gate.evaluate(held => held.resolve())
+    return (isFailed = false) => gate.evaluate((held, fails) => held.resolve(fails), isFailed)
 }
 
 test('a folder dropped before a sign-out is not shown to the next person', async ({
@@ -176,6 +182,7 @@ test('a folder dropped before a sign-out is not shown to the next person', async
     const folder = testInfo.outputPath('secret-trip')
     mkdirSync(folder, { recursive: true })
     writeFileSync(`${folder}/secret-notes.txt`, 'notes')
+    mkdirSync(`${folder}/secret-empty`, { recursive: true })
     await dropPaths(page, [folder])
     await signOut(page)
     await signInAs(page, second)

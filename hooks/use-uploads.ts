@@ -68,8 +68,6 @@ export function useUploads(folder: string | null) {
     }
 
     function queue(jobs: UploadJob[], names: string[]) {
-        // The read of a dropped folder can end after a sign-out, and the names would show to the next person
-        if (db?.isClosed) return
         uploadJobs.put(jobs)
         useUploadStore
             .getState()
@@ -87,7 +85,8 @@ export function useUploads(folder: string | null) {
 
     /** One failure does not stop the others. A folder with files is made by their uploads, which also show a failure. */
     async function addTree(entries: DroppedEntry[]) {
-        if (!target) return
+        // The read of a dropped folder can end after a sign-out: no name and no failure of it may show then
+        if (!target || db?.isClosed) return
         const plan = planTree(entries)
         const folders = new Map<string, FolderJob>()
         const folderOf = (path: string | null) =>
