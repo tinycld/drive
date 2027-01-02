@@ -15,9 +15,9 @@ export type PeerAction = DriveItemAction & { peer: string }
 
 export const usePeerActionsStore = create<{
     actions: readonly PeerAction[]
-    /** The packages that the person has no access to. */
-    closed: ReadonlySet<string>
-}>()(() => ({ actions: [], closed: new Set() }))
+    /** The packages that the person is known to have access to. */
+    allowed: ReadonlySet<string>
+}>()(() => ({ actions: [], allowed: new Set() }))
 
 type Entry = SlotEntry<DriveItemActions>
 
@@ -25,6 +25,9 @@ export const peerEntries = (): readonly Entry[] => slot('drive.itemActions')
 
 const report = (peer: string, error: unknown) =>
     log.error('core.slot', error, { slot: 'drive.itemActions', package: peer })
+
+// `isApplicable` runs at each render, so a defect of it is reported one time
+const reported = new Set<string>()
 
 const guarded = (action: DriveItemAction, peer: string): PeerAction => {
     const { isApplicable } = action
@@ -37,7 +40,8 @@ const guarded = (action: DriveItemAction, peer: string): PeerAction => {
                 try {
                     return isApplicable(file)
                 } catch (error) {
-                    report(peer, error)
+                    if (!reported.has(peer)) report(peer, error)
+                    reported.add(peer)
                     return false
                 }
             }),
@@ -56,15 +60,18 @@ export function runPeerAction(action: PeerAction, file: DriveActionFile, db: Db)
     }
 }
 
-export const openActions = ({ actions, closed }: ReturnType<typeof usePeerActionsStore.getState>) =>
-    actions.filter(action => !closed.has(action.peer))
+export const allowedActions = ({
+    actions,
+    allowed,
+}: Pick<ReturnType<typeof usePeerActionsStore.getState>, 'actions' | 'allowed'>) =>
+    actions.filter(action => allowed.has(action.peer))
 
-export function setPeerClosed(peer: string, isClosed: boolean) {
-    usePeerActionsStore.setState(({ closed }) => {
-        const next = new Set(closed)
-        if (isClosed) next.add(peer)
-        else next.delete(peer)
-        return { closed: next }
+export function setPeerAllowed(peer: string, isAllowed: boolean) {
+    usePeerActionsStore.setState(state => {
+        const allowed = new Set(state.allowed)
+        if (isAllowed) allowed.add(peer)
+        else allowed.delete(peer)
+        return { allowed }
     })
 }
 
@@ -88,8 +95,6 @@ async function take(entry: Entry) {
         report(entry.package, error)
     }
 }
-
-export const arePeersLoaded = () => peerEntries().every(entry => loaded.has(entry))
 
 /** Loads the entries that are not there yet. It never rejects. */
 export function loadPeerActions(): Promise<void> {

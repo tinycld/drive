@@ -59,5 +59,9 @@ export function ItemCard({ item, page }: { item: DriveItem; page: DrivePage }) {
         </ItemContextMenu>
     )
     // On the web, core draws the row alone
-    return <SwipeableRow actions={swipe}>{card}</SwipeableRow>
+    return (
+        <SwipeableRow rowId={item.id} actions={swipe}>
+            {card}
+        </SwipeableRow>
+    )
 }

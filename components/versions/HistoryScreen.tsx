@@ -10,7 +10,11 @@ import { VersionPreview } from './VersionPreview'
 /** The versions of one file, with the preview of the selected one. */
 export function HistoryScreen({ itemId }: { itemId: string }) {
     const screen = useHistoryScreen(itemId)
-    if (screen.isGone) return <GoneFile onBack={screen.toDrive} />
+    if (screen.isGone || screen.isLoadError) {
+        return (
+            <GoneFile isError={screen.isLoadError} onRetry={screen.retry} onBack={screen.toDrive} />
+        )
+    }
     return (
         <View className="flex-1 bg-background">
             <HistoryToolbar screen={screen} />

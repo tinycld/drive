@@ -1,11 +1,10 @@
-import { usePackage } from '@ferrobase/client/react'
 import type { FilePreviewSource } from '@tinycld/core/client/file-viewer/types'
 import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
-import { useRecord } from '@tinycld/core/client/lib/use-record'
 import { useIsFocused } from 'one'
-import { useEffect } from 'react'
-import schema from '../schema'
+import { useEffect, useRef } from 'react'
+import type { DriveActionFile } from '../client/item-actions'
 import { useDriveUIStore } from '../stores/drive-ui-store'
+import { useItemRecord } from './use-item-record'
 import type { DriveItem } from './use-items'
 import { usePreviewSync } from './use-preview-sync'
 
@@ -15,24 +14,35 @@ export function usePreview(items: readonly DriveItem[]) {
     const id = useDriveUIStore(s => s.previewId)
     const open = useDriveUIStore(s => s.openPreview)
     const close = useDriveUIStore(s => s.closePreview)
-    const collection = usePackage('drive').collection(schema.items)
     // By its own query: a link can name a file that the list of this page does not have
-    const { record, isLoading } = useRecord(collection, id)
+    const { record, isGone, isError, retry } = useItemRecord(id)
     // Only the page in front shows it: on a device the pages below stay mounted
     const isInFront = useIsFocused()
 
-    const isGone = Boolean(id) && !isLoading && !record?.file
-    // No row: the file does not exist, or the person cannot read it. A folder has a row and no preview
-    const isUnknown = isGone && !record
+    // A folder, and an item with no content, has a row and no preview
+    const isEmpty = Boolean(record) && !record?.file
     useEffect(() => {
-        if (!isGone) return
-        if (isUnknown) {
+        if (!isGone && !isEmpty) return
+        if (isGone) {
             useToastStore
                 .getState()
                 .addToast({ title: 'This file does not exist.', variant: 'error', duration: 8000 })
         }
         close()
-    }, [isGone, isUnknown, close])
+    }, [isGone, isEmpty, close])
+
+    // The address stays, so the preview opens when the read works
+    const retryRef = useRef(retry)
+    retryRef.current = retry
+    useEffect(() => {
+        if (!isError) return
+        useToastStore.getState().addToast({
+            title: 'This file did not load.',
+            action: { label: 'Try again', onPress: () => retryRef.current() },
+            variant: 'error',
+            duration: 8000,
+        })
+    }, [isError])
 
     const source: FilePreviewSource | null = record?.file
         ? {
@@ -47,8 +57,20 @@ export function usePreview(items: readonly DriveItem[]) {
     const at = files.findIndex(item => item.id === id)
     const stepTo = (next: DriveItem | undefined) => (next ? () => open(next.id) : undefined)
 
+    const file: DriveActionFile | null = record?.file
+        ? {
+              id: record.id,
+              name: record.name,
+              mimeType: record.mime_type ?? '',
+              size: record.size ?? 0,
+              parent: record.parent || null,
+              file: record.file,
+          }
+        : null
+
     return {
         source: isInFront ? source : null,
+        file,
         close,
         previous: at > 0 ? stepTo(files[at - 1]) : undefined,
         next: at >= 0 ? stepTo(files[at + 1]) : undefined,

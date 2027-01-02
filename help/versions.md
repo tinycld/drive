@@ -54,7 +54,7 @@ To remove a label, leave the field empty. Only the owner and people who can edit
 1. Select the version.
 2. Select **Restore version**, then confirm.
 
-The file gets the content of that version. The saved content from before stays as a version, named "Before the restore of …" if it had no version with a name. A new version named "Restored from …" is at the top of the list. Only the owner and people who can edit the file can restore.
+The file gets the content of that version. The saved content from before stays as a version, and Drive names it "Before the restore of …". When the newest version has that content already, and it has a name or a person made it, it stays as it is. A new version named "Restored from …" is at the top of the list. Only the owner and people who can edit the file can restore.
 
 Close the editors of the file before you restore. An open editor can write its content over the restored one.
 

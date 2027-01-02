@@ -1,18 +1,24 @@
 import { usePkgAccessResult } from '@tinycld/core/client/lib/use-pkg-access'
 import { useEffect } from 'react'
-import { peerEntries, setPeerClosed } from '../../lib/peer-actions'
+import { loadPeerActions, peerEntries, setPeerAllowed } from '../../lib/peer-actions'
 
-/** Keeps the actions of a package away from a person who has no access to it. It shows nothing. */
+/**
+ * Loads the actions of other packages with the list, so that the opener of a file is known before a press. It also keeps
+ * the actions of a package away until the access of the person to it is known. It shows nothing.
+ */
 export function PeerAccess() {
+    useEffect(() => {
+        void loadPeerActions()
+    }, [])
     return peerEntries().map(entry => <PeerLevel key={entry.package} peer={entry.package} />)
 }
 
 // The level of one package is a hook, so each package has its component
 function PeerLevel({ peer }: { peer: string }) {
     const { access, isReady } = usePkgAccessResult(peer)
-    const isClosed = isReady && access === 'none'
+    const isAllowed = isReady && access !== 'none'
     useEffect(() => {
-        setPeerClosed(peer, isClosed)
-    }, [peer, isClosed])
+        setPeerAllowed(peer, isAllowed)
+    }, [peer, isAllowed])
     return null
 }

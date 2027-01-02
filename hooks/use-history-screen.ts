@@ -1,14 +1,12 @@
-import { usePackage } from '@ferrobase/client/react'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import { useDb } from '@tinycld/core/client/lib/data-context'
 import { appHref } from '@tinycld/core/client/lib/org-routes'
-import { useRecord } from '@tinycld/core/client/lib/use-record'
 import { useRouter } from 'one'
 import { useState } from 'react'
 import { type CompareMode, comparePlan } from '../lib/compare-mode'
 import { downloadItem } from '../lib/download-item'
-import schema from '../schema'
 import { useDriveRights } from './use-drive-rights'
+import { useItemRecord } from './use-item-record'
 import { useVersionHistory, type VersionRow } from './use-version-history'
 
 interface Picks {
@@ -21,8 +19,7 @@ const NO_PICKS: Picks = { selected: null, base: null, mode: 'none' }
 
 /** The state of the screen of the history. A phone shows the list, or one version. */
 export function useHistoryScreen(itemId: string) {
-    const items = usePackage('drive').collection(schema.items)
-    const { record: item, isLoading } = useRecord(items, itemId)
+    const { record: item, isGone, isError, retry } = useItemRecord(itemId)
     const db = useDb()
     const router = useRouter()
     const rights = useDriveRights(itemId)
@@ -53,7 +50,9 @@ export function useHistoryScreen(itemId: string) {
         plan: comparePlan(selected, base, picks.mode),
         // An item in the trash is read only, also by its address
         canWrite: item !== undefined && item.trashed_at == null && rights.canWriteFolder,
-        isGone: !isLoading && item === undefined,
+        isGone,
+        isLoadError: isError,
+        retry,
         toDrive,
         isPhone,
         isListVisible: !isPhone || !isOpened,

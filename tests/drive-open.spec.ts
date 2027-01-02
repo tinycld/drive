@@ -54,7 +54,12 @@ test('a file with an opener opens in its app, and the menu still has the preview
     await chooseAction(page, 'plan.stub', 'Preview')
     // A file with no viewer shows its name in the toolbar and again in the card
     await expect(preview(page)).toContainText('plan.stub')
-    await closePreview(page).click()
+    // The preview stays a preview, and has the button of the opener. The first message goes, so that the count is of the button
+    await page.getByRole('button', { name: 'Dismiss notification' }).click()
+    await expect(page.getByText('The stub opened plan.stub')).toHaveCount(0)
+    await preview(page).getByRole('button', { name: 'Open in Stub' }).click()
+    await expect(page.getByText('The stub opened plan.stub')).toBeVisible()
+    await expect(preview(page)).toHaveCount(0)
 
     await item(page, 'plan.stub').getByRole('button', { name: 'More actions' }).click()
     await expect(page.getByRole('menuitem', { name: 'Open in Stub' })).toBeVisible()
