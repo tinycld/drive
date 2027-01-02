@@ -37,7 +37,9 @@ export function ListHeader({ page }: { page: DrivePage }) {
                     <RenameFolderButton folder={page.folder} />
                     <HelpIcon topic="drive:getting-started" size={18} />
                 </View>
-                <View className="min-w-0 grow flex-row items-center justify-end gap-2">
+                {/* A view of React Native does not shrink by itself: without `shrink` the buttons of a phone are
+                    out of the screen. There the search has a line of its own, as the buttons leave it no room */}
+                <View className="min-w-0 shrink grow flex-row flex-wrap items-center justify-end gap-2">
                     <PlainInput
                         testID="drive-search-input"
                         accessibilityLabel="Search in Files"
@@ -48,7 +50,7 @@ export function ListHeader({ page }: { page: DrivePage }) {
                         // A file name is not a sentence
                         autoCorrect={false}
                         autoCapitalize="none"
-                        className="min-w-0 grow rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground md:w-[250px] md:grow-0"
+                        className="min-w-0 grow basis-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground md:w-[250px] md:grow-0 md:basis-auto"
                     />
                     {/* A list that did not load has no head of a table, and another order can load it */}
                     <SortMenu

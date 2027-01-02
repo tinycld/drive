@@ -19,6 +19,7 @@ const stubFile = (name: string) => ({
     buffer: Buffer.from('words of the stub'),
 })
 
+// the address is the subject: it names the file and the preview, so that a reload opens them again
 test('a double click opens the preview, and its address opens it again', async ({
     page,
     newMember,

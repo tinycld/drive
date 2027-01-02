@@ -1,5 +1,5 @@
 // Rows that a spec makes with writes of the API, as the user who owns them. A spec uses this only for a state that is not
-// what it tests: a share (drive has no screen that shares yet) and folders that a person had before
+// what it tests: a share, and folders and files that a person had before
 import { randomUUID } from 'node:crypto'
 import { newUserId, type signInOnDevice } from '@tinycld/core/e2e-helpers'
 
@@ -11,6 +11,8 @@ export type Op =
     | { op: 'update'; collection: string; id: string; set: Record<string, unknown> }
 
 export async function write(as: Device, ...ops: Op[]) {
+    // raw write: the state before a test, made as the user who owns it: rows of other people, many rows, and files with
+    // no bytes, which no screen makes. The screens that make the others are not what these specs test
     const response = await as.fetch('/api/ferrobase/v1/records/write', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },

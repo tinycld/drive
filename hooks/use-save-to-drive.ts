@@ -8,6 +8,8 @@ import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { notify } from '@tinycld/core/client/lib/notify'
 import { useFiles } from '@tinycld/core/client/lib/use-files'
 import { useEffect, useRef, useState } from 'react'
+// The types of the events of this file: a public part that has it must bring them to a peer
+import type {} from '../client/notify-events'
 import schema from '../schema'
 import { safeName } from '../shared/name'
 

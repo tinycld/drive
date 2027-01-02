@@ -11,6 +11,8 @@ import { usePerson } from '../hooks/use-person'
 import { type ActionItem, actionItemOf } from '../lib/action-item'
 import { type FileAction, useFileActionStore } from '../stores/file-action-store'
 import { type ItemCopy, useCopyItem } from './copy-item'
+// The types of the events that this part emits: a peer that imports it has only what it imports
+import type {} from './notify-events'
 
 interface Props {
     /** The file of the page */

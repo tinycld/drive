@@ -1,7 +1,6 @@
 import { usePackage } from '@ferrobase/client/react'
-import { and, eq, inArray } from '@tanstack/db'
+import { inArray } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
-import { useMyLiveQuery } from '@tinycld/core/client/lib/use-my-live-query'
 import { useState } from 'react'
 import schema from '../schema'
 
@@ -19,15 +18,16 @@ function useMarksOfPage(ids: string[]) {
                 ? null
                 : q.from({ share: shares }).where(({ share }) => inArray(share.item, ids)),
     })
-    const { data: own } = useMyLiveQuery(
-        (q, { userId }) =>
+    // No filter of the user: the read rule gives own rows only. With the ids as the only filter, a change of the ids
+    // changes the keys of the live list. With a second filter each change is a new list, and two messages of the
+    // server's limit
+    const { data: own } = useLiveQuery({
+        queryKey: ['drive-row-state', key],
+        query: q =>
             ids.length === 0
                 ? null
-                : q
-                      .from({ state: states })
-                      .where(({ state }) => and(eq(state.user, userId), inArray(state.item, ids))),
-        { queryKey: ['drive-row-state', key] }
-    )
+                : q.from({ state: states }).where(({ state }) => inArray(state.item, ids)),
+    })
     return { shared: shared ?? [], states: own ?? [] }
 }
 

@@ -39,7 +39,7 @@ async function openHistory(page: Page, name: string) {
     await chooseAction(page, name, 'Info')
     await page.getByRole('tab', { name: 'Versions' }).click()
     await page.getByRole('button', { name: 'Open version history' }).click()
-    await expect(page).toHaveURL(/\/drive\/history\//)
+    await expect(versions(page).first()).toBeVisible()
 }
 
 /** A file of the stub with the words "first", and then "second". */

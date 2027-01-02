@@ -1,16 +1,43 @@
-// A large selection: it moves and goes to the trash in parts, with one "Undo"
+// Many files at one time: an upload, and a large selection that moves and goes to the trash in parts, with one "Undo"
 import type { Page } from '@playwright/test'
 import { clickSidebarItem, expect, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
 import { chooseFiles, chooseFolder, item, openDriveAs, openItem, textFile } from './helpers'
-import { folderRow, insert } from './seed'
+import { fileOp, folderRow, insert, write } from './seed'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 // More than one part
-const FILES = Array.from({ length: 90 }, (_, i) => textFile(`note-${i + 100}.txt`))
+const NAMES = Array.from({ length: 90 }, (_, i) => `note-${i + 100}.txt`)
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 const count = (page: Page, text: string) =>
     page.getByTestId('drive-selection-count').filter({ hasText: new RegExp(`^${text}$`) })
+
+// The server limits the messages of a connection, and the client holds back the ones above the limit: each message for
+// each file makes a large upload slower
+test('an upload of many files asks for no free bytes and no new live list for each file', async ({
+    page,
+    newMember,
+}) => {
+    const sent: string[] = []
+    page.on('websocket', socket =>
+        socket.on('framesent', frame => sent.push(String(frame.payload)))
+    )
+    await openDriveAs(page, await newMember())
+    await expect(page.getByText('No files in this location')).toBeVisible()
+    sent.length = 0
+    await chooseFiles(
+        page,
+        NAMES.slice(0, 30).map(name => textFile(name))
+    )
+    await expect(item(page, 'note-129.txt')).toBeVisible()
+    await expect(page.getByText(/^Uploading /)).toHaveCount(0)
+
+    const count = (text: string) => sent.filter(frame => frame.includes(text)).length
+    // One write for each file, and a few of each of these for the full upload
+    expect(count('"t":"write"')).toBe(30)
+    expect(count('core.storageHeadroom')).toBeLessThanOrEqual(5)
+    expect(count('"collection":"drive/item_state"')).toBeLessThanOrEqual(3)
+})
 
 test('90 files move in parts, and one "Undo" takes them all back', async ({
     page,
@@ -20,11 +47,9 @@ test('90 files move in parts, and one "Undo" takes them all back', async ({
     const member = await newMember()
     const own = await signInOnDevice(server, member)
     await insert(own, 'drive/items', folderRow('Archive', member.id))
+    // Not uploaded: the upload is not what this tests, and the server's limit of messages makes it long for 90 files
+    await write(own, ...NAMES.map(name => fileOp(name, member.id)))
     await openDriveAs(page, member)
-    await chooseFiles(page, FILES)
-    const uploading = page.getByText(/^Uploading /)
-    await expect(uploading).toBeVisible()
-    await expect(uploading).toHaveCount(0)
 
     // All but the folder, which is the first row
     await item(page, 'note-100.txt').click()

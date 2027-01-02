@@ -1,4 +1,6 @@
-import { type Href, Redirect } from 'one'
+import { useLandingRedirect } from '@tinycld/core/client/lib/landing-redirect'
+import { appHref } from '@tinycld/core/client/lib/org-routes'
+import type { Href } from 'one'
 import { SectionPage } from '../components/list/SectionPage'
 import { useDriveLevel } from '../hooks/use-drive-rights'
 import { useHasOwnFiles } from '../hooks/use-has-own-files'
@@ -10,7 +12,8 @@ export default function DrivePage() {
     // A guest has nothing in My Files, but for one who was a member
     const { isGuest } = useDriveLevel()
     const { hasOwnFiles, isReady } = useHasOwnFiles(isGuest)
-    if (!isReady) return null
-    if (isGuest && !hasOwnFiles) return <Redirect href={sectionHref('shared') as Href} />
+    const isSentOn = isReady && isGuest && !hasOwnFiles
+    useLandingRedirect(String(appHref('drive')), isSentOn ? (sectionHref('shared') as Href) : null)
+    if (!isReady || isSentOn) return null
     return <SectionPage section="files" folder={null} />
 }
