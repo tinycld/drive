@@ -14,6 +14,8 @@ import { measure, measureAll, targetAt, targets } from './targets'
 const DEVICE_SLOP = 10
 
 interface Start {
+    /** The row or card that holds, from `useRowHold`. */
+    owner: object
     items: ActionItem[]
     source: DriveItem
     view: Drag['view']
@@ -91,6 +93,11 @@ export function cancelDrag() {
     running = null
     stopEdgeScroll()
     useDragStore.getState().set(null)
+}
+
+/** Ends the drag of this row. The drag of another row stays. */
+export function releaseDrag(owner: object) {
+    if (running?.owner === owner) cancelDrag()
 }
 
 /** True for a drag that showed: else the press is a tap. */

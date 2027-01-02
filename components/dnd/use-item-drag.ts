@@ -8,6 +8,7 @@ import type { RowList } from '../../hooks/use-row-list'
 import { listKeyOf } from '../../hooks/use-selection'
 import { selectedOf, useSelectionStore } from '../../stores/selection-store'
 import { cancelDrag, endDrag, moveDrag, startDrag } from './drag-controller'
+import { useRowHold } from './use-row-hold'
 
 // A hold before a finger drags, so that a swipe scrolls the list. The menu of the row opens later, at 400 ms
 const HOLD_MS = 200
@@ -19,6 +20,7 @@ const HOLD_MS = 200
 export function useItemDrag(item: DriveItem, list: RowList, onTap: () => void) {
     const isPhone = useBreakpoint() === 'mobile'
     const sourceRef = useRef<ViewInstance | null>(null)
+    const owner = useRowHold()
     const { move } = usePlaceItem()
     // The server would refuse the move, so such an item does not drag, and neither does a selection that has one
     const isFixed = useSelectionStore(s => {
@@ -35,6 +37,7 @@ export function useItemDrag(item: DriveItem, list: RowList, onTap: () => void) {
             ? list.items().filter(row => selected.has(row.id))
             : [item]
         startDrag({
+            owner,
             items,
             source: item,
             view: list.viewMode,
