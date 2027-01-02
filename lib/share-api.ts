@@ -42,7 +42,7 @@ export const listSchema = z.object({
     folder: folderSchema,
     path: z.array(folderSchema),
     items: z.array(itemSchema),
-    next: z.object({ name: z.string(), id: z.string() }).nullable(),
+    next: z.object({ name: z.string(), id: z.string(), isFolder: z.boolean() }).nullable(),
 })
 
 export const addressesSchema = z.array(z.string().nullable())

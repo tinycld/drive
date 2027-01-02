@@ -56,7 +56,7 @@ interface Listing {
     folder: { id: string; name: string }
     path: { id: string; name: string }[]
     items: Row[]
-    next: { name: string; id: string } | null
+    next: { name: string; id: string; isFolder: boolean } | null
 }
 
 async function listed(session: Session, query: Record<string, string> = {}) {
@@ -118,8 +118,8 @@ describe('the list of a shared folder', () => {
             folder: { id: team.id, name: 'Team' },
             path: [{ id: team.id, name: 'Team' }],
             items: [
-                item(a, { isFolder: false, mimeType: 'text/plain', size: 5 }),
                 item(sub, { isFolder: true }),
+                item(a, { isFolder: false, mimeType: 'text/plain', size: 5 }),
             ],
             next: null,
         })
@@ -194,6 +194,32 @@ describe('the list of a shared folder', () => {
         expect(second.next).toBeNull()
     })
 
+    test('gives the folders first, as the list of drive has, over two pages', async () => {
+        const alice = await member()
+        const team = await folder(alice, 'Mixed')
+        const name = (number: number) => `f${String(number).padStart(4, '0')}`
+        database(db => {
+            const add = db.prepare(
+                `INSERT INTO drive_items (id, name, is_folder, owner, parent, size) VALUES (?, ?, ?, ?, ?, 0)`
+            )
+            for (let number = 0; number < 500; number += 1) {
+                add.run(newId(), name(number), 0, alice.id, team.id)
+            }
+            add.run(newId(), 'z', 1, alice.id, team.id)
+        })
+        const { token } = await makeLink(alice, team)
+        const session = await open(token)
+        const first = await listed(session)
+        expect(first.items.map(item => item.name)).toEqual([
+            'z',
+            ...Array.from({ length: 499 }, (_, number) => name(number)),
+        ])
+        const next = first.next as { name: string; id: string; isFolder: boolean }
+        const second = await listed(session, { name: next.name, after: next.id, kind: 'file' })
+        expect(second.items.map(item => item.name)).toEqual([name(499)])
+        expect(second.next).toBeNull()
+    })
+
     test('gives small pictures of images, which open no file', async () => {
         const alice = await member()
         const team = await folder(alice, 'Team')
@@ -261,7 +287,7 @@ describe('the list of a shared folder', () => {
         expect((await session.get(address)).status).toBe(404)
         expect(await addressOf(session, a.id)).toBeNull()
         expect(await addressOf(session, other.id)).not.toBeNull()
-        expect(await namesOf(session)).toEqual(['other.txt', 'sub'])
+        expect(await namesOf(session)).toEqual(['sub', 'other.txt'])
     })
 
     test('a move to the trash by drive.moveTree closes a link, and a link below the folder', async () => {
