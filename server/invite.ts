@@ -60,11 +60,14 @@ export async function inviteTo(ctx: RpcContext, input: InviteInput) {
 
     const people: string[] = []
     const others: string[] = []
+    // Who has access already, so the caller, who sees the shares, learns nothing new
+    const skipped: string[] = []
     for (const email of addresses) {
         const person = await personOf(db, email)
         if (person === null) others.push(email)
         // The owner needs no share
-        else if (person !== user.id && !(await hasShare(db, item, person))) people.push(person)
+        else if (person === user.id || (await hasShare(db, item, person))) skipped.push(email)
+        else people.push(person)
     }
 
     const isSilent = await isDemoUser(db, user.id)
@@ -80,7 +83,7 @@ export async function inviteTo(ctx: RpcContext, input: InviteInput) {
         }
         return null
     })
-    return {}
+    return { skipped }
 }
 
 const mailArgs = z.object({ link: z.string().min(1), to: z.email(), message: z.string() })

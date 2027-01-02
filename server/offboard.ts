@@ -5,6 +5,7 @@
 // gives, and all hooks of a delete have 5 s together. The delete runs no `beforeCommit` hook, so no rows of
 // `drive/access` follow a write here, and this file writes them itself
 import { hooks, jobs, newId, type Tx } from 'ferrobase:server'
+import { safeName } from '@tinycld/drive/shared/name'
 import { freeNameOf } from './names'
 
 /** Moves the items of the root into a new folder of the new owner, and gives their number. */
@@ -16,7 +17,7 @@ async function gather(db: Tx, leaver: { id: string; name: string }, heir: string
     const id = newId()
     const now = Date.now()
     // A name is no path. The folder is of the new owner from the start, so its name is free in the root of that person
-    const wanted = `Files of ${leaver.name}`.replace(/[/\\]/g, '-')
+    const wanted = safeName(`Files of ${leaver.name}`.replaceAll('\\', '_'))
     const name = await freeNameOf(db, { id, name: wanted, owner: heir, parent: null })
     const folder = { id, name, is_folder: true, owner: heir, created_at: now, updated: now }
     await db.create('drive/items', folder)
@@ -94,7 +95,7 @@ hooks.offboard(async ({ user, to, db }) => {
     // only takes a right away
     await db.sql`DELETE FROM drive_access WHERE user = ${user.id} AND share IS NOT NULL`
     await db.sql`DELETE FROM drive_shares WHERE user = ${user.id}`
-    // A new owner gets the open links, and can close them
+    // A new owner gets the open links, and can close them. With none, nobody holds the access of a link
     const linksClosed = to === null ? await closeLinks(db, user.id) : 0
     // The counters do not see a new owner of this delete
     if (to !== null) await jobs.enqueue('storage-recount', {}, { key: 'storage-recount' })

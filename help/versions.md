@@ -1,161 +1,96 @@
 ---
 title: Version history
 summary: See earlier versions of a file, label them, and restore one
-tags: [versions, history, restore, label]
+tags: [versions, history, restore, label, compare]
 order: 60
 ---
 
 ## Open version history
 
-You can open the history of a file in two ways:
+In Drive, open the **Info** panel of a file, choose the **Versions** tab, and select **Open version history**.
 
-- In Drive, select the file, open the **Info** panel, choose the **Versions** tab, and click **Open version history**.
-- In a document, choose **File → Version history**.
-
-The history opens full screen. The list of versions is on the right, grouped by day, newest first. On a phone, the list fills the screen. Tap a version to see it, and tap **Back** to return to the list.
+The list of versions is grouped by day, newest first. On a wide window, the selected version shows beside the list. On a phone, the list fills the screen: tap a version to see it, and use **Back** to return to the list.
 
 Each version shows its label or the time it was made, the people who made it, and a tag:
 
 - **Auto**: Drive made the version automatically. It names the people who edited since the version before it.
-- **Saved**: someone chose **File → Save version**.
-- **Upload**: someone uploaded a new version of the file.
+- **Saved**: a person saved the version.
+- **Upload**: a person uploaded a new version of the file.
 
-## Documents that are open in an editor
+## Upload a new version
 
-A version, a copy or a download of a document that is open in an editor can miss the last seconds of typing. Wait some seconds after you type, then save the version or download the file.
+In the menu of a file, choose **Upload new version** and pick a file. The file keeps its name, folder, shares and links. The content from before stays as a version. The owner and each person who can edit the file can do this.
+
+Close the editors of the file before you upload. An open editor can write its content over the new version.
 
 ## Preview a version
 
-Click a version in the list to see it. The preview is read-only. Your current document does not change.
-
-Some file types have no preview. For these, the history shows **Download** so you can open that version on your device.
+The preview is read-only. Some file types have no preview. For these, the history shows **Download**.
 
 ## Compare versions
 
 Select a version, then choose what the preview shows:
 
-- **vs. current**: the saved document as it is now, with the changes since the selected version marked. Saved edits that are not in a version yet are included. Use this before you restore, to see what a restore would undo.
-- **vs. previous**: the selected version, with the changes since the version just before it marked.
 - **Version**: the selected version without marks.
+- **vs. previous**: the selected version, with the changes since the version before it marked.
+- **vs. current**: the saved file as it is now, with the changes since the selected version marked.
 
-### Compare two versions
+To compare two versions, select one, then ⌘-click the other one. On a phone, open one version, select **Compare with…**, then tap the other one in the list. **Clear** ends this compare.
 
-To compare any two versions:
+Above the preview, **Changed by** names the people who edited in the compared range. Edits that are in no version yet are not counted.
 
-1. Select one version.
-2. ⌘-click the other version in the list. On a phone, press and hold the other version, then tap the one to open.
-
-The preview shows the newer of the two, with the changes since the older one marked. The order you pick them in does not matter. The other version is marked **Compared** in the list, and a line under the toolbar says which version you compare with.
-
-The compared version stays while you select other versions, so you can step through the history against one version. To stop, click **Clear**, choose **Version**, **vs. previous** or **vs. current**, or ⌘-click the compared version again.
-
-Under the compare choices, **Changed by** names the people who edited in the compared range. With **vs. current**, it names the people on the versions after the selected one; edits not yet in any version are not counted.
-
-In a compare:
-
-- Added text has a green background.
-- Removed text has a red background and a line through it.
-- A bar at the left marks a paragraph where only the formatting changed.
-- When a table, an image or a link changed, the old block shows as removed and the new block as added.
-
-Everyone who can open the file can compare versions. Compare is not available for every file type.
+Added text has a green background. Removed text has a red background and a line through it. Compare is not available for every file type.
 
 ## Label a version
 
-To give a version a name, such as "Initial draft" or "Approved":
-
 1. Select the version.
-2. Click **Rename** on that version in the list. The title becomes a text field.
-3. Type the label. A label can have up to 500 characters.
-4. Press Enter or click **Save**. To stop without a change, press Escape or click **Cancel**.
+2. Select **Rename version**.
+3. Enter the name, and select **Save**. A name can have up to 500 characters.
 
-To remove a label, rename the version and leave the field empty. On a phone, **Rename** is at the top of the screen when a version is open.
+To remove a label, leave the field empty. Only the owner and people who can edit the file can label.
 
 ## Restore a version
 
 1. Select the version.
-2. Click **Restore** on that version in the list, then confirm. On a phone, **Restore** is at the top of the screen when a version is open.
+2. Select **Restore version**, then confirm.
 
-The file goes back to the content of that version. The history keeps every version:
+The file gets the content of that version. The saved content from before stays as a version, and Drive names it "Before the restore of …". When the newest version has that content already, and it has a name or a person made it, it stays as it is. A new version named "Restored from …" is at the top of the list. Only the owner and people who can edit the file can restore.
 
-- The saved state before the restore is kept as a version in the list. You can restore it again.
-- A new version named "Restored from …" appears at the top of the list.
-
-Close the editors of the file before you restore a version. An open editor can write its content over the restored one, and its last edits are not in the version that keeps the old state.
-
-The file name, its folder, its share settings and its links do not change.
+Close the editors of the file before you restore. An open editor can write its content over the restored one.
 
 ## Download a version
 
-In the **Info** panel's **Versions** tab, click the download icon next to a version. You get only that version's file. The current file does not change.
+Select the version, then select **Download version**. The current file does not change.
 
-## When automatic versions are made
+A file in the Trash shows its history, but you cannot restore or label a version there.
 
-When automatic versions are on for a document, Drive makes a version automatically:
+## Documents that are open in an editor
 
-- after 10 minutes with no edits, and
-- when the last person closes the document.
+A version, a copy or a download of a document that is open in an editor can miss the last seconds of typing.
 
-Drive makes an automatic version only if something changed since the last version. Typing does not make a version for each change.
+## Automatic versions
 
-## Turn automatic versions on or off
-
-Automatic versions are off unless you turn them on, because each one is a full copy of the file.
-
-- **For the whole organization:** an owner or admin opens **Settings → Drive → Versions** and turns on **Automatically version documents while editing**. Documents that have no own choice then get automatic versions.
-- **For one document:** in the document's editor, choose **File → Automatically version while editing**. A check mark shows it is on. This choice stays with the document when the organization setting changes.
-
-**Save version**, uploads and restores make versions whatever these settings are.
+Automatic versions are off unless a person turns them on, because each one is a full copy of the file. An owner or admin turns them on for the organization in **Settings → Drive → Versions**. An editor can have a choice for one document.
 
 ## How long versions are kept
 
-These versions are kept until the file is permanently deleted:
-
-- versions you saved with **File → Save version**,
-- uploaded versions,
-- any version that has a label.
-
-Automatic versions without a label are thinned as they get older:
+Saved versions, uploaded versions and versions with a label stay until the file is deleted permanently. Automatic versions with no label are thinned:
 
 | Age of the version | What is kept |
 |---|---|
 | Up to 7 days | All automatic versions |
-| 7 to 90 days | One per day: the last version of that day |
-| More than 90 days | One per week: the last version of that week |
+| 7 to 90 days | One for each day |
+| More than 90 days | One for each week |
 
-Example: you edit a document on many days for four months. On each day, Drive makes several automatic versions.
+When Drive removes a version, the names of its editors go to the next newer version.
 
-- The versions from the last 7 days are all there.
-- From 7 to 90 days ago, there is one version for each day that you edited.
-- From before that, there is one version for each week that you edited.
+## Storage
 
-Thinning runs once a day.
-
-### Keep a version forever
-
-To keep an automatic version forever, give it a label (see **Label a version**). If you remove the label later, the version is thinned again by the rules above.
-
-### Who edited
-
-When Drive thins a version, the names of the people who edited it move to the next newer version that is kept. So the history still shows everyone who changed the document.
-
-### The state a restore replaces
-
-Before each restore, Drive keeps the saved state that you replace as an automatic version, if the newest version does not have it already. It is thinned like other automatic versions. To keep it forever, give it a label.
-
-### Storage
-
-A version counts against the storage of the file's owner, also when another person made it.
-
-While the owner is over their storage limit, Drive does not make automatic versions. Editing still works. **Save version**, uploads and restores follow the usual storage limit.
-
-### What a restore brings back
-
-A restore brings back the content of the version and the suggestions saved in it. The restored text counts as a new change, so its author colors are not kept.
+A version counts against the storage of the file's owner, also when another person made it. While the owner is over the limit, Drive makes no automatic versions.
 
 ## When the file is deleted
 
-When you move a file to [Trash](help://drive:trash), its history stays. Restore the file from the trash, and the full history comes back. When you delete a file permanently, all of its versions are deleted too.
+A file in the [Trash](help://drive:trash) keeps its history. When you delete a file permanently, its versions are deleted too.
 
 ## See also
 

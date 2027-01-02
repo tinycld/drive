@@ -9,7 +9,9 @@ import {
     roleChangeTooLarge,
 } from '@tinycld/drive/shared/limits'
 import { mimeOf } from '@tinycld/drive/shared/mime'
+import { isItemName, NAME_TEXT } from '@tinycld/drive/shared/name'
 import { canWrite } from '@tinycld/drive/shared/roles'
+import { isTemplate } from '@tinycld/drive/shared/template-naming'
 import { roleOn } from './access'
 import { mayChange } from './guest-share'
 import { hideLeaves, itemsOf, type ListItem, leavesOf, moveLeaves } from './leaves'
@@ -81,6 +83,13 @@ async function requireDocument(db: Tx, userId: string, itemId: string) {
     if (role === null || !canWrite(role)) throw noItem()
 }
 
+// Not for server code: WebDAV refuses such a name itself, and its copy of a folder keeps the names of old items
+function requireName(name: string, user: { session: { kind: string } } | null) {
+    if (!isOfServer(user) && !isItemName(name)) {
+        throw reject('bad_name', NAME_TEXT, { field: 'name' })
+    }
+}
+
 /**
  * What a guest with no row of a level makes belongs to the owner of the top folder, who also pays its storage. The guest
  * keeps the role of the share on it by the rows of `drive/access`. The rights of an attached item come from its
@@ -131,6 +140,7 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
     // refuses the file
     else if (isOfServer(user) && !record.size) record.size = 1
     if (!record.owner || !record.name) return
+    requireName(record.name, user)
     // One form of each accent, so that two names that look the same are the same. Not for server code: WebDAV finds an
     // item by the bytes of the name that it gave (G224)
     if (!isOfServer(user)) record.name = record.name.normalize('NFC')
@@ -139,6 +149,7 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
         record.mime_type = ''
         record.size = 0
     } else record.mime_type = mimeOf(record.name, record.mime_type ?? '')
+    record.is_template = isTemplate(record.name, Boolean(record.is_folder))
 })
 
 const CHANGES_UPDATED = ['name', 'parent', 'file', 'description'] as const
@@ -221,12 +232,15 @@ hooks.before('drive/items', 'update', async ({ record, old, user, authority, db 
     if (isMoved) await checkMove(db, change)
     await giveMarks(db, change)
 
-    // Only a new name, so a write of another field keeps the bytes
+    // Only a new name, so a write of another field keeps the bytes, and an old item keeps a name that is refused now
+    if (record.name !== old.name) requireName(record.name, user)
     if (record.name !== old.name && !isOfServer(user)) record.name = record.name.normalize('NFC')
     // A restore too: another item can have the name now
     if (isMoved || isRestore(change) || record.name !== old.name) {
         record.name = await freeNameOf(db, record)
     }
+    // After the free name
+    record.is_template = isTemplate(record.name, Boolean(old.is_folder))
     if (byUser) {
         const changed = CHANGES_UPDATED.some(field => (record[field] ?? '') !== (old[field] ?? ''))
         record.created_at = old.created_at
@@ -361,10 +375,7 @@ async function inherit(db: Tx, item: Written, sources: Sources): Promise<Row[]> 
 
 const isFixed = () => reject('field_fixed', 'You cannot change this.', { field: 'trashed_at' })
 
-/**
- * Refuses a move or a move to the trash as the write itself does, and changes nothing. For `drive.countShared`, which
- * says a number only for a write that this person may do.
- */
+/** Refuses a move or a move to the trash as the write itself does, and changes nothing. */
 export async function checkWrite(
     db: Tx,
     userId: string,

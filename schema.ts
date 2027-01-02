@@ -44,6 +44,8 @@ const itemFields = {
     name: text({ required: true, maxBytes: NAME_BYTES }),
     is_folder: bool({ required: true, default: false }),
     mime_type: text(),
+    // From the name (`shared/template-naming.ts`)
+    is_template: bool({ required: true, default: false }),
     parent: relation('items', { onDelete: 'cascade' }),
     // The document that holds this file, such as an image in a text
     attached_to: relation('items', { onDelete: 'cascade' }),
@@ -75,83 +77,95 @@ const ofOwnCopy = (row: {
     created_by: FieldRef<'ordered' | 'equality', string>
 }) => and(eq(row.trashed_at, COPY_MARK), eq(row.created_by, user.id), eq(session.kind, 'server'))
 
-// `never`: no field has a read rule. With the default, each field of a row is optional
-const items: CollectionDefinition<typeof itemFields, never> = collection({
-    fields: itemFields,
-    // Not unique: an item in the trash keeps its name
-    indexes: [
-        { fields: ['owner', 'size'] },
-        { fields: ['parent', 'name'] },
-        { fields: ['owner', 'parent', 'name'] },
-        { fields: ['attached_to'] },
-        { fields: ['trashed_root'] },
-        { fields: ['owner', 'trashed_at'] },
-        { fields: ['updated'] },
-    ],
-    search: { fields: ['name', 'description'], analyzer: 'words' },
-    rules: {
-        read: row =>
-            and(
+// The first `never`: no field has a read rule. With the default, each field of a row is optional. The last parameter has
+// the fields of the search: without it, a client cannot search the collection
+const items: CollectionDefinition<typeof itemFields, never, never, 'name' | 'description'> =
+    collection({
+        fields: itemFields,
+        // Not unique: an item in the trash keeps its name
+        indexes: [
+            { fields: ['owner', 'size'] },
+            { fields: ['parent', 'name'] },
+            { fields: ['owner', 'parent', 'name'] },
+            { fields: ['attached_to'] },
+            { fields: ['trashed_root'] },
+            { fields: ['owner', 'trashed_at'] },
+            { fields: ['updated'] },
+            { fields: ['is_template', 'mime_type', 'name'] },
+        ],
+        search: { fields: ['name', 'description'], analyzer: 'words' },
+        rules: {
+            read: row =>
+                and(
+                    or(
+                        eq(row.owner, user.id),
+                        exists(access, a =>
+                            and(eq(a.item, row.id), eq(a.user, user.id), eq(a.hidden, false))
+                        ),
+                        throughGroup(access, a => and(eq(a.item, row.id), eq(a.hidden, false))),
+                        ofOwnCopy(row)
+                    ),
+                    mayReadPackage('drive')
+                ),
+            // `server/access-rows.ts` checks the right to write the parent and the document. A guest with no row of a level
+            // creates only below an editor share (`server/guest-share.ts`). The client of a guest sends the own id as the
+            // owner, and the server then gives the item to the owner of the tree
+            create: row =>
+                and(
+                    eq(row.owner, user.id),
+                    or(
+                        notGuest(),
+                        exists(levels, l =>
+                            and(eq(l.user, user.id), eq(l.pkg, 'drive'), eq(l.access, 'full'))
+                        ),
+                        exists(access, a =>
+                            and(eq(a.item, row.parent), eq(a.user, user.id), eq(a.can_write, true))
+                        ),
+                        exists(access, a =>
+                            and(
+                                eq(a.item, row.attached_to),
+                                eq(a.user, user.id),
+                                eq(a.can_write, true)
+                            )
+                        )
+                    )
+                ),
+            update: row =>
                 or(
                     eq(row.owner, user.id),
                     exists(access, a =>
-                        and(eq(a.item, row.id), eq(a.user, user.id), eq(a.hidden, false))
+                        and(
+                            eq(a.item, row.id),
+                            eq(a.user, user.id),
+                            eq(a.can_write, true),
+                            eq(a.hidden, false)
+                        )
                     ),
-                    throughGroup(access, a => and(eq(a.item, row.id), eq(a.hidden, false))),
-                    ofOwnCopy(row)
-                ),
-                mayReadPackage('drive')
-            ),
-        // `server/access-rows.ts` checks the right to write the parent and the document. A guest with no row of a level
-        // creates only below an editor share (`server/guest-share.ts`). The client of a guest sends the own id as the
-        // owner, and the server then gives the item to the owner of the tree
-        create: row =>
-            and(
-                eq(row.owner, user.id),
-                or(
-                    notGuest(),
-                    exists(levels, l =>
-                        and(eq(l.user, user.id), eq(l.pkg, 'drive'), eq(l.access, 'full'))
+                    throughGroup(access, a =>
+                        and(eq(a.item, row.id), eq(a.can_write, true), eq(a.hidden, false))
                     ),
-                    exists(access, a =>
-                        and(eq(a.item, row.parent), eq(a.user, user.id), eq(a.can_write, true))
-                    ),
-                    exists(access, a =>
-                        and(eq(a.item, row.attached_to), eq(a.user, user.id), eq(a.can_write, true))
-                    )
-                )
-            ),
-        update: row =>
-            or(
-                eq(row.owner, user.id),
-                exists(access, a =>
+                    // `dav` takes the mark off its copy. The rows of `drive/access` are still hidden at that time, and the
+                    // copy of a guest has the owner of the tree
                     and(
-                        eq(a.item, row.id),
-                        eq(a.user, user.id),
-                        eq(a.can_write, true),
-                        eq(a.hidden, false)
+                        eq(session.kind, 'server'),
+                        eq(row.created_by, user.id),
+                        exists(access, a =>
+                            and(eq(a.item, row.id), eq(a.user, user.id), eq(a.can_write, true))
+                        )
                     )
                 ),
-                throughGroup(access, a =>
-                    and(eq(a.item, row.id), eq(a.can_write, true), eq(a.hidden, false))
-                ),
-                // `dav` takes the mark off its copy. The rows of `drive/access` are still hidden at that time, and the
-                // copy of a guest has the owner of the tree
-                and(
-                    eq(session.kind, 'server'),
-                    eq(row.created_by, user.id),
-                    exists(access, a =>
-                        and(eq(a.item, row.id), eq(a.user, user.id), eq(a.can_write, true))
-                    )
-                )
-            ),
-        // No client deletes an item: a delete takes all below it with it, also the items of other people. The server
-        // deletes. Only `dav` deletes as the user: the rows of a copy that failed (`server/access-rows.ts`)
-        delete: row => ofOwnCopy(row),
-    },
-    // `owner` and `attached_to` come with the create, so `server/guards.ts` holds them after it
-    fieldRules: { created_by: ofServer, trashed_root: ofServer, preview: ofServer },
-})
+            // No client deletes an item: a delete takes all below it with it, also the items of other people. The server
+            // deletes. Only `dav` deletes as the user: the rows of a copy that failed (`server/access-rows.ts`)
+            delete: row => ofOwnCopy(row),
+        },
+        // `owner` and `attached_to` come with the create, so `server/guards.ts` holds them after it
+        fieldRules: {
+            created_by: ofServer,
+            trashed_root: ofServer,
+            preview: ofServer,
+            is_template: ofServer,
+        },
+    })
 
 const ownsItem = (item: FieldRef<'ordered' | 'equality', string>) =>
     exists(items, i => and(eq(i.id, item), eq(i.owner, user.id)))
@@ -181,9 +195,15 @@ const shares = collection({
         { fields: ['group_id'] },
     ],
     rules: {
+        // A member of the group of a share reads it: "Shared with me" lists by the shares
         read: row =>
             and(
-                or(ownsItem(row.item), ownsTree(row.item), eq(row.user, user.id)),
+                or(
+                    ownsItem(row.item),
+                    ownsTree(row.item),
+                    eq(row.user, user.id),
+                    throughGroup(row.group_id)
+                ),
                 mayReadPackage('drive')
             ),
         create: row => and(notGuest(), ownsItem(row.item)),
@@ -218,7 +238,12 @@ const access: CollectionDefinition<typeof accessFields, never> = collection({
         { fields: ['group_id'] },
     ],
     rules: {
-        read: row => and(or(eq(row.user, user.id), ownsItem(row.item)), mayReadPackage('drive')),
+        // A member of a group reads its rows: a screen then knows if the user can write into a folder
+        read: row =>
+            and(
+                or(eq(row.user, user.id), ownsItem(row.item), throughGroup(row.group_id)),
+                mayReadPackage('drive')
+            ),
     },
 })
 

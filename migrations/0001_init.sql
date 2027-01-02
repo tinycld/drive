@@ -67,6 +67,7 @@ CREATE TABLE "drive_items" (
     "description" TEXT,
     "file" TEXT CONSTRAINT "ck_drive_items_file" CHECK (length("file") = 26),
     "is_folder" INTEGER NOT NULL DEFAULT 0 CONSTRAINT "ck_drive_items_is_folder" CHECK ("is_folder" IN (0, 1)),
+    "is_template" INTEGER NOT NULL DEFAULT 0 CONSTRAINT "ck_drive_items_is_template" CHECK ("is_template" IN (0, 1)),
     "mime_type" TEXT,
     "name" TEXT NOT NULL CONSTRAINT "ck_drive_items_name" CHECK (octet_length("name") <= 2000),
     "owner" TEXT NOT NULL REFERENCES "users"("id") ON DELETE RESTRICT,
@@ -87,6 +88,7 @@ CREATE INDEX "ix_drive_items:attached_to" ON "drive_items" ("attached_to");
 CREATE INDEX "ix_drive_items:trashed_root" ON "drive_items" ("trashed_root");
 CREATE INDEX "ix_drive_items:owner,trashed_at" ON "drive_items" ("owner", "trashed_at");
 CREATE INDEX "ix_drive_items:updated" ON "drive_items" ("updated");
+CREATE INDEX "ix_drive_items:is_template,mime_type,name" ON "drive_items" ("is_template", "mime_type", "name");
 CREATE INDEX "ix_drive_items:_seq" ON "drive_items" ("_seq");
 CREATE VIRTUAL TABLE "_drive_items:fts" USING fts5(
     "name", "description",

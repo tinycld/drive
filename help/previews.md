@@ -9,26 +9,30 @@ order: 50
 
 Drive can preview common file types in-app — no download needed:
 
-- **PDFs** — rendered page-by-page in a canvas viewer with zoom and page navigation.
-- **Images** — JPG, PNG, GIF, WebP, SVG, HEIC.
-- **Video** — MP4, MOV, WebM, with native HTML5 controls.
-- **Audio** — MP3, WAV, AAC, FLAC, with native playback controls.
+To open the preview, double-click a file (on a phone, tap it), or choose **Preview** in its menu.
+
+- **Images** — JPG, PNG, GIF, WebP, SVG.
 - **Text and code** — plain text, source code, JSON, YAML, Markdown.
+- **PDF, video and audio** — in a web browser. The phone app shows a card with **Download** in their place.
 
-Anything else opens the **Info** panel — there's no in-app viewer, so you'll need to download to view.
+Each other file shows a card with **Download**.
 
-## Custom previewers
+## Apps that open a file
 
-Some packages register their own openers and replace the default for a specific file type. The most common example: a `.xlsx` opens directly in Calc rather than in a generic preview — double-clicking or tapping the file takes you straight to that app's editor. For files with a custom opener, the context menu offers both **Open in &lt;package&gt;** (to jump to the editor) and **Preview** (to view the file inline without leaving Drive).
+Another app can open its own type of file. A double-click or a tap then opens the file in that app. The menu of the file has **Open in &lt;app&gt;**, and **Preview** shows the file in Drive.
 
 ## In the preview modal
 
-The preview opens in an overlay above Drive. While it's open:
+The preview opens above Drive.
 
-- **Arrow keys** (or swipe on iPad) move between adjacent files in the current view.
+- The arrow buttons and the arrow keys go to the file before and after in the list.
 - **Esc** closes the preview.
-- A toolbar at the top has **Download**, **Share**, **Info**, **Star**, and **Move to trash** so you can act on the file without closing first. Documents also get **Export to PDF** and **Export to SVG** there (a PDF gets only the SVG one) — see [Working with files](help://drive:files).
-- The address bar follows the preview: opening, closing, or stepping through files updates the URL, so the browser's **Back** and **Forward** buttons reopen the previous file or close the preview, and copying the URL gives a link that opens straight onto this file.
+- The toolbar has **Download**. A document also has **Export to PDF** and **Export to SVG** (a PDF has only the SVG one) — see [Working with files](help://drive:files).
+- The address of the page names the open file. A copy of the address opens the same file.
+
+## Save a file of another app to Drive
+
+To keep a file of another app, such as a mail attachment, open its preview and select **Save to Drive**. Choose a folder, then **Save here**. **Cancel** ends a save that runs. The button is there when you have full access to Drive. A file that is in Drive already does not have it.
 
 ## Thumbnails
 

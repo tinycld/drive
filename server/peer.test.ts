@@ -609,9 +609,11 @@ describe('the kinds of documents of a peer', () => {
         const folder = await make(owner, { is_folder: true })
         const args = { type: TYPE, name: 'Plan', parent: folder.id }
 
-        const { item } = await callAs(owner, 'drive.newDocument', args)
+        const answer = await callAs(owner, 'drive.newDocument', args)
+        const { item } = answer
 
         const made = await itemNow(owner, { id: String(item) })
+        expect(answer).toEqual({ item, name: 'Plan', mimeType: TYPE, size: 6, file: made.file })
         expect(made).toMatchObject({
             name: 'Plan',
             parent: folder.id,
@@ -624,6 +626,8 @@ describe('the kinds of documents of a peer', () => {
         expect(await textOfFile(owner, made.file)).toBe('# Plan')
         const top = await callAs(owner, 'drive.newDocument', { type: TYPE, name: 'Top' })
         expect((await itemNow(owner, { id: String(top.item) })).parent).toBeFalsy()
+        const pathName = { type: TYPE, name: 'In/out' }
+        expect((await callAs(owner, 'drive.newDocument', pathName)).name).toBe('In_out')
     })
 
     test('a kind gives the words of its document', async () => {

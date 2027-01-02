@@ -11,6 +11,8 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { LABEL_CHARS } from '../shared/limits'
+import { planRetention } from '../shared/retention'
 
 const ITEMS = 'drive/items'
 const SHARES = 'drive/shares'
@@ -147,7 +149,7 @@ test('a restore keeps the content of now, and names where the new one came from'
     expect(await content(owner, (await itemRow(owner, item)).file)).toBe('one')
     expect(await contents(owner, item)).toEqual(['one', 'one', 'two', 'one'])
     expect((await versionsOf(owner, item)).slice(2)).toMatchObject([
-        { source: 'auto', label: null },
+        { source: 'user', label: 'Before the restore of First' },
         { source: 'user', label: 'Restored from First' },
     ])
     const [, second] = await versionsOf(owner, item)
@@ -155,6 +157,74 @@ test('a restore keeps the content of now, and names where the new one came from'
     expect((await versionsOf(owner, item)).at(-1)).toMatchObject({
         label: 'Restored from Version 2',
     })
+})
+
+/** The versions that the daily job would remove so many days from now. */
+async function goneAfter(owner: SignedInClient, item: { id: string }, days: number) {
+    const found = (await versionsOf(owner, item)).map(row => ({
+        id: String(row.id),
+        source: row.source as 'upload' | 'user' | 'auto',
+        label: (row.label as string | null) || null,
+        createdAt: Number(row.created_at),
+    }))
+    return planRetention(found, (await server.clock.advance(0)) + days * DAY)
+}
+
+test('the content that a restore replaces stays after the daily job', async () => {
+    const owner = await member()
+    const item = await fileItem(owner, 'one')
+    await snapshot(owner, item, 'First')
+    const [first] = await versionsOf(owner, item)
+    await replace(owner, item, 'two')
+    await restore(owner, item, first?.id)
+    await replace(owner, item, 'three')
+    await restore(owner, item, first?.id)
+
+    expect(await goneAfter(owner, item, 8)).toEqual([])
+    expect(await goneAfter(owner, item, 100)).toEqual([])
+    expect((await versionsOf(owner, item)).map(row => row.label)).toContain(
+        'Before the restore of First'
+    )
+})
+
+test('a restore gives a label to the automatic version that holds the content of now', async () => {
+    const owner = await member()
+    const item = await fileItem(owner, 'one')
+    await snapshot(owner, item)
+    const [first] = await versionsOf(owner, item)
+    await replace(owner, item, 'two')
+    const now = await itemRow(owner, item)
+    await server.records.create(VERSIONS, {
+        item: item.id,
+        number: 3,
+        file: await upload(owner, 'two'),
+        size: 3,
+        source: 'auto',
+        owner: owner.id,
+        created_at: await server.clock.advance(0),
+        editors: [],
+        source_file: now.file,
+    })
+
+    await restore(owner, item, first?.id)
+
+    const after = await versionsOf(owner, item)
+    expect(after.map(row => row.number)).toEqual([1, 2, 3, 4])
+    expect(after[2]).toMatchObject({ source: 'auto', label: 'Before the restore of Version 1' })
+})
+
+test('a long label of a version is cut in the name of the content before a restore', async () => {
+    const owner = await member()
+    const item = await fileItem(owner, 'one')
+    await snapshot(owner, item, 'x'.repeat(LABEL_CHARS))
+    const [first] = await versionsOf(owner, item)
+    await replace(owner, item, 'two')
+
+    await restore(owner, item, first?.id)
+
+    const label = (await versionsOf(owner, item)).at(-2)?.label as string
+    expect([...label]).toHaveLength(LABEL_CHARS)
+    expect(label).toMatch(/^Before the restore of x/)
 })
 
 test('a restore takes only a version of this item', async () => {

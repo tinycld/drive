@@ -1,5 +1,16 @@
-// A free name for an item beside others: `a.txt`, `a (1).txt`, `a (2).txt`
+// The names of items: the rule, and a free name beside others: `a.txt`, `a (1).txt`, `a (2).txt`
 const MOST_NUMBERS = 1000
+
+export const NAME_TEXT = 'A name cannot have "/" and cannot be "." or "..".'
+
+/** A name is no path: a file system, WebDAV and a zip would read `a/b` and `..` as one. */
+export const isItemName = (name: string) => !name.includes('/') && name !== '.' && name !== '..'
+
+/** For a name that a program gives, where no person can correct it. */
+export function safeName(name: string) {
+    const flat = name.replaceAll('/', '_')
+    return isItemName(flat) ? flat : '_'
+}
 
 // A leading dot is no extension
 function split(name: string) {

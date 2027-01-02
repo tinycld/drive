@@ -27,7 +27,12 @@ export function appWithStub() {
         cpSync(join(drive, part), join(copy, part), { recursive: true })
     }
     const stub = join(app, 'packages/drivestub')
-    cpSync(join(drive, 'tests/fixtures/packages/drivestub'), stub, { recursive: true })
+    // Not the page of the stub: it imports the client parts of drive, which the copy does not have
+    const pages = join(drive, 'tests/fixtures/packages/drivestub/routes')
+    cpSync(join(drive, 'tests/fixtures/packages/drivestub'), stub, {
+        recursive: true,
+        filter: path => path !== pages,
+    })
     // `tsconfig.json` of a package extends this generated file
     for (const pkg of [copy, stub]) writeFileSync(join(pkg, 'tsconfig.ferrobase.json'), '{}')
     symlinkSync(join(root, 'node_modules'), join(app, 'node_modules'))

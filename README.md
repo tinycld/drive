@@ -15,6 +15,8 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - A folder with items of other people does not leave its tree, also when its owner moves it.
 - Only the owner of the top folder gets access to each item below it. So the end of a share ends the access to all that the person does not own.
 - A person loses a hidden (trashed) item. Its owner does not.
+- A member of a group reads the shares and the rows of `drive/access` of that group. A guest does not.
+- An own item in a folder that the owner cannot read (after an offboard, or when a share of an editor ended) shows in My Files. The app gets the ids with `drive.strayItems` (at most 500) when My Files opens. So a right that ends while the page is open shows only after the next opening.
 - A person with the level `none` in drive reads nothing of drive. Each read rule has `mayReadPackage('drive')`, and `roleOn` gives null. An owner and an admin read as before.
 
 ## Guests
@@ -36,7 +38,7 @@ For a guest with no row of a level the share is the grant. The slot `core.guestS
 - A client trashes and restores with a write of `trashed_at`. The owner of the top folder does not see a trashed item of another person, and restores it with `drive.restore`.
 - `drive.deleteForever` starts the job `drive.delete-tree`.
 - A move, a move to the trash and a new role of a share are refused above their bound of rows of `drive/access` (`shared/limits.ts`), until G199 of Ferrobase. A row is one file times one share: 1,000 files with 2 shares are 2,000 rows.
-- Within that bound, such a write can end in `hook_timeout`. A screen then calls `drive.countShared` and shows `treeTimeoutText` (`lib/tree-write-timeout.ts`).
+- Within that bound, such a write can end in `hook_timeout`. A screen then calls `drive.moveTree`, which does the rows in its own transaction, with parts for a large selection.
 - Each walk down names the index with `INDEXED BY` (G215).
 - `migrations/0001_init.sql` changed in place (`drive_shares.spread_at`).
 

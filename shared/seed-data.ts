@@ -87,7 +87,7 @@ export const FILES: readonly SeedFile[] = [
         description: 'A collection of jokes',
     }),
     root(VERSIONED.name, { asset: 'sample.docx' }),
-    root('Sample Spreadsheet.xlsx', { asset: 'sample.xlsx' }),
+    root('Sample Spreadsheet.xlsx', { asset: 'tiny.xlsx' }),
     root('Sample Presentation.pptx', { asset: 'sample.pptx' }),
     root('Welcome.pdf', { starred, description: 'Getting started guide' }),
     root('Meeting Notes - All Hands.docx', { shared }),
@@ -154,7 +154,8 @@ export const FILES: readonly SeedFile[] = [
         description: 'Full product roadmap for 2026',
     }),
     planning('Q1 Budget.xlsx', {
-        asset: 'sample.xlsx',
+        // Small: a start of a test server makes the preview of each file, and that of `sample.xlsx` takes a second
+        asset: 'tiny.xlsx',
         shared,
         description: 'Quarterly budget breakdown',
     }),
@@ -181,13 +182,13 @@ export const FILES: readonly SeedFile[] = [
         shared,
         description: 'Complete API v2 documentation',
     }),
-    apiDocs('API Usage Metrics.xlsx', { asset: 'sample.xlsx', shared }),
+    apiDocs('API Usage Metrics.xlsx', { asset: 'tiny.xlsx', shared }),
     sharedDocs('Team Meeting Notes.docx', {
         asset: 'sample.docx',
         shared,
         description: 'Weekly meeting notes',
     }),
-    sharedDocs('Team Roster.xlsx', { asset: 'sample.xlsx', shared }),
+    sharedDocs('Team Roster.xlsx', { asset: 'tiny.xlsx', shared }),
     sharedDocs('Onboarding Slides.pptx', {
         asset: 'sample.pptx',
         shared,
@@ -199,7 +200,7 @@ export const FILES: readonly SeedFile[] = [
     personal('Tax Documents 2025.pdf', { asset: 'funny-jokes.pdf' }),
     archive('Client Proposal (Old).docx', { asset: 'sample.docx' }),
     archive('2025 Financials.xlsx', {
-        asset: 'sample.xlsx',
+        asset: 'tiny.xlsx',
         shared,
         description: 'Annual financial summary',
     }),

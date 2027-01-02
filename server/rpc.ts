@@ -1,17 +1,21 @@
 // The functions that a client calls for the documents, the versions of files and the trash
-import { files, log, type ReadDb, type RpcContext, reject, rpc } from 'ferrobase:server'
+import { files, log, type RpcContext, reject, rpc } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
-import { canWrite, SHARE_ROLES, type ShareRole } from '@tinycld/drive/shared/roles'
+import { LABEL_CHARS } from '@tinycld/drive/shared/limits'
+import type { MadeItem } from '@tinycld/drive/shared/made-item'
+import { safeName } from '@tinycld/drive/shared/name'
+import { SHARE_ROLES, type ShareRole } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
-import { roleOn } from './access'
-import { type CountShared, countShared } from './count-shared'
+import { type CopyItem, copyItemOf } from './copy-item'
 import { documentKindOf } from './document-kinds'
 import { mayChange } from './guest-share'
 import { inviteTo } from './invite'
+import { requireFolder } from './require-folder'
 import { changeLink, type LinkChange, makeLink } from './share/manage'
+import { strayItemsOf } from './stray'
 import { restoreItem, startDelete } from './trash'
 import { type TreeArgs, writeTree } from './tree-write'
-import { LABEL_CHARS, noFile, noItem, versionCalls } from './version-calls'
+import { noFile, noItem, versionCalls } from './version-calls'
 
 const id = z.string().min(1)
 const replaceArgs = z.object({ item: id, file: id })
@@ -44,22 +48,11 @@ async function blankOf(type: string, name: string) {
     }
 }
 
-/**
- * Before the kind makes a file. The create asks the same again (`access-rows.ts`), with the same answer: one for a folder
- * that does not exist and one that the user cannot write.
- */
-async function requireFolder(db: ReadDb, user: RpcContext['user'], folder: string) {
-    const role = await roleOn(db, user, folder)
-    const row = role && canWrite(role) ? await db.get('drive/items', folder) : null
-    if (!row?.is_folder) {
-        throw reject('no_such_folder', 'This folder does not exist.', { field: 'parent' })
-    }
-}
-
 export const newDocument = rpc.define(
     'drive.newDocument',
     async (args: { type: string; name: string; parent?: string }, ctx) => {
-        const { type, name, parent } = parsed(newArgs, args)
+        const { type, parent, ...given } = parsed(newArgs, args)
+        const name = safeName(given.name)
         // A guest makes a document in a folder with an editor share, and never in the root
         await requirePackageWrite({ db: ctx.admin.db, reject }, ctx.user, 'drive', () =>
             mayChange(ctx.admin.db, ctx.user.id, parent)
@@ -73,21 +66,39 @@ export const newDocument = rpc.define(
         }
         return ctx.admin.db.transaction(async tx => {
             // As the caller: the rules, and the check of the right to write the folder, are those of an upload
-            const { id } = await tx.as(ctx.user).create('drive/items', {
+            const made = await tx.as(ctx.user).create('drive/items', {
                 name,
                 is_folder: false,
                 owner: ctx.user.id,
                 parent: parent ?? null,
             })
             // With full authority, because the file has no owner
-            await tx.update('drive/items', id, {
+            await tx.update('drive/items', made.id, {
                 file: stored.id,
                 size: stored.size,
                 mime_type: stored.type,
             })
-            return { item: id }
+            const answer: MadeItem = {
+                item: made.id,
+                name: made.name,
+                mimeType: stored.type,
+                size: stored.size,
+                file: stored.id,
+            }
+            return answer
         })
     }
+)
+
+// A name that an item can have. The create gives a free one
+const copyArgs = z.object({
+    item: id,
+    name: z.string().trim().min(1).max(500),
+    parent: id.nullable(),
+})
+
+export const copyItem = rpc.define('drive.copyItem', async (args: CopyItem, ctx) =>
+    copyItemOf(ctx, parsed(copyArgs, args))
 )
 
 /** With full authority: each function of `version-calls.ts` checks the right of the caller first. */
@@ -162,15 +173,10 @@ export const changeShareLink = rpc.define('drive.changeLink', async (args: LinkC
     changeLink(ctx, parsed(changeLinkArgs, args))
 )
 
-const countArgs = z.object({
-    item: id,
-    write: z.enum(['move', 'trash']),
-    parent: id.nullable().optional(),
-})
-
-export const countSharedRows = rpc.define(
-    'drive.countShared',
-    async (args: CountShared, ctx) => countShared(ctx.admin.db, ctx.user, parsed(countArgs, args)),
+/** Only the ids of own items, so the caller learns nothing of another person. With full authority, see `stray.ts`. */
+export const strayItems = rpc.define(
+    'drive.strayItems',
+    async (_args: null, ctx) => strayItemsOf(ctx.admin.db, ctx.user.id),
     { scope: 'read' }
 )
 
@@ -180,6 +186,7 @@ const treeArgs = z.object({
     items: z.array(id).min(1),
     write: z.enum(['move', 'trash']),
     parent: id.nullable().optional(),
+    from: id.nullable().optional(),
 })
 
 export const moveTree = rpc.define('drive.moveTree', async (args: TreeArgs, ctx) =>

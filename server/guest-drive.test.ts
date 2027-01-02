@@ -94,8 +94,6 @@ const WRITES: Record<string, (s: Shared) => Promise<unknown>> = {
         call(s.person, 'drive.moveTree', { items: [s.file.id], write: 'move', parent: s.sub.id }),
     'trash by drive.moveTree': s =>
         call(s.person, 'drive.moveTree', { items: [s.file.id], write: 'trash' }),
-    'drive.countShared': s =>
-        call(s.person, 'drive.countShared', { item: s.file.id, write: 'trash' }),
     'drive.snapshot': s => call(s.person, 'drive.snapshot', { item: s.file.id }),
     'drive.replaceFile': async s =>
         call(s.person, 'drive.replaceFile', {
@@ -341,7 +339,6 @@ test('a guest who owns a tree writes no item of another person in it', async () 
         () => insert(person, ITEMS, made),
         () => call(person, 'drive.moveTree', { items: [file.id], write: 'trash' }),
         () => call(person, 'drive.snapshot', { item: file.id }),
-        () => call(person, 'drive.countShared', { item: file.id, write: 'trash' }),
         () => insert(person, 'drive/item_state', starOf(person, file.id)),
     ]
     for (const write of writes) await expect(write()).rejects.toMatchObject(NOTHING)

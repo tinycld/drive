@@ -85,13 +85,13 @@ export async function writeWithCopies<T>(
 
 /** Whether the newest version was made of this file of the item. */
 export async function newestHolds(db: ReadDb, itemId: string, file: string | null) {
-    return (await newest(db, itemId))?.source_file === file
+    return (await newestVersion(db, itemId))?.source_file === file
 }
 
-async function newest(db: ReadDb, itemId: string) {
+export async function newestVersion(db: ReadDb, itemId: string) {
     const [row] = await db.find('drive/versions', {
         where: { item: { _eq: itemId } },
-        fields: ['number', 'source_file'] as const,
+        fields: ['number', 'source_file', 'source', 'label'] as const,
         orderBy: [{ field: 'number', direction: 'desc' }],
         limit: 1,
     })
@@ -107,7 +107,7 @@ export async function addVersion(
     const { source, label, by, editors, state, of } = version
     const row = await tx.create('drive/versions', {
         item: item.id,
-        number: ((await newest(tx, item.id))?.number ?? 0) + 1,
+        number: ((await newestVersion(tx, item.id))?.number ?? 0) + 1,
         file: copy.id,
         state: state ?? null,
         size: copy.size,

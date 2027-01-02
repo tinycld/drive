@@ -1,21 +1,22 @@
 // What `drive.replaceFile`, `drive.snapshot` and `drive.restoreVersion` do (`rpc.ts`). It is a pure module: from
 // `ferrobase:server` it imports only types. So a test can run the functions with a smaller copy limit, or make a write
 // between a copy and its transaction (`drivestub` in `tests/fixtures`).
-import type { ReadDb, RpcContext, reject as rejectOfServer } from 'ferrobase:server'
+import type { ReadDb, RpcContext, reject as rejectOfServer, Tx } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
+import { LABEL_CHARS } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { mayChange } from './guest-share'
 import {
     addVersion,
+    type Copy,
     keepContent,
     type NotCopied,
-    newestHolds,
+    newestVersion,
+    type VersionItem,
     type VersionServer,
     writeWithCopies,
 } from './versions'
-
-export const LABEL_CHARS = 500
 
 /** `db` needs full authority. */
 export interface CallServer extends VersionServer {
@@ -28,6 +29,28 @@ type User = RpcContext['user']
 export const noItem = (reject: typeof rejectOfServer) =>
     reject('no_such_item', 'This file does not exist.')
 export const noFile = (reject: typeof rejectOfServer) => reject('no_file', 'This item has no file.')
+
+const labelOf = (text: string) => [...text].slice(0, LABEL_CHARS).join('')
+
+/**
+ * The content that a restore replaces must stay, and the daily job removes only automatic versions with no label. The
+ * newest version can have this content already. The server removes the copy that no record holds after a day.
+ */
+async function keepBeforeRestore(
+    tx: Tx,
+    item: VersionItem,
+    copy: Copy,
+    keep: Parameters<typeof addVersion>[3] & { label: string }
+) {
+    const newest = await newestVersion(tx, item.id)
+    if (newest?.source_file !== keep.of) {
+        await addVersion(tx, item, copy, keep)
+        return
+    }
+    if (newest.source === 'auto' && !newest.label) {
+        await tx.update('drive/versions', newest.id, { label: keep.label })
+    }
+}
 
 export function versionCalls(server: CallServer) {
     const { db, files, reject } = server
@@ -112,9 +135,9 @@ export function versionCalls(server: CallServer) {
             })
             if (old === null || old.item !== item || !old.file) throw noVersion()
             const source = old.file
-            const label = [...`Restored from ${old.label || `Version ${old.number}`}`]
-                .slice(0, LABEL_CHARS)
-                .join('')
+            const of = old.label || `Version ${old.number}`
+            const label = labelOf(`Restored from ${of}`)
+            const before = labelOf(`Before the restore of ${of}`)
             const by = user.id
 
             const result = await writeWithCopies(
@@ -134,10 +157,9 @@ export function versionCalls(server: CallServer) {
                     const [restored, kept, state] = rest
                     // `copies` has one entry for each source
                     if (!restored || !kept) throw noVersion()
-                    // The newest version can have the content of now already. The server removes the copy that no record
-                    // holds after a day
-                    if (current && now.file && !(await newestHolds(tx, item, now.file))) {
-                        await addVersion(tx, now, current, { source: 'auto', by, of: now.file })
+                    if (current && now.file) {
+                        const keep = { source: 'user' as const, label: before, by, of: now.file }
+                        await keepBeforeRestore(tx, now, current, keep)
                     }
                     // With full authority, because a copy has no owner. `requireRight` above is the check
                     await tx.update('drive/items', item, {
