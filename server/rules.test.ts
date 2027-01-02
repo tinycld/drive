@@ -384,22 +384,16 @@ describe('groups, guests and disabled users', () => {
         await share(owner, item, guest, 'editor')
         expect(await stored(guest, ITEMS, item.id)).toBeDefined()
         expect((await guest.fetch(`/api/files/${file}`)).status).toBe(200)
-        const rename = () => update(guest, ITEMS, item.id, { name: 'By the guest' })
-        await expect(rename()).rejects.toMatchObject(refused('package_no_access'))
-        await giveAccess(guest)
-        await rename()
+        // With no level, the editor share is the grant
+        await update(guest, ITEMS, item.id, { name: 'By the guest' })
         expect(await stored(guest, ITEMS, item.id)).toMatchObject({ name: 'By the guest' })
     })
 
-    test('a guest makes no item, also with full access to the package', async () => {
+    test('a guest makes an item in the root only with full access to the package', async () => {
         const guest = await clients.signIn('guest')
         await expect(make(guest)).rejects.toMatchObject(refused('package_no_access'))
         await giveAccess(guest)
-        await expect(make(guest)).rejects.toMatchObject(denied)
-        const owner = await member()
-        const folder = await makeFolder(owner)
-        await share(owner, folder, guest, 'editor')
-        await expect(make(guest, { parent: folder.id })).rejects.toMatchObject(denied)
+        await make(guest)
     })
 
     test('a disabled user reads nothing', async () => {

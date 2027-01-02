@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { type CopyItem, copyItemOf } from './copy-item'
 import { type CountShared, countShared } from './count-shared'
 import { documentKindOf } from './document-kinds'
+import { mayChange } from './guest-share'
 import { inviteTo } from './invite'
 import { requireFolder } from './require-folder'
 import { changeLink, type LinkChange, makeLink } from './share/manage'
@@ -51,7 +52,10 @@ export const newDocument = rpc.define(
     'drive.newDocument',
     async (args: { type: string; name: string; parent?: string }, ctx) => {
         const { type, name, parent } = parsed(newArgs, args)
-        await requirePackageWrite({ db: ctx.admin.db, reject }, ctx.user, 'drive')
+        // A guest makes a document in a folder with an editor share, and never in the root
+        await requirePackageWrite({ db: ctx.admin.db, reject }, ctx.user, 'drive', () =>
+            mayChange(ctx.admin.db, ctx.user.id, parent)
+        )
         if (parent) await requireFolder(ctx.admin.db, ctx.user, parent)
         const { kind, bytes } = await blankOf(type, name)
         const stored = await files.put(bytes, { name, type })

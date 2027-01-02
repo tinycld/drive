@@ -79,7 +79,7 @@ To lower the access of a guest for good, change the share, and also lower the ro
 
 Only the owner of the file can close its link, also when the file is in a folder of another person.
 
-While the owner of a link has no access to Drive, the link does not open. It opens again when the access is back.
+For what a guest can do with the role, and who owns and pays for the files that a guest adds, see [What a guest can do](help://drive:sharing).
 
 ## Sharing a folder by link
 
@@ -110,6 +110,10 @@ One link gives at most 8 large downloads at one time, to all recipients together
 ## What your organization can see
 
 An owner or an admin of your organization can see everything, also files that you did not share. This gives a manager, a member or a guest no more rights.
+
+## For administrators: a link and the access of its owner
+
+A public link is closed while its owner has no access to Drive (the level **None**). Visitors cannot open it. The link is not removed: it opens again when the owner has access again.
 
 ## See also
 
