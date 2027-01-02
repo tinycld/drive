@@ -55,13 +55,36 @@ async function signInAs(page: Page, person: { email: string; password: string })
     await navigateToPackage(page, 'drive', { waitFor: heading(page, 'My Files') })
 }
 
-async function showsNothingOfTheFirst(page: Page) {
-    await expect(page.getByText(/secret/i)).toHaveCount(0)
+const TOASTS = /secret|moved|not saved|wasn't saved|went wrong|was not made|could not/i
+
+/**
+ * Keeps each text of the first person that comes to the page from now on. A toast of a failure goes away by itself, so a
+ * later look at the page does not prove that none came
+ */
+async function watchTexts(page: Page) {
+    const seen = await page.evaluateHandle(pattern => {
+        const texts: string[] = []
+        const wanted = new RegExp(pattern, 'i')
+        const keep = (node: Node) => {
+            if (wanted.test(node.textContent ?? '')) texts.push(node.textContent ?? '')
+        }
+        new MutationObserver(records => {
+            for (const record of records) {
+                if (record.type === 'characterData') keep(record.target)
+                record.addedNodes.forEach(keep)
+            }
+        }).observe(document.body, { childList: true, characterData: true, subtree: true })
+        return texts
+    }, TOASTS.source)
+    return () => seen.jsonValue()
+}
+
+async function showsNothingOfTheFirst(page: Page, cameSince: () => Promise<string[]>) {
+    // First: the look at the page below waits, and a toast can go away in that time
+    expect(await cameSince()).toEqual([])
+    await expect(page.getByText(TOASTS)).toHaveCount(0)
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
-    await expect(
-        page.getByText(/moved|not saved|wasn't saved|went wrong|was not made|could not/i)
-    ).toHaveCount(0)
 }
 
 test('a move, a rename and an upload on their way at a sign-out show nothing after it', async ({
@@ -111,12 +134,12 @@ test('a move, a rename and an upload on their way at a sign-out show nothing aft
     await page.getByRole('link', { name: 'Go to My Files' }).click()
     await expect(heading(page, 'My Files')).toBeVisible()
     await expect(item(page, 'own.txt')).toBeVisible()
+    const cameSince = await watchTexts(page)
     uploads[0]?.resolve('send')
     uploads[1]?.resolve('fail')
-    await showsNothingOfTheFirst(page)
     // A page that is drawn after the late answers
     await openDrivePageAgain(page, item(page, 'own.txt'))
-    await showsNothingOfTheFirst(page)
+    await showsNothingOfTheFirst(page, cameSince)
     expect(writes.count()).toBe(2)
 })
 
@@ -127,6 +150,7 @@ async function openDrivePageAgain(page: Page, shown: Locator) {
     await expect(shown).toBeVisible()
 }
 
+// The guard is that of core (`untilUserChange` of its picker), not one of drive: this test covers core
 test('files chosen after a sign-out are not shown to the next person', async ({
     page,
     newMember,
@@ -139,17 +163,20 @@ test('files chosen after a sign-out are not shown to the next person', async ({
     const dialog = await chooser
     await signOut(page)
     await signInAs(page, second)
+    const cameSince = await watchTexts(page)
     await dialog.setFiles([textFile('secret-late.txt')])
-    await expect(page.getByText('No files in this location')).toBeVisible()
-    await showsNothingOfTheFirst(page)
+    await openDrivePageAgain(page, page.getByText('No files in this location'))
+    await showsNothingOfTheFirst(page, cameSince)
 })
 
-/** A large folder takes long to read: here the read of a dropped folder waits for `release`. */
-/** A large folder takes long to read: here the read of a dropped folder waits for `release`. Set in the page that is open, as
- *  no load follows */
+/**
+ * A large folder takes long to read: here the read of a dropped folder waits for `release`, which ends when the read
+ * gave its answer. Set in the page that is open, as no load follows
+ */
 async function holdTheRead(page: Page) {
     const gate = await page.evaluateHandle(() => {
         const held = Promise.withResolvers<boolean>()
+        const ended = Promise.withResolvers<void>()
         const entryOf = DataTransferItem.prototype.webkitGetAsEntry
         DataTransferItem.prototype.webkitGetAsEntry = function () {
             const entry = entryOf.call(this) as FileSystemDirectoryEntry
@@ -158,18 +185,29 @@ async function holdTheRead(page: Page) {
                 const reader = readerOf()
                 const read = reader.readEntries.bind(reader)
                 reader.readEntries = (done, failed) =>
-                    void held.promise.then(isFailed =>
-                        isFailed
-                            ? failed?.(new DOMException('the disk is gone'))
-                            : read(done, failed)
-                    )
+                    void held.promise.then(isFailed => {
+                        if (isFailed) {
+                            failed?.(new DOMException('the disk is gone'))
+                            ended.resolve()
+                            return
+                        }
+                        read(entries => {
+                            done(entries)
+                            // An empty answer is the last one
+                            if (entries.length === 0) ended.resolve()
+                        }, failed)
+                    })
                 return reader
             }
             return entry
         }
-        return held
+        return { held, ended }
     })
-    return (isFailed = false) => gate.evaluate((held, fails) => held.resolve(fails), isFailed)
+    return (isFailed = false) =>
+        gate.evaluate(async ({ held, ended }, fails) => {
+            held.resolve(fails)
+            await ended.promise
+        }, isFailed)
 }
 
 test('a folder dropped before a sign-out is not shown to the next person', async ({
@@ -187,10 +225,10 @@ test('a folder dropped before a sign-out is not shown to the next person', async
     await signOut(page)
     await signInAs(page, second)
     await expect(page.getByText('No files in this location')).toBeVisible()
+    const cameSince = await watchTexts(page)
     await release()
-    await expect(page.getByText('No files in this location')).toBeVisible()
     await openDrivePageAgain(page, page.getByText('No files in this location'))
-    await showsNothingOfTheFirst(page)
+    await showsNothingOfTheFirst(page, cameSince)
 })
 
 test('a dropped folder whose read fails after a sign-out shows nothing to the next person', async ({
@@ -206,7 +244,8 @@ test('a dropped folder whose read fails after a sign-out shows nothing to the ne
     await signOut(page)
     await signInAs(page, second)
     await expect(page.getByText('No files in this location')).toBeVisible()
+    const cameSince = await watchTexts(page)
     await release(true)
     await openDrivePageAgain(page, page.getByText('No files in this location'))
-    await showsNothingOfTheFirst(page)
+    await showsNothingOfTheFirst(page, cameSince)
 })
