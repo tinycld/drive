@@ -51,6 +51,10 @@ rights of the owner of the rule, and the same rules as a move by hand apply:
 
 A rule of the organization has the rights of the admin who owns it.
 
+## To name a folder in a rule
+
+A rule takes the ID of a folder, not its name. Open the folder in a web browser and copy the last part of the address. Type it in **Destination folder**, or in a **Folder** condition.
+
 ## What the history of an organization rule shows
 
 An organization rule with **A file is added** runs for each new file of each

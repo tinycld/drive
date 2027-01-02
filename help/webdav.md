@@ -17,7 +17,9 @@ These are the same files that you see in the web app. A change on one side shows
 https://{{server-host}}/dav/files/<your user ID>/drive/
 ```
 
-The app does not show your user ID yet, and a shorter address does not open your files.
+Copy your address in **Settings → Drive → File server**. A shorter address does not open your files. **Connect a device** in the sidebar of Drive opens this page.
+
+A guest account does not have this setting. A guest finds the user ID with the [command line](help://drive:command-line).
 
 The root of the folder has the items that you own and the items that a person shared with you by name. A folder that is shared only with a group is not there. An image that is attached to a document is also in the root, for each person who has the document and not only for its owner.
 
@@ -65,8 +67,8 @@ A download or a copy can miss the last seconds of typing in a document that is o
 - A move or a copy onto a file puts the old file in the trash. Some apps save in this way. The new file does not have the shares, links, stars and versions of the old one: restore the old file to get them.
 - The largest upload is the limit of the server (100 MB if your administrator did not change it).
 - When the storage is full, you cannot add a file, replace a file or copy a file. You can still move, rename and delete, and make folders.
-- A folder that is shared with very many people cannot go to the trash in one step.
-- Sharing, public links, version history and search in content are only in the web app.
+- A folder whose files are shared more than 2,500 times in total cannot go to the [trash](help://drive:trash) over WebDAV.
+- Sharing, public links, version history and search are only in the app.
 
 ## Troubleshooting
 

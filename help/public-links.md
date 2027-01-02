@@ -13,7 +13,7 @@ The link looks like `https://{{server-host}}/p/drive/share/<token>`. The token i
 
 ## Who can create one
 
-Only the **owner** of a file can create, modify, or revoke its public links. Editors and viewers of a file can use a public link someone else created, but they can't generate one themselves. If you don't see the public-link section in the share dialog, you're not an owner of that file — ask the owner.
+Only the **owner** of a file or folder can make, change or revoke its public links, and only the owner sees them. A guest, and a person with read-only access to Drive, cannot make a link. If the share dialog has no **General access**, ask the owner.
 
 ## Creating a link
 
@@ -110,10 +110,6 @@ One link gives at most 8 large downloads at one time, to all recipients together
 - For sensitive files, prefer [direct shares](help://drive:sharing) over public links — direct shares require a sign-in, leave an audit trail, and can't be forwarded.
 - Set an expiry for time-bound sharing (interview portfolios, draft documents).
 - If you are not sure that a link is still in use, look at **Downloads** and **Last opened** in the share dialog.
-
-## What your organization can see
-
-An owner or an admin of your organization can see everything, also files that you did not share. This gives a manager, a member or a guest no more rights.
 
 ## For administrators: a link and the access of its owner
 
