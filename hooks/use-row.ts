@@ -4,16 +4,16 @@ import type { ViewInstance } from 'react-native'
 import { useDropTarget } from '../components/dnd/use-drop-target'
 import { useItemDrag } from '../components/dnd/use-item-drag'
 import type { DropFolder } from '../lib/dnd'
-import type { DrivePage } from './use-drive-page'
 import type { DriveItem } from './use-items'
 import { useRowFocus } from './use-row-focus'
+import type { RowList } from './use-row-list'
 import { useRowPress } from './use-row-press'
 
-function dropFolderOf(item: DriveItem, page: DrivePage): DropFolder | null {
-    if (!item.isFolder || page.isTrash || !page.canWrite) return null
-    const isHere = (item.parent || null) === page.folder
+function dropFolderOf(item: DriveItem, list: RowList): DropFolder | null {
+    if (!item.isFolder || list.isTrash || !list.canWrite) return null
+    const isHere = (item.parent || null) === list.folder
     const parents = item.parent ? [item.parent] : []
-    return { folder: item.id, above: isHere ? page.crumbs.map(crumb => crumb.id) : parents }
+    return { folder: item.id, above: isHere ? list.above : parents }
 }
 
 const toneOf = (isReceiving: boolean, isSelected: boolean, isFocused: boolean) => {
@@ -26,10 +26,10 @@ const toneOf = (isReceiving: boolean, isSelected: boolean, isFocused: boolean) =
  * All that a row or a card does with the pointer. `props` go on its press, `handle` on the part that drags, which has
  * no button of its own.
  */
-export function useRow(item: DriveItem, page: DrivePage) {
-    const press = useRowPress(item, page)
-    const drag = useItemDrag(item, page, press.tap)
-    const drop = useDropTarget(dropFolderOf(item, page), { isRow: true })
+export function useRow(item: DriveItem, list: RowList) {
+    const press = useRowPress(item, list)
+    const drag = useItemDrag(item, list, press.tap)
+    const drop = useDropTarget(dropFolderOf(item, list), { isRow: true })
     const dropRef = drop.ref
     const sourceRef = drag.sourceRef
     const focusRef = useRowFocus(press.isFocused)

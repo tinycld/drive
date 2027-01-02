@@ -12,6 +12,7 @@ import { X } from 'lucide-react-native'
 import { useIsFocused } from 'one'
 import { Text, View } from 'react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
+import { marksOf, useMarkSets, useRowList } from '../../hooks/use-row-list'
 import { useDetailsStore } from '../../stores/details-store'
 import { MoreButton } from '../list/ItemMenu'
 import { ItemThumb } from '../list/ItemThumb'
@@ -25,6 +26,8 @@ export function DetailsPanel({ page }: { page: DrivePage }) {
     const color = useThemeColor('muted-foreground')
     // A page stays mounted behind another one, and only the one in front has a panel
     const isInFront = useIsFocused()
+    const list = useRowList(page)
+    const marks = useMarkSets(page)
     // An item that leaves the list takes its panel with it
     const item = page.items.find(listed => listed.id === itemId)
     if (!item || !isInFront) return null
@@ -45,7 +48,7 @@ export function DetailsPanel({ page }: { page: DrivePage }) {
                     >
                         {item.name}
                     </Text>
-                    <MoreButton item={item} page={page} />
+                    <MoreButton item={item} list={list} {...marksOf(marks, item.id)} />
                     <DrawerCloseButton accessibilityLabel="Close details panel">
                         <X size={18} color={color} />
                     </DrawerCloseButton>

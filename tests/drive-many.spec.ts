@@ -1,6 +1,13 @@
 // Many files at one time: an upload, and a large selection that moves and goes to the trash in parts, with one "Undo"
 import type { Page } from '@playwright/test'
-import { clickSidebarItem, expect, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
+import {
+    clickSidebarItem,
+    expect,
+    type NewMember,
+    signInOnDevice,
+    type TestServer,
+    test,
+} from '@tinycld/core/e2e-helpers'
 import { chooseFiles, chooseFolder, item, openDriveAs, openItem, textFile } from './helpers'
 import { fileOp, folderRow, insert, write } from './seed'
 
@@ -39,12 +46,8 @@ test('an upload of many files asks for no free bytes and no new live list for ea
     expect(count('"collection":"drive/item_state"')).toBeLessThanOrEqual(3)
 })
 
-test('90 files move in parts, and one "Undo" takes them all back', async ({
-    page,
-    newMember,
-    server,
-}) => {
-    const member = await newMember()
+// "Archive" and 90 files in My Files, with all the files selected
+async function selectNinety(page: Page, member: NewMember, server: TestServer) {
     const own = await signInOnDevice(server, member)
     await insert(own, 'drive/items', folderRow('Archive', member.id))
     // Not uploaded: the upload is not what this tests, and the server's limit of messages makes it long for 90 files
@@ -56,6 +59,39 @@ test('90 files move in parts, and one "Undo" takes them all back', async ({
     await page.keyboard.press(`${MOD}+a`)
     await item(page, 'Archive').click({ modifiers: [MOD] })
     await expect(count(page, '90 selected')).toBeVisible()
+}
+
+// The server sends each moved row alone. A page that renders for each one answers nothing until the last one: each long
+// task here is a time in which a click or a key waits
+test('a move of 90 files never stops the page for long', async ({ page, newMember, server }) => {
+    await selectNinety(page, await newMember(), server)
+    const bar = page.getByTestId('drive-selection-bar')
+    await bar.getByRole('button', { name: 'Move', exact: true }).click()
+    // A slower computer than this one. On a fast one the changes come with time between them, and each has a task of
+    // its own: on a slow one they wait for each other, and all are in one task
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    const tasks = await page.evaluateHandle(() => {
+        const durations: number[] = []
+        new PerformanceObserver(list => {
+            durations.push(...list.getEntries().map(entry => entry.duration))
+        }).observe({ entryTypes: ['longtask'] })
+        return durations
+    })
+
+    await chooseFolder(page, 'Archive', 'Move here')
+    await expect(page.getByText('90 items moved.')).toBeVisible()
+    await expect(item(page, 'note-100.txt')).toHaveCount(0)
+
+    expect(Math.max(0, ...(await tasks.jsonValue()))).toBeLessThan(1000)
+})
+
+test('90 files move in parts, and one "Undo" takes them all back', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    await selectNinety(page, await newMember(), server)
     const bar = page.getByTestId('drive-selection-bar')
     await bar.getByRole('button', { name: 'Move', exact: true }).click()
     await chooseFolder(page, 'Archive', 'Move here')

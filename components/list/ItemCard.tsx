@@ -1,8 +1,9 @@
 import { SwipeableRow } from '@tinycld/core/client/components/SwipeableRow'
+import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import type { DrivePage } from '../../hooks/use-drive-page'
 import type { DriveItem } from '../../hooks/use-items'
 import { useRow } from '../../hooks/use-row'
+import type { RowList } from '../../hooks/use-row-list'
 import { useSwipeActions } from '../../hooks/use-swipe-actions'
 import { GRID_CELL } from '../../lib/grid-cell'
 import { Receiving } from '../dnd/Receiving'
@@ -11,13 +12,20 @@ import { ItemThumb } from './ItemThumb'
 import { SharedMark, StarButton } from './RowButtons'
 import { textsOf } from './row-texts'
 
+interface Props {
+    item: DriveItem
+    list: RowList
+    isShared: boolean
+    isStarred: boolean
+}
+
 /** A row of a phone, and of a list that is too narrow for its table. */
-export function ItemCard({ item, page }: { item: DriveItem; page: DrivePage }) {
-    const texts = textsOf(item, page)
-    const row = useRow(item, page)
-    const swipe = useSwipeActions(item, page)
+export const ItemCard = memo(function ItemCard({ item, list, isShared, isStarred }: Props) {
+    const texts = textsOf(item, list)
+    const row = useRow(item, list)
+    const swipe = useSwipeActions(item, list, isStarred)
     const card = (
-        <ItemContextMenu item={item} page={page}>
+        <ItemContextMenu item={item} list={list} isStarred={isStarred}>
             <Pressable
                 testID={`drive-item-${item.name}`}
                 accessibilityLabel={texts.label}
@@ -39,7 +47,7 @@ export function ItemCard({ item, page }: { item: DriveItem; page: DrivePage }) {
                             >
                                 {item.name}
                             </Text>
-                            <SharedMark isVisible={page.marks.shared.has(item.id)} />
+                            <SharedMark isVisible={isShared} />
                         </View>
                         <Text numberOfLines={1} className="text-xs text-muted-foreground">
                             {texts.line}
@@ -48,12 +56,12 @@ export function ItemCard({ item, page }: { item: DriveItem; page: DrivePage }) {
                 </View>
                 <View {...GRID_CELL} className="flex-row items-center gap-3">
                     <StarButton
-                        isVisible={page.canWrite && !page.isTrash && !page.unstarrable.has(item.id)}
+                        isVisible={list.canWrite && !list.isTrash && !list.unstarrable.has(item.id)}
                         name={item.name}
-                        isStarred={page.marks.stateByItem.get(item.id)?.is_starred ?? false}
-                        onPress={() => page.toggleStar(item.id)}
+                        isStarred={isStarred}
+                        onPress={() => list.toggleStar(item.id)}
                     />
-                    <MoreButton item={item} page={page} />
+                    <MoreButton item={item} list={list} isStarred={isStarred} />
                 </View>
             </Pressable>
         </ItemContextMenu>
@@ -64,4 +72,4 @@ export function ItemCard({ item, page }: { item: DriveItem; page: DrivePage }) {
             {card}
         </SwipeableRow>
     )
-}
+})

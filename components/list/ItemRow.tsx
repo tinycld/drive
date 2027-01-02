@@ -1,7 +1,8 @@
+import { memo } from 'react'
 import { Pressable, Text, type TextStyle, View } from 'react-native'
-import type { DrivePage } from '../../hooks/use-drive-page'
 import type { DriveItem } from '../../hooks/use-items'
 import { useRow } from '../../hooks/use-row'
+import type { RowList } from '../../hooks/use-row-list'
 import { GRID_CELL } from '../../lib/grid-cell'
 import { ACTIONS_WIDTH, DATE_WIDTH, type ListColumns, SIZE_WIDTH } from '../../lib/list-columns'
 import { Receiving } from '../dnd/Receiving'
@@ -16,16 +17,24 @@ const OWNER_STYLE = { flex: 1 }
 
 interface ItemRowProps {
     item: DriveItem
-    page: DrivePage
+    list: RowList
+    isShared: boolean
+    isStarred: boolean
     columns: ListColumns
 }
 
 /** A row of the table of a wide window. */
-export function ItemRow({ item, page, columns }: ItemRowProps) {
-    const texts = textsOf(item, page)
-    const row = useRow(item, page)
+export const ItemRow = memo(function ItemRow({
+    item,
+    list,
+    isShared,
+    isStarred,
+    columns,
+}: ItemRowProps) {
+    const texts = textsOf(item, list)
+    const row = useRow(item, list)
     return (
-        <ItemContextMenu item={item} page={page}>
+        <ItemContextMenu item={item} list={list} isStarred={isStarred}>
             <Pressable
                 testID={`drive-item-${item.name}`}
                 // Not a button: the row has buttons of its own
@@ -47,10 +56,10 @@ export function ItemRow({ item, page, columns }: ItemRowProps) {
                         >
                             {item.name}
                         </Text>
-                        <SharedMark isVisible={page.marks.shared.has(item.id)} />
+                        <SharedMark isVisible={isShared} />
                     </View>
                     <Cell
-                        isVisible={columns.owner && !page.isTrash}
+                        isVisible={columns.owner && !list.isTrash}
                         style={OWNER_STYLE}
                         text={texts.owner}
                     />
@@ -63,17 +72,17 @@ export function ItemRow({ item, page, columns }: ItemRowProps) {
                     style={{ width: ACTIONS_WIDTH }}
                 >
                     <StarButton
-                        isVisible={page.canWrite && !page.isTrash && !page.unstarrable.has(item.id)}
+                        isVisible={list.canWrite && !list.isTrash && !list.unstarrable.has(item.id)}
                         name={item.name}
-                        isStarred={page.marks.stateByItem.get(item.id)?.is_starred ?? false}
-                        onPress={() => page.toggleStar(item.id)}
+                        isStarred={isStarred}
+                        onPress={() => list.toggleStar(item.id)}
                     />
-                    <MoreButton item={item} page={page} />
+                    <MoreButton item={item} list={list} isStarred={isStarred} />
                 </View>
             </Pressable>
         </ItemContextMenu>
     )
-}
+})
 
 function Cell({ isVisible, style, text }: { isVisible: boolean; style: TextStyle; text: string }) {
     if (!isVisible) return null
