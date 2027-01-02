@@ -17,7 +17,7 @@ When a folder goes to the trash, all other people lose it at once, with everythi
 
 ## Restoring
 
-The owner of the item, or the owner of the top folder above it, can restore it. Open **Trash**, right-click the item, and choose **Restore**. The item goes back to its place.
+The owner of the item, or the owner of the top folder above it, can restore it. Open **Trash**, right-click the item, and choose **Restore**. The item goes back to its place. An item in the trash does not keep its name free for itself: when another item has the name now, the restored item gets a number, such as `report (1).pdf`.
 
 The owner of an item in a restored folder has it at once. Other people get the files back within a short time. A restore gives back the access of before, and no more. A share that ended in the meantime does not come back, and a changed role stays changed. An item that was already in the trash before you trashed its folder stays in the trash.
 
@@ -25,7 +25,9 @@ You cannot restore an item while its folder is in the trash. Restore the folder 
 
 ## Very large shared folders
 
-When the files in a folder are shared very many times in total, Drive cannot move it to the trash in one step, or out of a shared folder. Drive then says so and changes nothing. Move the folders in it one by one.
+Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive cannot move a folder to the trash in one step when its files are shared more than 2,500 times in total. The limit is for all folders that you move together. Drive then says so and changes nothing. Move fewer folders to the trash at a time, or the folders in them one by one.
+
+For moves, see [Folders](help://drive:folders).
 
 ## Deleting for good
 

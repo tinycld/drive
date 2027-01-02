@@ -32,7 +32,7 @@ The preview opens in an overlay above Drive. While it's open:
 
 ## Thumbnails
 
-In Grid view, every file shows a thumbnail. For images and videos, that's a downscaled version of the file. For PDFs, it's the first page. For other types, it's a category icon. Thumbnails are generated on the server when a file is uploaded, so they appear shortly after upload completes, not instantly.
+In Grid view, every file shows a thumbnail. For images and videos, that's a downscaled version of the file. For PDF, Word and PowerPoint files up to 5 MB, it's the first page. A small Excel file shows its sheet, and a large one shows a category icon. Other files show a category icon. Thumbnails are generated on the server when a file is uploaded, so they appear shortly after upload completes, not instantly.
 
 ## See also
 

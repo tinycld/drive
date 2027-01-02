@@ -1,11 +1,19 @@
 // The restore by the owner of the tree, and the delete for good. A move to the trash and a restore by the owner of an
 // item are writes of `trashed_at` (`access-rows.ts`)
-import { type Db, jobs, type ReadDb, type RpcContext, reject, type Tx } from 'ferrobase:server'
+import {
+    cron,
+    type Db,
+    jobs,
+    type ReadDb,
+    type RpcContext,
+    reject,
+    type Tx,
+} from 'ferrobase:server'
 import { auditEvent, viaOf } from '@tinycld/core/server/audit'
 import { packageAccessOf, requirePackageWrite } from '@tinycld/core/server/pkgaccess'
-import { foreignSharedTooOften, RIGHTS_AT_MOST } from '@tinycld/drive/shared/limits'
+import { foreignSharedTooOften, MOST_SHARED_IN_A_MOVE } from '@tinycld/drive/shared/limits'
 import { z } from 'zod'
-import { countLost, isInTrash, placeOf } from './tree'
+import { COPY_MARK, countLost, isInTrash, placeOf } from './tree'
 
 const DELETE = 'drive.delete-tree'
 // The rows that one transaction deletes
@@ -33,13 +41,23 @@ async function rightsOn(db: ReadDb & Pick<Tx, 'sql'>, userId: string, itemId: st
     return ofTree || ofDocument ? { ...item, ofTree, ofDocument } : null
 }
 
+const notInTrash = (message: string) => reject('not_in_trash', message)
+
+/** The item is a WebDAV copy that runs, or is in one. An item below can have no mark yet. */
+async function isOfCopy(db: ReadDb & Pick<Tx, 'sql'>, itemId: string) {
+    const { trashRoot } = await placeOf(db, itemId, { viaDocument: true })
+    if (!trashRoot) return false
+    const root = await db.get('drive/items', trashRoot, { fields: ['trashed_at'] as const })
+    return root?.trashed_at === COPY_MARK
+}
+
 export async function restoreItem(db: Db, user: User, itemId: string) {
     await requirePackageWrite({ db, reject }, user, 'drive')
     await db.transaction(async tx => {
         const item = await rightsOn(tx, user.id, itemId)
         if (!item?.ofTree) throw noItem()
-        if (!item.trashed_at || item.trashed_root) {
-            throw reject('not_in_trash', 'This file is not in the trash.')
+        if (!item.trashed_at || item.trashed_root || item.trashed_at === COPY_MARK) {
+            throw notInTrash('This file is not in the trash.')
         }
         // With full authority: the rows that give this person the item are hidden. `rightsOn` is the check
         await tx.update('drive/items', itemId, { trashed_at: null })
@@ -58,9 +76,9 @@ export async function startDelete(
     const item = await rightsOn(db, user.id, itemId)
     if (item === null) throw noItem()
     // The owner of a document deletes an image that is attached to it at any time
-    if (!item.ofDocument && !(await isInTrash(db, itemId))) {
-        throw reject('not_in_trash', 'Move this to the trash first.')
-    }
+    const isTooEarly = !item.ofDocument && !(await isInTrash(db, itemId))
+    if (isTooEarly || (await isOfCopy(db, itemId)))
+        throw notInTrash('Move this to the trash first.')
     // Before anything is deleted: each move of a folder of another person must fit in one write
     const moves = await nextOf(db, itemId, item.owner, 'move', -1)
     const folders = moves.filter(move => !move.attached).map(move => move.id)
@@ -123,13 +141,16 @@ async function isTooLarge(
     folder: Pick<Next, 'id' | 'owner'>,
     skipped: readonly string[]
 ) {
-    const most = RIGHTS_AT_MOST + 1
-    return (await countLost(db, folder.id, '', folder.owner, most, skipped)) > RIGHTS_AT_MOST
+    const most = MOST_SHARED_IN_A_MOVE
+    const before = (await placeOf(db, folder.id, {})).owner ?? folder.owner
+    const owners = { before, after: folder.owner }
+    return (await countLost(db, folder.id, '', owners, most + 1, skipped)) > most
 }
 
 const deleteArgs = z.object({
     item: z.string().min(1),
-    user: z.string().min(1),
+    // The person who deletes. Null: the job of each night, for the rows of a copy that `dav` left
+    user: z.string().min(1).nullable(),
     via: z.enum(['api_token', 'impersonation', 'package']).nullable(),
 })
 
@@ -204,21 +225,36 @@ async function deletePart(
     return true
 }
 
+/**
+ * The owner of the item of the delete, or null when the delete has no right to go on. Each part asks again: the right of
+ * the person can end, and the item can leave the trash. Then what is left stays.
+ */
+async function ownerToDelete(tx: Tx, { item, user }: DeleteArgs) {
+    // No person asks, so no right of a person counts. Only the mark does
+    if (user === null) {
+        const left = await tx.get('drive/items', item, {
+            fields: ['owner', 'trashed_at'] as const,
+        })
+        return left?.trashed_at === COPY_MARK ? left.owner : null
+    }
+    if ((await packageAccessOf(tx, { id: user }, 'drive')) !== 'full') return null
+    const top = await rightsOn(tx, user, item)
+    if (top === null) return null
+    if (!top.ofDocument && !(await isInTrash(tx, item))) return null
+    return top.owner
+}
+
 jobs.define<DeleteArgs>(DELETE, async ({ payload, job, db }) => {
     const args = deleteArgs.parse(payload)
     let moving = ''
     try {
         await db.transaction(async tx => {
-            // Each part asks again: the right of this person can end, and the item can leave the trash. Then what is
-            // left stays in the trash
-            if ((await packageAccessOf(tx, { id: args.user }, 'drive')) !== 'full') return null
-            const top = await rightsOn(tx, args.user, args.item)
-            if (top === null) return null
-            if (!top.ofDocument && !(await isInTrash(tx, args.item))) return null
+            const owner = await ownerToDelete(tx, args)
+            if (owner === null) return null
             const note = (id: string) => {
                 moving = id
             }
-            if (await deletePart(tx, args, top.owner, job.id, note)) {
+            if (await deletePart(tx, args, owner, job.id, note)) {
                 await jobs.enqueue(DELETE, args)
             }
             return null
@@ -230,3 +266,25 @@ jobs.define<DeleteArgs>(DELETE, async ({ payload, job, db }) => {
         await auditEvent(db, stopped(args, moving, job.id))
     }
 })
+
+// `dav` deletes the rows of a copy that failed, as the user. It cannot when the user is disabled or has no full access
+// now, and then no person sees or deletes these rows
+const SWEEP = 'drive.sweep-copies'
+// A copy that runs is younger than this
+const LEFT_AFTER_MS = 24 * 60 * 60 * 1000
+// The rows that one night gives to the delete. The next night takes the rest
+const SWEPT_AT_ONCE = 500
+
+jobs.define(SWEEP, async ({ db }) => {
+    const left = await db.find('drive/items', {
+        where: { trashed_at: { _eq: COPY_MARK }, created_at: { _lt: Date.now() - LEFT_AFTER_MS } },
+        fields: [] as const,
+        limit: SWEPT_AT_ONCE,
+    })
+    for (const { id } of left) {
+        const args: DeleteArgs = { item: id, user: null, via: null }
+        await jobs.enqueue(DELETE, args, { key: `${DELETE}:${id}:left` })
+    }
+})
+
+cron.schedule(SWEEP, '40 3 * * *', SWEEP)

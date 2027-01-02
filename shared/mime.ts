@@ -9,6 +9,19 @@ const BY_EXTENSION: Readonly<Record<string, string>> = {
     csv: 'text/csv',
     md: 'text/markdown',
     markdown: 'text/markdown',
+    txt: 'text/plain',
+    pdf: 'application/pdf',
+    htm: 'text/html',
+    html: 'text/html',
+    json: 'application/json',
+    xml: 'application/xml',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+    avif: 'image/avif',
+    svg: 'image/svg+xml',
 }
 
 const UNKNOWN = 'application/octet-stream'

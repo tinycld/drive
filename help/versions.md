@@ -145,10 +145,7 @@ Before each restore, Drive keeps the saved state that you replace as an automati
 
 ### Storage
 
-A version counts against the storage of the person who made it:
-
-- An automatic version counts against the file's owner.
-- A version from **Save version**, an upload or a restore counts against the person who did it.
+A version counts against the storage of the file's owner, also when another person made it.
 
 While the owner is over their storage limit, Drive does not make automatic versions. Editing still works. **Save version**, uploads and restores follow the usual storage limit.
 

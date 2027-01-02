@@ -4,6 +4,7 @@ import { registerStorageSources } from '@tinycld/core/server/quota/storage-sourc
 
 // All the sources of the package go in this one call. The owner of the item pays for its versions
 registerStorageSources({ cron, hooks, jobs, log, reject }, [
+    { package: 'drive', collection: 'drive/items', sizeField: 'size', ownerField: 'owner' },
     { package: 'drive', collection: 'drive/versions', sizeField: 'size', ownerField: 'owner' },
 ])
 

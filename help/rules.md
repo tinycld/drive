@@ -5,7 +5,7 @@ tags: [rules, automation, workflow, folders]
 order: 100
 ---
 
-Drive takes part in [automation rules](help://core:rules) with four triggers and
+Drive takes part in [automation rules](help://core:rules) with three triggers and
 an action for filing things away.
 
 ## When a file is added
@@ -28,15 +28,6 @@ Two filters do most of the work:
   how you catch a new document or workbook being created, since those are drive
   items too.
 
-## When you're mentioned in a comment
-
-The trigger **I'm mentioned in a comment** fires when someone @-mentions you —
-in a document, a spreadsheet, or a comment on any other file. One rule covers
-all three, because drive stores every mention regardless of what was commented
-on.
-
-Pair it with a notification, or with an action from another package.
-
 ## When something is shared
 
 **A file is shared with me** fires when someone gives you access to a file or
@@ -51,22 +42,37 @@ something being published outside your workspace. As a personal rule it means
 ## Filing things away
 
 The action **Move to folder** moves the file that started the rule into a
-folder you pick. It only ever moves that file — a rule can't reach out and move
-something else. The destination has to be a folder the rule's owner can write
-to: if a folder is only shared with you as a viewer, the move is refused when
-the rule runs.
+folder you pick. It works only with **A file is added**. It moves with the
+rights of the owner of the rule, and the same rules as a move by hand apply:
+
+- The owner of the rule must be able to edit the file and the folder.
+- Only the owner of a file takes it to the files of another person.
+- Nothing moves into a folder in the trash, or into a folder inside itself.
+
+A rule of the organization has the rights of the admin who owns it.
+
+## What the history of an organization rule shows
+
+An organization rule with **A file is added** runs for each new file of each
+person, also for private files. Its run history shows the name, type, size and
+folder of each file to its author and to each owner and admin of the
+organization. This includes files that they cannot open.
+
+## Files that come over WebDAV
+
+The size of a file that comes over [WebDAV](help://drive:webdav) is not known
+when the rule runs. Do not use a size filter for these files.
 
 ## Recipes
 
 **Auto-file invoices.** When a file is added, if the folder is Inbox and the
-name contains `invoice`, move it to Invoices. Anything scanned or dropped into
-Inbox sorts itself.
+name contains `invoice`, move it to Invoices.
+
+**Watch a folder.** When a file is added, if the folder is Invoices, send
+yourself a notification.
 
 **Keep an eye on large uploads.** When a file is added, if the size is greater
 than some threshold, send yourself a notification.
-
-**Never miss a mention.** When you're mentioned in a comment, send yourself a
-notification. Useful if you don't keep the app open.
 
 ## What rules can't do yet
 
@@ -76,7 +82,5 @@ notification. Useful if you don't keep the app open.
 - **Timing.** There's no way to say "if this hasn't been opened in 30 days" —
   rules react to events as they happen, not to time passing.
 - **Acting on a different file.** Move to folder applies to the file that
-  started the rule. A rule can't find some other file and move it.
-- **Filing into someone else's folder.** A rule can only move a file into a
-  folder its owner could move it into by hand — you need editor access to the
-  destination, not just the ability to see it.
+  started the rule.
+- **Mentions.** A rule can't start when someone mentions you in a comment.

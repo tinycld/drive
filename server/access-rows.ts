@@ -1,17 +1,25 @@
 // The writes of the tree: the checks that a rule cannot make, the fields that the server gives, and the rows of
 // `drive/access` that a write changes. A rule for "can write the parent, also through a group" needs two join steps.
 import { hooks, reject, type Tx } from 'ferrobase:server'
+import {
+    MOST_SHARED_IN_A_MOVE,
+    MOST_SHARED_IN_A_ROLE_CHANGE,
+    roleChangeTooLarge,
+} from '@tinycld/drive/shared/limits'
 import { mimeOf } from '@tinycld/drive/shared/mime'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { freeNameOf } from './names'
+import { hasOwnerRows } from './owner-rows'
 import {
+    type Changed,
     giveRights,
     grantsOf,
     hasChildren,
     hideTree,
     insertRights,
     isInTrash,
+    ownerOfTree,
     type Place,
     placeOf,
     placeOfWritten,
@@ -21,6 +29,7 @@ import {
     roleRow,
     showItem,
     takeRights,
+    tooMany,
 } from './tree'
 import { enqueueMarks, enqueueSpread } from './tree-jobs'
 
@@ -61,9 +70,15 @@ hooks.before('drive/items', 'create', async ({ record, user, authority, db }) =>
             if (above && !isOfServer(user) && (await isInTrash(db, above))) throw folderInTrash()
         }
     }
+    // A size with no file would fill a storage limit with bytes that are not there
+    if (!record.file) record.size = 0
+    // A file client gives no size, and the real one comes after the write (`sizes.ts`). One byte, so that a full storage
+    // refuses the file
+    else if (isOfServer(user) && !record.size) record.size = 1
     if (!record.owner || !record.name) return
-    // One form of each accent, so that two names that look the same are the same
-    record.name = record.name.normalize('NFC')
+    // One form of each accent, so that two names that look the same are the same. Not for server code: WebDAV finds an
+    // item by the bytes of the name that it gave (G224)
+    if (!isOfServer(user)) record.name = record.name.normalize('NFC')
     record.name = await freeNameOf(db, record)
     if (record.is_folder) {
         record.mime_type = ''
@@ -103,7 +118,7 @@ async function checkMove(db: Tx, change: Change) {
 
 /** The trash fields of a write, as the server keeps them. */
 async function giveMarks(db: Tx, change: Change) {
-    const { record, old, byUser } = change
+    const { record, old, user, byUser } = change
     if (isRestore(change)) {
         record.trashed_root = null
         if (record.parent && (await isInTrash(db, record.parent))) throw folderInTrash()
@@ -115,10 +130,16 @@ async function giveMarks(db: Tx, change: Change) {
             return
         }
         const above = old.attached_to || record.parent
-        if (byUser && above && (await isInTrash(db, above))) throw itemInTrash()
+        if (byUser && above && (await isInTrash(db, above))) {
+            if (!isOfServer(user)) throw itemInTrash()
+            // The walk of `dav` marks the items below a deleted folder, as the user. They are of that folder
+            record.trashed_root = (await placeOf(db, above, { viaDocument: true })).trashRoot
+            return
+        }
         record.trashed_root = null
-        // The time of the server. The value 1 is the mark of a WebDAV copy
-        if (byUser && record.trashed_at !== 1) record.trashed_at = Date.now()
+        // The time of the server, not that of a client. `dav` gives the time of the server already, and its walk stops when
+        // the folder has another one. The value 1 is the mark of a WebDAV copy
+        if (byUser && !isOfServer(user)) record.trashed_at = Date.now()
     } else if (isMove(change) && old.trashed_root) {
         // A mark that a job did not take off yet
         record.trashed_at = null
@@ -135,12 +156,31 @@ hooks.before('drive/items', 'update', async ({ record, old, user, authority, db 
     if (isMoved) await checkMove(db, change)
     await giveMarks(db, change)
 
-    if (record.name !== old.name) record.name = record.name.normalize('NFC')
-    if (isMoved || record.name !== old.name) record.name = await freeNameOf(db, record)
+    // Only a new name, so a write of another field keeps the bytes
+    if (record.name !== old.name && !isOfServer(user)) record.name = record.name.normalize('NFC')
+    // A restore too: another item can have the name now
+    if (isMoved || isRestore(change) || record.name !== old.name) {
+        record.name = await freeNameOf(db, record)
+    }
     if (byUser) {
         const changed = CHANGES_UPDATED.some(field => (record[field] ?? '') !== (old[field] ?? ''))
         record.created_at = old.created_at
         record.updated = changed ? Date.now() : old.updated
+    }
+})
+
+// The delete rule looks only at the row that the write names, and the cascade takes all below it with no check. A user
+// deletes only when `dav` rolls back a copy, which goes from the bottom up, so a row with something below it stays.
+// Not a guard: a guard reads as the user, who may not see that row. The delete of `trash.ts` has full authority
+hooks.before('drive/items', 'delete', async ({ record, authority, db }) => {
+    if (authority !== 'user') return
+    for (const link of ['parent', 'attached_to'] as const) {
+        const below = await db.find('drive/items', {
+            where: { [link]: { _eq: record.id } },
+            fields: [] as const,
+            limit: 1,
+        })
+        if (below.length > 0) throw reject('item_not_empty', 'This still holds files.')
     }
 })
 
@@ -169,16 +209,29 @@ hooks.before('drive/shares', 'create', async ({ record, user, authority, db }) =
     }
 })
 
-/** An item below the folder, at any depth, has another owner. The walk stops at the first one. */
-async function holdsOthers(db: Tx, folderId: string, ownerId: string) {
-    // Raw SQL: it only reads. `UNION`, so the walk also ends in a loop of folders
-    const found = await db.sql`WITH RECURSIVE below(id, owner) AS (
+/**
+ * An item below the folder of this person, at any depth, has another owner. `treeOwner` owns the tree that holds the
+ * folder now.
+ */
+async function holdsOthers(db: Tx, folderId: string, ownerId: string, treeOwner: string) {
+    // In an own tree, each item of another person has a row with this person as the owner of the tree, or is below an
+    // item that has one. So the question starts at those rows and needs no walk of the folder
+    if (treeOwner === ownerId) {
+        return hasOwnerRows(db, ownerId, folderId, { attachedToo: false })
+    }
+    // Raw SQL: it only reads. `UNION`, so the walk also ends in a loop of folders. In the tree of another person, each
+    // item of the folder has a row that the move takes away, so the walk needs no more items than the bound of a move
+    const most = MOST_SHARED_IN_A_MOVE
+    const [found] = await db.sql<{ n: number; others: number }>`WITH RECURSIVE below(id, owner) AS (
             SELECT id, owner FROM drive_items WHERE parent = ${folderId}
             UNION
             SELECT i.id, i.owner FROM below CROSS JOIN drive_items AS i INDEXED BY "ix_drive_items:parent,name" ON i.parent = below.id
         )
-        SELECT 1 AS found FROM below WHERE owner != ${ownerId} LIMIT 1`
-    return found.length > 0
+        SELECT count(*) AS n, COALESCE(max(owner != ${ownerId}), 0) AS others
+        FROM (SELECT owner FROM below LIMIT ${most + 1})`
+    if (found?.others) return true
+    if (Number(found?.n) > most) throw tooMany('move', most)
+    return false
 }
 
 /**
@@ -189,22 +242,22 @@ async function keepInTree(
     db: Tx,
     userId: string,
     item: { id: string; parent?: string | null },
-    old: { owner?: string; parent?: string | null; is_folder?: boolean }
+    old: { owner: string; parent?: string | null; is_folder?: boolean }
 ) {
     // An item in the root is the top of its own tree
-    const ownerAt = async (parent: string | null | undefined) =>
-        parent ? (await placeOf(db, parent, {})).owner : old.owner
-    const before = await ownerAt(old.parent)
-    const after = await ownerAt(item.parent)
+    const before = await ownerOfTree(db, old.parent, old.owner)
+    const after = await ownerOfTree(db, item.parent, old.owner)
     if (userId !== old.owner) {
         // The root is a tree of the item owner, which only that person chooses
         if (!item.parent || after !== before) throw noFolder()
-    } else if (old.is_folder && after !== before && (await holdsOthers(db, item.id, userId))) {
-        throw reject(
-            'folder_has_others_items',
-            'This folder has files of other people. Move them out first.',
-            { field: 'parent' }
-        )
+    } else if (old.is_folder && after !== before) {
+        if (await holdsOthers(db, item.id, userId, before)) {
+            throw reject(
+                'folder_has_others_items',
+                'This folder has files of other people. Move them out first.',
+                { field: 'parent' }
+            )
+        }
     }
 }
 
@@ -265,42 +318,100 @@ export async function checkWrite(
     await checkMove(db, { record, old, byUser: true, user: { id: userId, session: { kind: '' } } })
 }
 
-/** The rows and the jobs of a move, a move to the trash or a restore. A person is the writer when `isBounded`. */
-async function follow(db: Tx, item: Written, old: Written, isBounded: boolean) {
+/** What the changes of one write share. */
+interface Write {
+    /** The folder that each moved item was in before the write */
+    oldParents: ReadonlyMap<string, string | null>
+    /** Null when no person writes: then the write has no bound */
+    changed: Changed | null
+}
+
+/**
+ * The owner of the tree that held the folder `parent` before the write. Another move of this write can have taken that
+ * folder, or one above it, to another tree.
+ */
+async function ownerBefore(db: Tx, parent: string, { oldParents }: Write, own: string) {
+    // The one moved item is not above its old folder
+    if (oldParents.size <= 1) return ownerOfTree(db, parent, own)
+    const seen = new Set<string>()
+    let id = parent
+    while (!seen.has(id)) {
+        seen.add(id)
+        const folder = await db.get('drive/items', id, { fields: ['owner', 'parent'] as const })
+        if (folder === null) break
+        const above = oldParents.has(id) ? oldParents.get(id) : folder.parent
+        if (!above) return folder.owner
+        id = above
+    }
+    return own
+}
+
+/** The rows and the jobs of a move, a move to the trash or a restore. */
+async function follow(db: Tx, item: Written, old: Written, write: Write) {
     // The rights of an attached file come from its document, and a move does not change them
     const isMoved = !old.attached_to && (item.parent || null) !== (old.parent || null)
     const isMarked =
         Boolean(old.trashed_at) !== Boolean(item.trashed_at) || isOwnRoot(old) !== isOwnRoot(item)
     if (!isMoved && !isMarked) return
+    // A mark of the folder above (the walk of `dav`): the write of that folder did the rows of all below it
+    if (!isMoved && !old.trashed_at && item.trashed_root) return
 
     const place = await placeOfWritten(db, item)
+    let isNewTree = false
     if (isMoved) {
-        await takeRights(db, item.id, item.parent ?? '', place.owner ?? item.owner, isBounded)
+        const after = place.owner ?? item.owner
+        const before = old.parent
+            ? await ownerBefore(db, old.parent, write, item.owner)
+            : item.owner
+        isNewTree = before !== after
+        await takeRights(db, item.id, item.parent ?? '', { before, after }, write.changed)
         const above = item.parent ? await grantsOf(db, item.parent) : []
         await giveRights(db, item, place, above)
     }
     // Also for each move: a restore above may not have reached this item yet, and its job does not find it after the
     // move. The job below shows the items under it
-    if (place.trashRoot) await hideTree(db, item.id, isBounded && isMarked)
+    if (place.trashRoot) await hideTree(db, item.id, isMarked ? write.changed : null)
     else await showItem(db, item.id)
 
     if (!(await hasChildren(db, item.id))) return
     await enqueueMarks(item.id)
-    if (isMoved && (await grantsOf(db, item.id)).length > 0) await enqueueSpread(item.id)
+    // With a new owner of the tree, an item below can need the row of that owner when this item needs none
+    if (isMoved && (isNewTree || (await grantsOf(db, item.id)).length > 0)) {
+        await enqueueSpread(item.id)
+    }
 }
 
 // In the order of the changes, so a folder has its rows before an item of the same write reads them
 hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
     const sources: Sources = new Map()
     let added: Row[] = []
-    for (const { record, old } of changes) {
-        if (record === null) continue
+    // One write can change an item two times. Its rows follow one time, from the state before the write to the last one
+    const before = new Map<string, Written>()
+    const last = new Map<string, unknown>()
+    const oldParents = new Map<string, string | null>()
+    // An item that the write deletes too needs no row: its rows go with it
+    const gone = new Set<string>()
+    for (const { record, old } of changes) if (record === null) gone.add(String(old?.id))
+    for (const change of changes) {
+        const { record, old } = change
+        if (record === null || old === null) continue
+        if (!before.has(record.id)) before.set(record.id, old)
+        last.set(record.id, change)
+        const first = before.get(record.id)
+        if (first && (first.parent || null) !== (record.parent || null)) {
+            oldParents.set(record.id, first.parent || null)
+        }
+    }
+    const write: Write = { oldParents, changed: user !== null ? { lost: 0, hidden: 0 } : null }
+    for (const change of changes) {
+        const { record, old } = change
+        if (record === null || gone.has(record.id)) continue
         if (old === null) added.push(...(await inherit(db, record, sources)))
-        else {
+        else if (last.get(record.id) === change) {
             // The move reads the rows of the new items before it
             await insertRights(db, added)
             added = []
-            await follow(db, record, old, user !== null)
+            await follow(db, record, before.get(record.id) ?? old, write)
             // The move or the trash of one item changes what the items below take
             sources.clear()
         }
@@ -309,6 +420,8 @@ hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
 })
 
 hooks.beforeCommit('drive/shares', async ({ changes, db }) => {
+    // The rows of all new roles of this write, as the hooks of one write share their time
+    let changed = 0
     for (const { operation, record, old } of changes) {
         // A delete needs nothing: the rows of the share go with it
         if (record === null) continue
@@ -323,17 +436,30 @@ hooks.beforeCommit('drive/shares', async ({ changes, db }) => {
                 hidden,
                 ...roleRow(role),
             })
-            // The items below get their rows in parts
-            if (!spread_at) await enqueueSpread(item, id)
+            // The items below get their rows in parts. The `before` hook of the share ran before the rest of the write, so
+            // only now are the items below the ones that the write leaves there
+            const isDone = !(await hasChildren(db, item))
+            if (isDone !== Boolean(spread_at)) {
+                await db.update('drive/shares', id, { spread_at: isDone ? Date.now() : null })
+            }
+            if (!isDone) await enqueueSpread(item, id)
         } else if (role !== old?.role) {
+            const most = MOST_SHARED_IN_A_ROLE_CHANGE
+            // Raw SQL: it only reads, and stops one row above the bound
+            const [found] = await db.sql<{ n: number }>`SELECT count(*) AS n FROM (
+                    SELECT 1 FROM drive_access WHERE share = ${id} LIMIT ${most + 1}
+                )`
+            changed += Number(found?.n)
+            if (changed > most) throw reject('too_many_shared_items', roleChangeTooLarge)
             const { can_write } = roleRow(role)
             // Raw SQL: the share can have a row for each item of a large folder. It skips the checks and the hooks of
             // `drive/access`. This is safe: the two values come from the share, which was validated, and
-            // `drive/access` has no hook. A row of an attached file never changes
+            // `drive/access` has no hook. A row that an attached file takes from its document never changes. The row of
+            // a share on the attached file itself takes the role of the share
             await db.sql`UPDATE drive_access SET role = ${role}, can_write = ${can_write}
-                WHERE share = ${id} AND item NOT IN (
+                WHERE share = ${id} AND (item = ${item} OR item NOT IN (
                     SELECT id FROM drive_items WHERE attached_to IS NOT NULL AND attached_to != ''
-                )`
+                ))`
         }
     }
 })

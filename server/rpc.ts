@@ -1,11 +1,12 @@
 // The functions that a client calls for the documents, the versions of files and the trash
 import { files, log, type ReadDb, type RpcContext, reject, rpc } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
-import { canWrite } from '@tinycld/drive/shared/roles'
+import { canWrite, SHARE_ROLES, type ShareRole } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
 import { roleOn } from './access'
 import { type CountShared, countShared } from './count-shared'
 import { documentKindOf } from './document-kinds'
+import { inviteTo } from './invite'
 import { restoreItem, startDelete } from './trash'
 import { LABEL_CHARS, noFile, noItem, versionCalls } from './version-calls'
 
@@ -120,6 +121,19 @@ export const currentFile = rpc.define(
 /** The restore by the owner of the tree, whom the trash hides from the item. The owner of the item writes the item. */
 export const restore = rpc.define('drive.restore', async (args: { item: string }, ctx) =>
     restoreItem(ctx.admin.db, ctx.user, parsed(itemArgs, args).item)
+)
+
+const inviteArgs = z.object({
+    item: id,
+    emails: z.array(z.email()).min(1).max(50),
+    role: z.enum(SHARE_ROLES),
+    message: z.string().trim().max(1000).default(''),
+})
+
+export const invite = rpc.define(
+    'drive.invite',
+    async (args: { item: string; emails: string[]; role: ShareRole; message?: string }, ctx) =>
+        inviteTo(ctx, parsed(inviteArgs, args))
 )
 
 const countArgs = z.object({

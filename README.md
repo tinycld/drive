@@ -6,7 +6,7 @@ This is a feature package. It lives in `packages/drive/` of a TinyCld clone. It 
 
 ## State
 
-The package is in a conversion to Ferrobase. It has the schema, the rules, the access of each item and the seed. It has no screen for files yet: one page with the heading "My Files". It has no WebDAV entry. The topics in `help/` describe the full feature set that the conversion must give.
+The package is in a conversion to Ferrobase. It has the schema, the rules, the access of each item and the seed. It has no screen for files yet: one page with the heading "My Files". The topics in `help/` describe the full feature set that the conversion must give.
 
 ## Who can do what
 
@@ -20,11 +20,12 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 
 - The rows of `drive/access` that a write takes away go in that write. Jobs only add rows: `drive.spread-tree` gives the items below a new share or a moved folder their rows. `shares.spread_at` is null until it is done.
 - `trashed_at` with no `trashed_root` says that a person put this item in the trash. The items below are in the trash from that write on. `drive.mark-tree` gives them `trashed_at` and `trashed_root` later, for the lists only.
+- An item that a person put in the trash does not hold its name. A restore gives it a free one.
 - A restore shows only the top item in its write. `drive.mark-tree` shows the rows of the items below, in parts. The owner of an item reads it at once.
 - The owner of a document deletes an attached image with no trash.
 - A client trashes and restores with a write of `trashed_at`. The owner of the top folder does not see a trashed item of another person, and restores it with `drive.restore`.
 - `drive.deleteForever` starts the job `drive.delete-tree`.
-- A move or a move to the trash that changes more rows of `drive/access` than `RIGHTS_AT_MOST` (`shared/limits.ts`) is refused, until G199 of Ferrobase.
+- A move, a move to the trash and a new role of a share are refused above their bound of rows of `drive/access` (`shared/limits.ts`), until G199 of Ferrobase. A row is one file times one share: 1,000 files with 2 shares are 2,000 rows.
 - Within that bound, such a write can end in `hook_timeout`. A screen then calls `drive.countShared` and shows `treeTimeoutText` (`lib/tree-write-timeout.ts`).
 - Each walk down names the index with `INDEXED BY` (G215).
 - `migrations/0001_init.sql` changed in place (`drive_shares.spread_at`).
@@ -38,10 +39,63 @@ The package is in a conversion to Ferrobase. It has the schema, the rules, the a
 - A job removes old automatic versions with no label each day. All of the last 7 days stay, then the newest of each day to 90 days, then the newest of each week.
 - A peer calls `keepVersion` and `autoVersionsOn` of `@tinycld/drive/server/versions`. They check no access.
 
+## WebDAV
+
+`server/dav.ts` gives the entry `dav.files` with the alias `/drive`, and the function `dav.hooks`. `dav` writes as the user with a session of the kind `server`.
+
+- The address of the files of a user is `/dav/files/<user id>/drive/`. A list of `/drive/` or `/dav/` does not show `files/`, and the app shows no user id yet.
+- A PUT over a file keeps the old content as a version. With no room, or above 1 GiB, it answers 507.
+- A file client gives no size. So before a new file, a PUT over a file and each file of a COPY, the hook asks for room for one byte: a full storage answers 507 with a text. The write refuses a file that is larger than the rest (403, no text). A folder, a MOVE and a rename ask nothing.
+- A MOVE or a COPY onto an item puts that item in the trash. The shares, links, stars and versions stay with it.
+- A DELETE writes `trashed_at`, and a walk of `dav` marks the items below.
+- The home has no item that is shared only with a group, until G161 of Ferrobase. It has the attached images of the user in its root.
+- `dav` does not make names NFC. A client that sends NFD names does not find its file by that name.
+
+## Rules of automation
+
+- `server/automation-definitions.ts` has the triggers `file-added`, `file-shared` and `share-link-created`, and the action `move-to-folder`. There is no mention trigger.
+- `move-to-folder` is a native action (`server/move-action.ts`): the hooks get no user for a write of a rule. It makes the checks of a move by hand (`checkWrite`) with the owner of the rule, writes `parent` with full authority, and writes the audit entry. So it does not change `updated`.
+- Drive has no trigger on a change of an item, because the write of the action has no mark of core.
+- The mention trigger needs core: a personal rule sees only a record that its owner reads, and no client reads `core/comment_mentions`.
+- `server/shape.ts` has the fields that the rules use. A test compares it with the schema.
+
+## Storage, notices and the log
+
+- The owner of an item pays for its file and its versions. A client gives `size` with a new item, so a job reads the real size (`server/sizes.ts`, until G60). An item with no file has the size 0.
+- A size that the client gave too small passes the limit. The job still counts the real size, and the next upload is then refused.
+- The versions follow the owner of their item.
+- A new share with a person gives the notification `drive_file_shared`. A share with a group gives none.
+- The audit log has items, shares and share links, never the token of a link.
+
+## Invite
+
+`drive.invite` (`item`, `emails`, `role`, `message`) is for the owner of the item. An address of an active user makes a share. Each other address makes a share link and sends it by mail, from a job. The answer is the same for both. At most 50 addresses in one call, and 300 addresses in 10 minutes for a user: the mail limit of a package (30 a minute) sends them all in that time. A mail over that limit waits, and no mail is lost. A demo user sends no mail.
+
+## A person who leaves
+
+- With a new owner, the items of the root of the leaver go into one folder `Files of <name>` of that person. Then core gives the new owner each item, version and link.
+- An item of the leaver in the folder of a third person stays there, and the new owner owns it. Its count is `itemsInFoldersOfOthers` in the audit entry of the delete. The screens must show it in "My Files" (task 15): that list has each own item whose parent the user cannot read. WebDAV shows such roots.
+- The shares and rights of the leaver go. The links of the leaver close when there is no new owner.
+- All of it is in the transaction of the delete, as one statement for each step. All hooks of a delete have 5 s together. Measured 2027-01-01 (Apple Silicon, load about 30): with 22,000 items and 30,000 rows of rights, the hooks of drive took 170 ms. With five times as many, 900 ms. With a limit of 1.25 s (a quarter), one shared folder of the leaver passed 10 of 10 with 10,000 and with 30,000 files. With 64,000 files it passed 2 of 3: a person with that many items can need a larger `serverCode.transactionHookLimitMs`.
+- A write of several items has a cost for each item. With the limit of 25 ms (a quarter), a move of 10 files in one write passed and of 25 did not; a move to the trash of 50 passed and of 100 did not. A screen that moves or trashes a selection must send it in small writes.
+
+## Words, pictures and export
+
+- A write with a new file takes the words and the picture of the old one away, and starts the job `drive.read-file` (`server/texts.ts`), one file at one time. A write cannot convert.
+- Words: docx, xlsx, pptx, rtf, epub, pdf and html are converted. Other text types give their bytes. `drive/item_texts` keeps the first 1 MiB.
+- Picture (`items.preview`): a PNG of the first page of a docx, xlsx, pptx or pdf.
+- `POST /api/drive/export` (`item`, `to`: `pdf` or `svg`) answers `{ file, url }`. The address is good for 10 minutes. The file belongs to no record, and a job deletes it after one day.
+- A file above 5 MiB has no words, no picture and no export, until G160 of Ferrobase. A file that the converter cannot read has no words and no picture, and does not run again.
+- The converter draws a whole sheet in one picture, so a large sheet has no picture.
+- A run that ends in a throw or at a limit of time or memory runs one more time. Then the file has empty words and no picture.
+- A user has 20 exports in 10 minutes. An export above 32 MiB is deleted and answers `too_large`.
+- With a busy converter, the job starts again after 1 minute, and an export answers `server_busy`. Both need `convert.waitMs` well below the wall limit of a call (30 s): the default of `convert.waitMs` is 30 s, and then the call ends at its limit first.
+
 ## Kinds of documents
 
 A package that knows a type of file gives its kind at the top of its server entry: `provideDocumentKind` of `@tinycld/drive/server/document-kinds`. Two kinds for one type stop the load.
 
+- `text`: the words of a file, for the search. With it, drive makes no words and no picture by conversion.
 - `blank`: the bytes of a new document, for the function `drive.newDocument` (`type`, `name`, `parent`). The user needs the right to write the folder. The server must read the bytes as one of the types of the kind.
 - `render`: the fragment for `GET /api/drive/versions/render?version=`.
 - `compare`: the fragment for `GET /api/drive/versions/compare?version=&with=`. `with` is a version or `current`. With no `with`, it is the version before.

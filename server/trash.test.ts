@@ -20,7 +20,12 @@ import {
     update,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { foreignSharedTooOften, RIGHTS_AT_MOST, sharedTooOften } from '../shared/limits'
+import {
+    foreignSharedTooOften,
+    MOST_SHARED_IN_A_MOVE,
+    MOST_SHARED_IN_A_TRASH,
+    sharedTooOften,
+} from '../shared/limits'
 import { hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
@@ -109,6 +114,18 @@ afterEach(async () => {
 })
 
 const member = () => clients.signIn('member')
+
+async function disable(user: SignedInClient) {
+    const session = createAuth({
+        url: server.url,
+        storage: memoryStorage(),
+        plainStorage: memoryStorage(),
+    })
+    await session.signIn('admin@tinycld.org', 'AdminPass1234!')
+    await session.reauth({ password: 'AdminPass1234!' })
+    user.connection.close()
+    await session.admin.update(user.id, { disabled: true })
+}
 
 const itemOf = (owner: { id: string }, values: Row = {}): Row & { id: string } => ({
     id: newId(),
@@ -507,6 +524,43 @@ describe('who uses the trash', () => {
     })
 })
 
+describe('a name in the trash', () => {
+    const nameOf = async (user: SignedInClient, item: { id: string }) =>
+        (await rowOf(user, item))?.name
+
+    test('is free for a new and for a moved item, and a restore gives a free name', async () => {
+        const alice = await member()
+        const folder = await makeFolder(alice)
+        const old = await make(alice, { name: 'report.pdf', parent: folder.id })
+        await trash(alice, old)
+        const made = await make(alice, { name: 'report.pdf', parent: folder.id })
+        expect(made.name).toBe('report.pdf')
+        await trash(alice, made)
+        const outside = await make(alice, { name: 'report.pdf' })
+        await update(alice, ITEMS, outside.id, { parent: folder.id })
+        expect(await nameOf(alice, outside)).toBe('report.pdf')
+        await restore(alice, old)
+        await restore(alice, made)
+        await server.jobs.idle()
+        expect(await nameOf(alice, old)).toBe('report (1).pdf')
+        expect(await nameOf(alice, made)).toBe('report (2).pdf')
+    })
+
+    test('the restore by the owner of the tree gives a free name too', async () => {
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(alice)
+        await share(alice, folder, { user: bob.id })
+        await server.jobs.idle()
+        const ofBob = await make(bob, { name: 'plan.txt', parent: folder.id })
+        await trash(bob, ofBob)
+        await make(alice, { name: 'plan.txt', parent: folder.id })
+        await call(alice, 'drive.restore', { item: ofBob.id })
+        await server.jobs.idle()
+        expect(await nameOf(bob, ofBob)).toBe('plan (1).txt')
+    })
+})
+
 /** Items and their access rows, written to the database file: the write of each through the server takes too long. */
 function fill(
     owner: string,
@@ -565,7 +619,7 @@ describe('the restore of a large folder', () => {
         await server.jobs.idle()
         await trash(alice, folder)
         await server.jobs.idle()
-        fill(alice.id, folder.id, RIGHTS_AT_MOST + 500, String(direct.id), 1)
+        fill(alice.id, folder.id, MOST_SHARED_IN_A_TRASH + 500, String(direct.id), 1)
         return { alice, bob, folder, direct, deep, ofBob }
     }
 
@@ -577,7 +631,7 @@ describe('the restore of a large folder', () => {
         expect(shown(direct.id)).toBeLessThan(600)
         await release()
         // The top folder, the items of the tree and the filled ones
-        expect(shown(direct.id)).toBeGreaterThan(RIGHTS_AT_MOST + 500)
+        expect(shown(direct.id)).toBeGreaterThan(MOST_SHARED_IN_A_TRASH + 500)
         expect([await reads(bob, deep), isTrashed(deep)]).toEqual([true, false])
     })
 
@@ -627,10 +681,11 @@ describe('the bound of the trash', () => {
         const bob = await member()
         const folder = await makeFolder(alice)
         const grant = await share(alice, folder, { user: bob.id })
-        fill(alice.id, folder.id, RIGHTS_AT_MOST, grant.id)
+        // With the row of the folder, one row above the bound
+        fill(alice.id, folder.id, MOST_SHARED_IN_A_TRASH, grant.id)
         await expect(trash(alice, folder)).rejects.toMatchObject({
             ...refused('too_many_shared_items'),
-            message: sharedTooOften('trash', { moreThan: RIGHTS_AT_MOST }),
+            message: sharedTooOften('trash', { moreThan: MOST_SHARED_IN_A_TRASH }),
         })
         expect(isTrashed(folder)).toBe(false)
     })
@@ -638,7 +693,7 @@ describe('the bound of the trash', () => {
     test('a folder with no shared item has no such bound', async () => {
         const alice = await member()
         const folder = await makeFolder(alice)
-        fill(alice.id, folder.id, RIGHTS_AT_MOST + 500, null)
+        fill(alice.id, folder.id, MOST_SHARED_IN_A_TRASH + 500, null)
         await trash(alice, folder)
         expect(isTrashed(folder)).toBe(true)
         await restore(alice, folder)
@@ -750,6 +805,69 @@ describe('the delete for good', () => {
         expect(await marksOf(alice, folder, deep)).toEqual(['own', 'gone'])
     })
 
+    // The value 1 of `trashed_at` marks a WebDAV copy that runs, which only the server sets
+    test('refuses a copy that runs and its items, as an item that is not in the trash', async () => {
+        const alice = await member()
+        const mark = { is_folder: true, trashed_at: 1 }
+        const copy = itemOf(alice, mark)
+        await server.records.create(ITEMS, copy)
+        const child = itemOf(alice, { parent: copy.id })
+        await server.records.create(ITEMS, child)
+        const notInTrash = refused('not_in_trash')
+        await expect(call(alice, 'drive.restore', { item: copy.id })).rejects.toMatchObject(
+            notInTrash
+        )
+        for (const item of [copy, child]) {
+            await expect(deleteForever(alice, item)).rejects.toMatchObject(notInTrash)
+        }
+        await server.jobs.idle()
+        expect((await server.records.get(ITEMS, copy.id))?.trashed_at).toBe(1)
+        expect(await server.records.get(ITEMS, child.id)).not.toBeNull()
+    })
+
+    // Only the roll back of a WebDAV copy deletes a row, as a session of the kind `server` (`dav.test.ts`)
+    test('no client deletes a row, also not one with the mark of a copy', async () => {
+        const alice = await member()
+        const bob = await member()
+        const copy = itemOf(alice, { trashed_at: 1 })
+        await server.records.create(ITEMS, copy)
+        const normal = await make(alice)
+        const trashed = await make(alice)
+        await trash(alice, trashed)
+        for (const item of [copy, normal, trashed]) {
+            await expect(remove(alice, ITEMS, item.id)).rejects.toMatchObject(denied)
+        }
+        await expect(remove(bob, ITEMS, copy.id)).rejects.toMatchObject(unseen)
+        await server.jobs.idle()
+        for (const item of [copy, normal, trashed]) expect(exists(item)).toBe(true)
+    })
+
+    // `dav` does not roll back the copy of a user who is disabled (`restart.test.ts`), or of one with no full access now
+    test('the job of each night deletes the rows of a copy that is older than a day', async () => {
+        const alice = await member()
+        const day = 24 * 60 * 60 * 1000
+        // The time of the server, which is ahead after a test that moved its clock
+        const probe = await make(alice)
+        const now = Number((await server.records.get(ITEMS, probe.id))?.created_at)
+        const old = { trashed_at: 1, created_at: now - day - 60_000 }
+        const folder = itemOf(alice, { is_folder: true, ...old })
+        await server.records.create(ITEMS, folder)
+        const file = await upload(alice, 'copied')
+        const child = itemOf(alice, { parent: folder.id, file, size: 6, ...old })
+        await server.records.create(ITEMS, child)
+        const young = itemOf(alice, { trashed_at: 1, created_at: now - day + 60_000 })
+        await server.records.create(ITEMS, young)
+        const trashed = await make(alice)
+        await trash(alice, trashed)
+        await disable(alice)
+
+        await server.cron.run('drive', 'drive.sweep-copies')
+        await server.jobs.idle()
+
+        expect([folder, child, young, trashed].map(exists)).toEqual([false, false, true, true])
+        expect(countOf('SELECT count(*) AS n FROM _file_refs WHERE record = ?', child.id)).toBe(0)
+    })
+
     test('the owner of a document deletes an attached image with no trash, its editor not', async () => {
         const alice = await member()
         const bob = await member()
@@ -800,9 +918,20 @@ describe('the delete for good', () => {
         await server.jobs.idle()
         await trash(alice, folder)
         await server.jobs.idle()
-        const grow = () => fill(bob.id, large.id, RIGHTS_AT_MOST + 1, String(grant?.id), 1)
-        return { alice, bob, folder, own, large, grow }
+        const fillLarge = (count: number) => fill(bob.id, large.id, count, String(grant?.id), 1)
+        const grow = () => fillLarge(MOST_SHARED_IN_A_MOVE + 1)
+        return { alice, bob, folder, own, large, grow, fillLarge }
     }
+
+    test('a folder of another owner at the bound is moved, and the delete goes on', async () => {
+        const { alice, folder, own, large, fillLarge } = await largeForeign()
+        // The rows of the folder itself go in the move too
+        const held = countOf('SELECT count(*) AS n FROM drive_access WHERE item = ?', large.id)
+        fillLarge(MOST_SHARED_IN_A_MOVE - held)
+        await deleteForever(alice, folder)
+        await server.jobs.idle()
+        expect([exists(folder), exists(own), exists(large)]).toEqual([false, false, true])
+    })
 
     test('a folder of another owner that is too large stops the delete before it starts', async () => {
         const { alice, folder, own, grow } = await largeForeign()
@@ -853,15 +982,7 @@ describe('the delete for good', () => {
 
     test('stops when the person who started it is disabled', async () => {
         const held = await heldDelete()
-        const session = createAuth({
-            url: server.url,
-            storage: memoryStorage(),
-            plainStorage: memoryStorage(),
-        })
-        await session.signIn('admin@tinycld.org', 'AdminPass1234!')
-        await session.reauth({ password: 'AdminPass1234!' })
-        held.alice.connection.close()
-        await session.admin.update(held.alice.id, { disabled: true })
+        await disable(held.alice)
         await release()
         await kept(held)
     })

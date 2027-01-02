@@ -22,6 +22,8 @@ export interface DocumentKind {
     types: readonly string[]
     /** The bytes of a new, empty document. The server must find one of `types` for them. */
     blank?(name: string): Promise<Uint8Array<ArrayBuffer>>
+    /** The words of the file, for the search. With it, drive converts the file for no words and no picture. */
+    text?(source: VersionSource): Promise<string>
     /** The fragment of HTML that shows a version. */
     render?(source: VersionSource): Promise<string>
     /** `older` is null for the first version. */

@@ -661,6 +661,14 @@ describe('the kinds of documents of a peer', () => {
         expect((await itemNow(owner, { id: String(top.item) })).parent).toBeFalsy()
     })
 
+    test('a kind gives the words of its document', async () => {
+        const owner = await member()
+        const { item } = await callAs(owner, 'drive.newDocument', { type: TYPE, name: 'Words' })
+        await server.jobs.idle()
+        const text = (await rows(owner, 'drive/item_texts')).find(row => row.item === item)
+        expect(text?.body).toBe('from the kind: # Words')
+    })
+
     test('a new document needs the right to write the folder', async () => {
         const owner = await member()
         const viewer = await member()
@@ -798,4 +806,167 @@ describe('the kinds of documents of a peer', () => {
             code: 'compare_unsupported',
         })
     })
+})
+
+test('the log of changes has no token of a link', async () => {
+    const alice = await member()
+    const item = await make(alice)
+    await alice.connection.call(
+        'drive.invite' as never,
+        { item: item.id, emails: ['far@example.test'], role: 'viewer' } as never
+    )
+    await server.jobs.idle()
+    const [link] = (await rows(alice, 'drive/share_links')).filter(row => row.item === item.id)
+    const token = String(link?.token)
+    expect(token).toHaveLength(64)
+    for (const change of ['update', 'delete']) {
+        const ask = { id: link?.id, change }
+        await alice.connection.call('drivestub.link' as never, ask as never)
+    }
+
+    const entries = (await rows(manager, 'core/audit_logs')).filter(
+        row => row.resource_id === link?.id
+    )
+    expect(entries.map(row => row.verb).sort()).toEqual(['created', 'deleted', 'updated'])
+    expect(JSON.stringify(entries)).not.toContain(token)
+})
+
+describe('the jobs of a file', () => {
+    const fileItem = async (owner: SignedInClient, text: string) => {
+        const answer = await owner.fetch('/api/files', {
+            method: 'POST',
+            headers: { 'content-type': 'text/plain' },
+            body: text,
+        })
+        const { id: file } = (await answer.json()) as { id: string }
+        return make(owner, { mime_type: 'text/plain', file })
+    }
+
+    test('a second run reads nothing', async () => {
+        const owner = await member()
+        const item = await fileItem(owner, 'read one time')
+        await server.jobs.idle()
+        const textNow = async () =>
+            (await rows(owner, 'drive/item_texts')).find(row => row.item === item.id)
+        await server.records.update('drive/item_texts', String((await textNow())?.id), {
+            body: 'as it was left',
+        })
+
+        await owner.connection.call('drivestub.read' as never, [item.id] as never)
+        await server.jobs.idle()
+
+        expect((await textNow())?.body).toBe('as it was left')
+    })
+
+    test('the file of an export goes after one day', async () => {
+        const owner = await member()
+        const item = await fileItem(owner, 'hello')
+        const answer = await owner.fetch('/api/drive/export', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ item: item.id, to: 'pdf' }),
+        })
+        const { file } = (await answer.json()) as { file: string }
+        const isStored = () =>
+            owner.connection.call('drivestub.isStored' as never, file as never) as Promise<unknown>
+        expect(await isStored()).toBe(true)
+
+        await server.clock.advance(86_400_000 + 1)
+        await server.jobs.idle()
+
+        expect(await isStored()).toBe(false)
+    })
+
+    const textRow = async (user: SignedInClient, item: { id: string }) =>
+        (await rows(user, 'drive/item_texts')).find(row => row.item === item.id)
+
+    const readJobs = async () =>
+        (await server.jobs.list()).jobs.filter(job => job.name === 'drive.read-file')
+
+    test('a kind whose text throws gives empty words after 2 tries', async () => {
+        const owner = await member()
+        const file = await upload(owner, 'boom', 'text/plain')
+        const item = await make(owner, { mime_type: TYPE, file })
+        await server.jobs.idle()
+        expect(await textRow(owner, item)).toBeUndefined()
+
+        await server.jobs.drain({ withinMs: 60 * 60 * 1000 })
+
+        expect(await textRow(owner, item)).toMatchObject({ body: '', file })
+        expect(await readJobs()).toEqual([])
+    })
+})
+
+describe('a run that cannot finish', () => {
+    let quick: TestServer
+    let quickClients: ReturnType<typeof testClients>
+    const quickData = mkdtempSync(join(tmpdir(), 'drive-peer-quick-'))
+
+    beforeAll(async () => {
+        const binary = process.env.FERROBASE_BIN ?? resolve(root, '../ferrobase/ferrobase')
+        // A call then ends after 3 s, so the test does not wait for the 30 s of each try
+        const settings = { 'serverCode.callLimitMs': '1000' }
+        // The server makes its data directory below it, for `holdTextJobs`
+        vi.stubEnv('TMPDIR', quickData)
+        quick = await startServer({ app: app.dir, env: 'test', binary, settings }).finally(() =>
+            vi.unstubAllEnvs()
+        )
+        quickClients = testClients(quick)
+    })
+
+    afterAll(async () => {
+        quickClients?.close()
+        await quick?.stop()
+        rmSync(quickData, { recursive: true, force: true })
+    })
+
+    /** Each job of the words that a write makes from now on waits for 10 minutes of the server's clock. */
+    function holdTextJobs() {
+        const [path] = globSync('*/db/data.sqlite', { cwd: quickData })
+        const database = new DatabaseSync(join(quickData, String(path)))
+        try {
+            database.exec('PRAGMA busy_timeout = 20000')
+            database.exec(`CREATE TRIGGER held_text_jobs AFTER INSERT ON _jobs WHEN NEW.name = 'drive.read-file'
+                BEGIN UPDATE _jobs SET run_at = run_at + 600000 WHERE id = NEW.id; END`)
+        } finally {
+            database.close()
+        }
+    }
+
+    test('a text that does not end gives empty words after 2 tries', async () => {
+        const owner = await quickClients.signIn('member')
+        const file = await upload(owner, 'hang', 'text/plain')
+        const item = await make(owner, { mime_type: TYPE, file })
+
+        await quick.jobs.drain({ withinMs: 60 * 60 * 1000 })
+
+        const text = (await rows(owner, 'drive/item_texts')).find(row => row.item === item.id)
+        expect(text).toMatchObject({ body: '', file })
+    }, 60_000)
+
+    test('the write of a new file takes the old words and picture away', async () => {
+        const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        const owner = await quickClients.signIn('member')
+        const answer = await owner.fetch('/api/files', {
+            method: 'POST',
+            headers: { 'content-type': DOCX },
+            body: readFileSync(join(drive, 'seed-assets/sample.docx')),
+        })
+        const { id: docx } = (await answer.json()) as { id: string }
+        const item = await make(owner, { mime_type: DOCX, file: docx })
+        const textNow = async () =>
+            (await rows(owner, 'drive/item_texts')).find(row => row.item === item.id)
+        await quick.jobs.idle()
+        expect((await itemNow(owner, item)).preview).toBeTruthy()
+        // The job of the new words waits for a time that only `drain` reaches, so the next reads see the write alone
+        holdTextJobs()
+
+        const file = await upload(owner, 'new words', 'text/plain')
+        await callAs(owner, 'drive.replaceFile', { item: item.id, file })
+
+        expect(await textNow()).toBeUndefined()
+        expect((await itemNow(owner, item)).preview).toBeFalsy()
+        await quick.jobs.drain({ withinMs: 60 * 60 * 1000 })
+        expect(await textNow()).toMatchObject({ body: 'new words', file })
+    }, 60_000)
 })
