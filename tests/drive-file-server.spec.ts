@@ -10,7 +10,7 @@ import {
     settingsLink,
     test,
 } from '@tinycld/core/e2e-helpers'
-import { makeFolder, openDriveAs } from './helpers'
+import { chooseFiles, item, openDriveAs, textFile } from './helpers'
 
 const address = (page: Page) => page.getByTestId('drive-file-server-address')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -26,7 +26,8 @@ test('the address of the settings opens the files of the person', async ({
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     const member = await newMember()
     await openDriveAs(page, member)
-    await makeFolder(page, 'Seen by a file client')
+    await chooseFiles(page, [textFile('Seen by a file client.txt')])
+    await expect(item(page, 'Seen by a file client.txt')).toBeVisible()
 
     await openSettingsItem(page, 'File server', 'drive')
     await expect(address(page)).toHaveText(addressOf(page, member.id))
@@ -35,15 +36,12 @@ test('the address of the settings opens the files of the person', async ({
     expect(await clipboard(page)).toBe(addressOf(page, member.id))
 
     // A read, as a file client makes it
-    const listed = await fetch(await clipboard(page), {
-        method: 'PROPFIND',
-        headers: {
-            Authorization: `Basic ${Buffer.from(`${member.email}:${member.password}`).toString('base64')}`,
-            Depth: '1',
-        },
+    const login = Buffer.from(`${member.email}:${member.password}`).toString('base64')
+    const read = await fetch(`${await clipboard(page)}Seen%20by%20a%20file%20client.txt`, {
+        headers: { Authorization: `Basic ${login}` },
     })
-    expect(listed.status).toBe(207)
-    expect(await listed.text()).toContain('Seen by a file client')
+    expect(read.status).toBe(200)
+    expect(await read.text()).toBe('a'.repeat(10))
 
     await button(page, 'How to connect').click()
     await expect(page.getByRole('heading', { name: 'The address', exact: true })).toBeVisible()
