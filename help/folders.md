@@ -28,11 +28,17 @@ You can also [drag items into a folder](help://drive:views-and-selection), or mo
 
 A move keeps the versions, the links and the own shares of the item. The access that came from the old folder ends, and the shares of the new folder apply.
 
+## Moving many items
+
+Drive moves more than 10 items in parts of at most 75 items, one part after the other. You see how far it is, for example "Moving 150 of 1,000". To stop before the next part, press **Stop**. The items that did not move stay selected. If a part fails, the move stops there, and a message tells how many items moved, which did not, and why. A move of more than 10 items needs a connection.
+
+After a move, press **Undo** in the message to put each moved item back in its old folder. If some items cannot go back, a message names them.
+
+If the app closes during a move, the moved items stay moved. Drive does not continue the move by itself.
+
 ## Very large shared folders
 
-Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive cannot do a move in one step when the move ends shares more than 2,000 times in total. An example is a move out of a shared folder. The limit is for all folders that you move together. Above this limit, Drive can still do the move in one step for up to 8,000 times, with at most 75 files or 25 folders together.
-
-Drive then says so and changes nothing. Move fewer folders at a time, or the folders in them one by one. A move that stays in the same shared folder has no such limit.
+Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. A move that ends shares, such as a move out of a shared folder, can move a folder with up to 8,000 of these. Above this limit, Drive says so and does not move that folder. Move the folders in it one by one. A move that stays in the same shared folder has no such limit.
 
 ## Copying
 

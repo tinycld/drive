@@ -27,9 +27,15 @@ The item goes back to its place. When another item has its name now, the restore
 
 The owner of an item in a restored folder has it at once. Other people get the files back within a short time. A restore gives back the access of before, and no more. A share that ended in the meantime does not come back, and a changed role stays changed. An item that was already in the trash before you trashed its folder stays in the trash.
 
+## Many items
+
+Drive moves more than 10 items to the trash in parts of at most 75 items. You see how far it is, and **Stop** stops before the next part. If a part fails, a message tells how many items moved to the trash, which did not, and why. The items that did not move stay selected. This needs a connection.
+
+**Undo** in the message takes back all the items that moved. If some cannot come back, a message names them.
+
 ## Very large shared folders
 
-Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive cannot move a folder to the trash in one step when its files are shared more than 2,500 times in total. The limit is for all folders that you move together. Drive then says so and changes nothing. Above this limit, Drive can still do it in one step for up to 8,000 times, with at most 75 files or 25 folders together. Move fewer folders to the trash at a time, or the folders in them one by one.
+Drive counts each share of each file. For example, 1,000 files that are shared with 2 people are shared 2,000 times in total. Drive can move a folder with up to 8,000 of these to the trash. Above this limit, Drive says so and does not move that folder. Move the folders in it to the trash one by one.
 
 For moves, see [Folders](help://drive:folders).
 
