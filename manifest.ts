@@ -13,6 +13,7 @@ export default defineManifest({
     client: {
         nav: { label: 'Drive', icon: 'hard-drive', order: 12 },
         slots: {
+            'core.guestShares': 'client/guest-shares',
             'core.packageKey': 'client/package-key',
             'core.notificationTypes': 'client/notification-types',
         },

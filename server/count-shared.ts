@@ -11,6 +11,7 @@ import {
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { checkWrite } from './access-rows'
+import { mayChange } from './guest-share'
 import { countLost, countShown, ownerOfRows } from './tree'
 
 export interface CountShared {
@@ -42,7 +43,7 @@ export async function countShared(
     user: RpcContext['user'],
     { item: itemId, write, parent }: CountShared
 ) {
-    await requirePackageWrite({ db, reject }, user, 'drive')
+    await requirePackageWrite({ db, reject }, user, 'drive', () => mayChange(db, user.id, itemId))
     const most = write === 'trash' ? MOST_SHARED_IN_A_TRASH : MOST_SHARED_IN_A_MOVE
     const rows = await db.transaction(async tx => {
         const role = await roleOn(tx, user, itemId)

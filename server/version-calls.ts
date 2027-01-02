@@ -5,6 +5,7 @@ import type { ReadDb, RpcContext, reject as rejectOfServer } from 'ferrobase:ser
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
+import { mayChange } from './guest-share'
 import {
     addVersion,
     keepContent,
@@ -50,7 +51,7 @@ export function versionCalls(server: CallServer) {
 
     /** Before each write with full authority: the level in the package, then the right on the item. */
     async function requireWriter(user: User, item: string) {
-        await requirePackageWrite({ db, reject }, user, 'drive')
+        await requirePackageWrite({ db, reject }, user, 'drive', () => mayChange(db, user.id, item))
         await requireRight(db, user, item)
     }
 

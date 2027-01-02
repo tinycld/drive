@@ -18,6 +18,7 @@ import {
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { followNow } from './access-rows'
+import { mayChangeAll } from './guest-share'
 import { countLeavesLost, countLeavesShown, itemsOf, type ListItem, leavesOf } from './leaves'
 import { countLost, countShown, ownerOfRows, tooMany } from './tree'
 
@@ -139,8 +140,16 @@ async function boundTrash(tx: Tx, items: readonly ListItem[]) {
 }
 
 export async function writeTree(db: Db, user: RpcContext['user'], args: TreeArgs) {
-    await requirePackageWrite({ db, reject }, user, 'drive')
     const ids = [...new Set(args.items)]
+    // A guest with no row of a level writes only what has an editor share. A trash that was sent again hides the rows
+    await requirePackageWrite(
+        { db, reject },
+        user,
+        'drive',
+        async () =>
+            ids.length <= MOST_ITEMS_IN_A_TREE_WRITE &&
+            mayChangeAll(db, user.id, ids, { hiddenToo: args.write === 'trash' })
+    )
     if (ids.length > MOST_ITEMS_IN_A_TREE_WRITE) throw reject('too_many_items', tooManyItems)
     const parent = args.parent ?? null
     const isMove = args.write === 'move'
