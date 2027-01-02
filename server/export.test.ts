@@ -98,6 +98,8 @@ describe('an export', () => {
         ]) {
             const { status, body } = await exportAs(reader, item, String(to))
             expect(status).toBe(200)
+            // A path, as that of a zip: the public address of the server can be one that a client does not use
+            expect(body.url).toMatch(/^\/api\/files\//)
             const answer = await fetch(new URL(String(body.url), server.url))
             expect((await answer.text()).startsWith(String(start))).toBe(true)
             expect(answer.headers.get('content-disposition')).toContain(`Letter.${to}`)
