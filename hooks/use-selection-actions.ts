@@ -62,7 +62,7 @@ export function useSelectionActions(page: DrivePage, { items }: Selection) {
     const restore = () => {
         // One folder for all: a part of the items cannot go back where it was
         if (isFolderGone) open({ kind: 'restore', items })
-        else actions.restore(ids)
+        else actions.restore(items)
     }
     const makeCopies = () => {
         // Only the folder of the page is sure to take the copy. My Files takes each one

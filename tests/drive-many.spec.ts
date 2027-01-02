@@ -41,6 +41,8 @@ test('90 files move in parts, and one "Undo" takes them all back', async ({
     await press(page, 'Undo')
     await expect(item(page, 'note-100.txt')).toBeVisible()
     await openItem(page, 'Archive')
+    // The folder is loaded when it says that it is empty
+    await expect(page.getByText('No files in this location')).toBeVisible()
     await expect(page.getByText(/^note-/)).toHaveCount(0)
 
     await clickSidebarItem(page, 'My Files')
@@ -50,7 +52,11 @@ test('90 files move in parts, and one "Undo" takes them all back', async ({
     await bar.getByRole('button', { name: 'Move to trash', exact: true }).click()
 
     await expect(page.getByText('90 items are in the trash.')).toBeVisible()
+    await expect(item(page, 'Archive')).toBeVisible()
     await expect(item(page, 'note-100.txt')).toHaveCount(0)
     await press(page, 'Undo')
     await expect(item(page, 'note-100.txt')).toBeVisible()
+    // The last file is of the last part: the other order puts it in view
+    await page.getByRole('button', { name: 'Sort by Name' }).click()
+    await expect(item(page, 'note-189.txt')).toBeVisible()
 })

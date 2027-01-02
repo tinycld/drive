@@ -63,6 +63,7 @@ describe('a write of a tree', () => {
             send: () => Promise.reject(refused),
             isOnline: true,
         })
-        await expect(result).resolves.toEqual({ moved: [], left: files(11), error: refused })
+        const all = { moved: [], left: files(11), unknown: [], error: refused }
+        await expect(result).resolves.toEqual(all)
     })
 })

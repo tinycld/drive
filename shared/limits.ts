@@ -33,6 +33,11 @@ export const LABEL_CHARS = 500
 export const MOST_SHARED_IN_A_MOVE = 2_000
 export const MOST_SHARED_IN_A_TRASH = 2_500
 export const MOST_SHARED_IN_A_ROLE_CHANGE = 2_000
+/**
+ * The most items that one write takes out of the trash: each one costs its hook time, and no bound counts it. Measured
+ * 10 of 10 at 25 ms, with 1 and 10 shares, for files and for folders. 25 items failed 1 to 3 of 10 series.
+ */
+export const MOST_ITEMS_IN_A_RESTORE = 10
 
 // The limits of one zip, until G159 of Ferrobase: each byte goes through JavaScript in one call. An entry is a file or a
 // folder. The number of entries is small because each opened file stays in the 16 MiB of the call until its end, so

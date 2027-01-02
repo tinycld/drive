@@ -1,19 +1,18 @@
 import type { Connection } from '@ferrobase/client'
-import { useFerrobase, usePackage } from '@ferrobase/client/react'
+import { useFerrobase } from '@ferrobase/client/react'
 import { errorToString } from '@tinycld/core/client/lib/errors'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
-import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
 import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
+import { afterEarlier } from '../lib/item-queue'
 import { moveRefusal } from '../lib/move-refusal'
 import { namesOf } from '../lib/trash-texts'
-import { partialText, someNames } from '../lib/tree-texts'
-import { undoMoves } from '../lib/tree-undo'
+import { partialText } from '../lib/tree-texts'
 import { offerUndo, READ_MS, UNDO_MS } from '../lib/undo-toast'
-import schema from '../schema'
+import { useRestore } from './use-restore'
+import { useSaveItems } from './use-save-items'
 import { useTreeWrite } from './use-tree-write'
-
-const tell = useToastStore.getState
+import { useUndoMove } from './use-undo-move'
 
 interface Place {
     items: readonly ActionItem[]
@@ -23,79 +22,51 @@ interface Place {
 
 /** A move, a restore into a folder and a copy: each puts items into a folder. */
 export function usePlaceItem() {
-    const collection = usePackage('drive').collection(schema.items)
     const { connection: given, userId } = useFerrobase()
     const connection = given as Connection<Rpc>
     const treeWrite = useTreeWrite()
+    const save = useSaveItems()
+    const restore = useRestore()
+    const undo = useUndoMove()
 
     const isOwn = (items: readonly ActionItem[]) => items.every(item => item.ownerId === userId)
 
-    const runMove = async (verb: string, items: readonly ActionItem[], parent: string | null) => {
-        const ids = items.map(item => item.id)
-        try {
-            return await treeWrite({
-                write: 'move',
-                verb,
-                items,
-                parent,
-                save: () =>
-                    collection
-                        .update(ids, drafts => {
-                            for (const draft of drafts) draft.parent = parent
-                        })
-                        .when('settled'),
-            })
-        } catch (error) {
-            throw moveRefusal(error, isOwn(items))
-        }
-    }
-
-    const undo = useMutation({
-        mutationFn: (moved: readonly ActionItem[]) =>
-            undoMoves(moved, (items, parent) => runMove('Moving back', items, parent)),
-        onSuccess: ({ lost, error }) => {
-            if (lost.length === 0) return
-            const names = someNames(lost.map(item => item.name))
-            const reason = error ? ` ${errorToString(error)}` : ''
-            tell().addToast({
-                title: 'Not all items moved back',
-                body: `Not moved back: ${names}.${reason}`,
-                variant: 'error',
-                duration: READ_MS,
-            })
-        },
-    })
-
     const move = useMutation({
-        mutationFn: async ({ items, parent }: Place) =>
-            items.length === 0 ? null : runMove('Moving', items, parent),
-        onSuccess: (result, { items }) => {
-            if (!result || (result.moved.length === 0 && result.left.length === 0)) return
-            const { moved, left, error } = result
+        mutationFn: async ({ items, parent }: Place) => {
+            if (items.length === 0) return null
+            const ids = items.map(item => item.id)
+            try {
+                return await afterEarlier(ids, () =>
+                    treeWrite({
+                        write: 'move',
+                        verb: 'Moving',
+                        items,
+                        parent,
+                        save: () => save(ids, { parent }),
+                    })
+                )
+            } catch (error) {
+                throw moveRefusal(error, isOwn(items))
+            }
+        },
+        onSuccess: (result, { items, parent }) => {
+            if (!result) return
+            const { moved, left, unknown, error } = result
+            if (moved.length + left.length + unknown.length === 0) return
             const reason = error ? errorToString(moveRefusal(error, isOwn(items))) : null
+            const isWhole = left.length + unknown.length === 0
+            // The undo of an item that did not move changes nothing
+            const back = [...moved, ...unknown]
             offerUndo({
-                title: left.length === 0 ? 'Moved' : 'Not all items moved',
-                body:
-                    left.length === 0
-                        ? `${namesOf(moved)} moved.`
-                        : partialText(moved.length, left, reason),
-                variant: left.length === 0 ? 'info' : 'error',
-                duration: left.length === 0 ? UNDO_MS : READ_MS,
-                undo: moved.length > 0 ? () => undo.mutate(moved) : undefined,
+                title: isWhole ? 'Moved' : 'Not all items moved',
+                body: isWhole
+                    ? `${namesOf(moved)} moved.`
+                    : partialText(moved.length, left, reason, unknown),
+                variant: isWhole ? 'info' : 'error',
+                duration: isWhole ? UNDO_MS : READ_MS,
+                undo: back.length > 0 ? () => undo({ items: back, to: parent }) : undefined,
             })
         },
-    })
-    const restore = useMutation({
-        mutationFn: ({ items, parent }: Place) =>
-            collection.update(
-                items.map(item => item.id),
-                drafts => {
-                    for (const draft of drafts) {
-                        draft.trashed_at = null
-                        draft.parent = parent
-                    }
-                }
-            ),
     })
     const copy = useMutation({
         mutationFn: async ({ items, parent }: Place) => {
@@ -105,5 +76,5 @@ export function usePlaceItem() {
         },
     })
 
-    return { move: move.mutate, restore: restore.mutate, copy: copy.mutate }
+    return { move: move.mutate, restore: (place: Place) => restore(place), copy: copy.mutate }
 }

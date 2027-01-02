@@ -26,7 +26,7 @@ export async function writeTree<T extends { isFolder: boolean }>({
     if (run.items.length <= MOST_IN_A_WRITE) {
         try {
             await save()
-            return { moved: [...run.items], left: [], error: null }
+            return { moved: [...run.items], left: [], unknown: [], error: null }
         } catch (error) {
             if (!isSizeRefusal(error)) throw error
         }

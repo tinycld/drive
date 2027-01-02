@@ -28,6 +28,8 @@ export interface TreeArgs {
     write: 'move' | 'trash'
     /** The target folder of a move. Null: the root */
     parent?: string | null
+    /** For an undo: a move writes only the items that are still in this folder. Null: the root */
+    from?: string | null
 }
 
 const noItem = () => reject('no_such_item', 'This file does not exist.')
@@ -58,6 +60,10 @@ async function writable(tx: Tx, userId: string, ids: string[], args: TreeArgs) {
     const items: ListItem[] = []
     for (const id of ids) {
         const item = byId.get(id)
+        const isMovedSince =
+            args.from !== undefined && (!item || (item.parent || null) !== args.from)
+        // Also an item that the user cannot see now: an undo leaves it where it is
+        if (isMovedSince) continue
         // One answer for an item that does not exist and one that the user cannot write
         if (item === undefined) throw noItem()
         // The owner of an item writes it: `requirePackageWrite` asked all else that `roleOn` asks

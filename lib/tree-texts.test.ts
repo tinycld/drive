@@ -14,6 +14,15 @@ describe('the texts of a large move', () => {
         )
     })
 
+    test('says for which items it is not known', () => {
+        expect(partialText(75, named(1), null, named(2))).toBe(
+            '75 of 78 moved. Not moved: f0. It is not known for: f0, f1.'
+        )
+        expect(partialText(0, [], 'No answer.', named(1))).toBe(
+            '0 of 1 moved. It is not known for: f0. No answer.'
+        )
+    })
+
     test('names three of many, and counts the rest', () => {
         expect(partialText(1500, named(500), null)).toBe(
             '1,500 of 2,000 moved. Not moved: f0, f1, f2 and 497 more.'

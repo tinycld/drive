@@ -55,6 +55,10 @@ test('a drag moves a card into a folder, and a row back to My Files in the sideb
 
     await drop(page, item(page, 'lamp.txt'), item(page, 'Attic'))
     await expect(item(page, 'lamp.txt')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(item(page, 'lamp.txt')).toBeVisible()
+    await drop(page, item(page, 'lamp.txt'), item(page, 'Attic'))
+    await expect(item(page, 'lamp.txt')).toHaveCount(0)
 
     await openItem(page, 'Attic')
     await page.getByTestId('drive-view-list').click()

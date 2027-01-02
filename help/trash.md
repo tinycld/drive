@@ -9,7 +9,7 @@ order: 90
 
 Right-click a file or folder, or use its **⋯** button, and choose **Move to trash**. The owner of the item and each person who can edit it can do this. The item goes to the trash of its owner. The message has **Undo** for the items that you can restore. When you cannot restore an item, because its owner is another person, Drive asks first and names the owner.
 
-To move several items at once, [select them](help://drive:views-and-selection) and use the bar below the list, or press `Delete`. Several items go in one step: all of them, or none.
+To move several items at once, [select them](help://drive:views-and-selection) and use the bar below the list, or press `Delete`. A large selection goes in parts: see "Many items".
 
 When a person shared an item with you, **Remove from my files** in its **⋯** menu ends your own share. Drive asks first. The item stays for all other people. A share through a group, or of a folder above the item, has no such action.
 
@@ -29,7 +29,9 @@ The owner of an item in a restored folder has it at once. Other people get the f
 
 ## Many items
 
-Drive moves more than 10 items to the trash in parts of at most 75 items. You see how far it is, and **Stop** stops before the next part. A part that is too large for the server goes again in smaller parts, down to one item. If a part fails, or one item is too large, the move stops, and a message tells how many items moved to the trash, which did not, and why. The items that did not move stay selected. This needs a connection.
+Drive moves more than 10 items to the trash in parts of at most 75 items. With more than one part, you see how far it is, and **Stop** stops before the next part. A part that is too large for the server goes again in smaller parts, down to one item. If a part fails, or one item is too large, the move stops, and a message tells how many items moved to the trash, which did not, and why. The items that did not move stay selected. This needs a connection.
+
+A restore of more than 10 items also goes in parts, with **Stop**. If Drive gets no answer for a part, it asks one more time. If it still gets none, the message says for which items this is not known.
 
 **Undo** in the message takes back all the items that moved. If some cannot come back, a message names them.
 

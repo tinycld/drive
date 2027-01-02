@@ -191,7 +191,7 @@ function TrashRows({ item }: { item: DriveItem }) {
     if (!rights.canWrite) return <InfoRow itemId={item.id} />
     const restore = () => {
         if (isFolderGone) openDialog({ kind: 'restore', items: [item] })
-        else actions.restore([item.id])
+        else actions.restore([item])
     }
     return (
         <>

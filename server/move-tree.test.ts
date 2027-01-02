@@ -208,6 +208,24 @@ describe('the same call again', () => {
         expect(state()).toBe(before)
     })
 
+    // An undo: what another write moved since stays there
+    test('of a move with `from` writes only the items that are still in that folder', async () => {
+        const { alice, folder, one, two } = await shared()
+        const done = await make(alice)
+        await move(alice, [one, two], done)
+        await move(alice, [two], null)
+
+        const args = { items: [one.id, two.id], write: 'move', parent: folder.id, from: done.id }
+        await expect(alice.connection.call('drive.moveTree', args)).resolves.toEqual({
+            written: 1,
+        })
+        const parents = rows(
+            `SELECT id, parent FROM drive_items WHERE id IN ('${one.id}', '${two.id}')`
+        )
+        expect(parents.find(row => row.id === one.id)?.parent).toBe(folder.id)
+        expect(parents.find(row => row.id === two.id)?.parent).toBeFalsy()
+    })
+
     // The trash hides the item from an editor, who still gets no error
     test('of a move to the trash writes nothing, also for an editor', async () => {
         const { alice, bob, one } = await shared()

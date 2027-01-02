@@ -17,9 +17,17 @@ export function someNames(names: readonly string[]) {
 export function partialText(
     moved: number,
     left: readonly { name: string }[],
-    reason: string | null
+    reason: string | null,
+    unknown: readonly { name: string }[] = []
 ) {
-    const count = `${number(moved)} of ${number(moved + left.length)} moved.`
-    const text = `${count} Not moved: ${someNames(left.map(item => item.name))}.`
-    return reason ? `${text} ${reason}` : text
+    const total = moved + left.length + unknown.length
+    const names = (items: readonly { name: string }[]) => someNames(items.map(item => item.name))
+    return [
+        `${number(moved)} of ${number(total)} moved.`,
+        left.length > 0 ? `Not moved: ${names(left)}.` : null,
+        unknown.length > 0 ? `It is not known for: ${names(unknown)}.` : null,
+        reason,
+    ]
+        .filter(Boolean)
+        .join(' ')
 }

@@ -95,6 +95,36 @@ describe('a run of parts', () => {
         expect(result.left.map(item => item.id)).toEqual(files(125, 75).map(item => item.id))
     })
 
+    const lost = Object.assign(new Error('no answer'), { code: 'unknown_outcome' })
+
+    test('sends a part with a lost answer one more time', async () => {
+        let calls = 0
+        const result = await run(100, async () => {
+            calls += 1
+            if (calls === 1) throw lost
+        })
+        expect(calls).toBe(3)
+        expect(result).toMatchObject({ error: null, left: [], unknown: [] })
+        expect(result.moved).toHaveLength(100)
+    })
+
+    test('keeps a part with two lost answers as not known, and stops', async () => {
+        let calls = 0
+        const result = await run(200, async () => {
+            calls += 1
+            if (calls > 1) throw lost
+        })
+        expect(calls).toBe(3)
+        expect(result.error).toBe(lost)
+        expect(result.moved).toHaveLength(75)
+        expect(result.unknown.map(item => item.id)).toEqual(files(75, 75).map(item => item.id))
+        expect(result.left).toHaveLength(50)
+    })
+
+    test('can have parts of another size', async () => {
+        expect(sizes(splitParts(files(25), 10))).toEqual([10, 10, 5])
+    })
+
     test('stops before the next part when the person asks', async () => {
         let isStopped = false
         const result = await runParts({

@@ -182,6 +182,7 @@ const treeArgs = z.object({
     items: z.array(id).min(1),
     write: z.enum(['move', 'trash']),
     parent: id.nullable().optional(),
+    from: id.nullable().optional(),
 })
 
 export const moveTree = rpc.define('drive.moveTree', async (args: TreeArgs, ctx) =>

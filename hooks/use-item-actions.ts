@@ -8,6 +8,7 @@ import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
 import { downloadItem } from '../lib/download-item'
 import { type ExportFormat, exportItem } from '../lib/export-item'
+import { afterEarlier } from '../lib/item-queue'
 import { trashPlan } from '../lib/trash-plan'
 import { namesOf, trashedText } from '../lib/trash-texts'
 import { partialText, someNames } from '../lib/tree-texts'
@@ -16,6 +17,8 @@ import { undoTrash } from '../lib/undo-trash'
 import schema from '../schema'
 import { useItemDialogStore } from '../stores/item-dialog-store'
 import { tracked } from '../stores/tree-job-store'
+import { useRestore } from './use-restore'
+import { useSaveItems } from './use-save-items'
 import { useTreeWrite } from './use-tree-write'
 
 const tell = useToastStore.getState
@@ -32,28 +35,32 @@ interface TrashOptions {
 /** The actions of items. Only the trash can need a dialog. */
 export function useItemActions() {
     const openDialog = useItemDialogStore(s => s.open)
-    const collection = usePackage('drive').collection(schema.items)
     const shares = usePackage('drive').collection(schema.shares)
     const { connection: given, userId } = useFerrobase()
     const connection = given as Connection<Rpc>
     const db = useDb()
     const treeWrite = useTreeWrite()
+    const save = useSaveItems()
 
     const planOf = (items: readonly ActionItem[], treeOwned: ReadonlySet<string>) =>
         trashPlan(items, userId, treeOwned)
     const undo = useMutation({
         mutationFn: (plan: ReturnType<typeof planOf>) =>
-            tracked(
-                'Restoring',
-                () => db?.isClosed ?? true,
-                watch =>
-                    undoTrash(
-                        {
-                            write: ops => connection.write(ops),
-                            call: (name, args) => connection.call(name, args),
-                        },
-                        plan,
-                        watch.onProgress
+            afterEarlier(
+                [...plan.own, ...plan.tree].map(item => item.id),
+                () =>
+                    tracked(
+                        'Restoring',
+                        () => db?.isClosed ?? true,
+                        watch =>
+                            undoTrash(
+                                {
+                                    write: ops => connection.write(ops),
+                                    call: (name, args) => connection.call(name, args),
+                                },
+                                plan,
+                                watch
+                            )
                     )
             ),
         onSuccess: lost => {
@@ -69,43 +76,36 @@ export function useItemActions() {
     const trash = useMutation({
         mutationFn: ({ items }: TrashOptions & { items: readonly ActionItem[] }) => {
             const ids = items.map(item => item.id)
-            return treeWrite({
-                write: 'trash',
-                verb: 'Moving to trash',
-                items,
-                save: () =>
-                    collection
-                        .update(ids, drafts => {
-                            // The server gives its own time
-                            const at = Date.now()
-                            for (const draft of drafts) draft.trashed_at = at
-                        })
-                        .when('settled'),
-            })
+            return afterEarlier(ids, () =>
+                treeWrite({
+                    write: 'trash',
+                    verb: 'Moving to trash',
+                    items,
+                    // The server gives its own time
+                    save: () => save(ids, { trashed_at: Date.now() }),
+                })
+            )
         },
-        onSuccess: ({ moved, left, error }, { treeOwned, ownerName, onTrashed }) => {
-            if (moved.length === 0 && left.length === 0) return
+        onSuccess: ({ moved, left, unknown, error }, { treeOwned, ownerName, onTrashed }) => {
+            if (moved.length + left.length + unknown.length === 0) return
             if (moved.length > 0) onTrashed?.()
             const plan = planOf(moved, treeOwned)
-            const isBack = plan.own.length > 0 || plan.tree.length > 0
-            const isWhole = left.length === 0
+            // The undo of an item that did not move changes nothing
+            const back = planOf([...moved, ...unknown], treeOwned)
+            const isBack = back.own.length > 0 || back.tree.length > 0
+            const isWhole = left.length + unknown.length === 0
             offerUndo({
                 title: isWhole ? 'Moved to trash' : 'Not all items moved to the trash',
                 body: isWhole
                     ? trashedText(moved, plan, ownerName)
-                    : partialText(moved.length, left, error ? errorToString(error) : null),
+                    : partialText(moved.length, left, error ? errorToString(error) : null, unknown),
                 variant: isWhole ? 'info' : 'error',
                 duration: isWhole ? UNDO_MS : READ_MS,
-                undo: isBack ? () => undo.mutate(plan) : undefined,
+                undo: isBack ? () => undo.mutate(back) : undefined,
             })
         },
     })
-    const restore = useMutation({
-        mutationFn: (ids: string[]) =>
-            collection.update(ids, drafts => {
-                for (const draft of drafts) draft.trashed_at = null
-            }),
-    })
+    const restore = useRestore()
     const leave = useMutation({
         mutationFn: (shareIds: string[]) => shares.delete(shareIds),
     })
@@ -146,7 +146,7 @@ export function useItemActions() {
                 ownerName: options.ownerName,
             })
         },
-        restore: (ids: string[]) => restore.mutate(ids),
+        restore: (items: readonly ActionItem[]) => restore({ items }),
         leave: (shareIds: string[]) => leave.mutate(shareIds),
         deleteForever: (items: readonly ActionItem[]) => deleteForever.mutate(items),
         download: (item: ActionItem) => {
