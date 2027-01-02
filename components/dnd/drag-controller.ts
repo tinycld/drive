@@ -54,6 +54,7 @@ export function startDrag(start: Start) {
         size: null,
     }
     running = drag
+    useDragStore.getState().hold()
     void Promise.all([measure(start.sourceView), measureAll()]).then(([rect]) => {
         if (running !== drag || !rect) return
         drag.size = {
@@ -98,6 +99,7 @@ export function endDrag(pointer: Point) {
     if (!drag) return true
     if (!drag.isShown) {
         running = null
+        useDragStore.getState().set(null)
         return isMenuHold(drag.pressedAt, Date.now())
     }
     drag.pointer = pointer

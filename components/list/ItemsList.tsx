@@ -10,6 +10,7 @@ import type { DriveItem } from '../../hooks/use-items'
 import { marksOf, useMarkSets, useRowList } from '../../hooks/use-row-list'
 import { ACTIONS_WIDTH, type ListColumns, listColumnsFor } from '../../lib/list-columns'
 import type { SortField } from '../../lib/list-sort'
+import { useIsListHeld } from '../dnd/drag-store'
 import { ListArea } from './ListArea'
 import { ListRowOrCard } from './ListRowOrCard'
 import { columnsOf } from './table-columns'
@@ -23,6 +24,7 @@ export function ItemsList({ page }: { page: DrivePage }) {
     const listRef = useRef<FlashListRef<DriveItem>>(null)
     const list = useRowList(page)
     const marks = useMarkSets(page)
+    const isHeld = useIsListHeld()
     // A cell of the list draws again only when this function is new. A page renders for each live change, so the
     // function depends only on what a cell shows
     const { owner, date, size } = columns ?? {}
@@ -49,6 +51,7 @@ export function ItemsList({ page }: { page: DrivePage }) {
                 <SwipeableRowProvider>
                     <FlashList
                         ref={listRef}
+                        scrollEnabled={!isHeld}
                         // A new order of the same rows does not always move the recycled rows
                         key={`${page.view.sort.field}:${page.view.sort.direction}`}
                         data={page.items}
