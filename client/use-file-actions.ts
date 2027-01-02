@@ -3,6 +3,7 @@
 import { usePackage } from '@ferrobase/client/react'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { openPage } from '@tinycld/core/client/lib/open-page'
+import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
 import type { Href } from 'one'
 import { useItemRights } from '../hooks/use-drive-rights'
 import { useItemActions } from '../hooks/use-item-actions'
@@ -73,6 +74,15 @@ export function useFileActions(
         return sectionHref(rights.isOwn ? 'files' : 'shared')
     }
     const openDetails = () => {
+        // The trash of a person lists only the own items that went there by themselves
+        if (record?.trashed_at && (!rights.isOwn || record.trashed_root)) {
+            useToastStore.getState().addToast({
+                title: 'This file is in the trash. You cannot open its details.',
+                variant: 'error',
+                duration: 8000,
+            })
+            return
+        }
         useDetailsStore.getState().show(itemId)
         openPage(placeOf() as Href)
     }

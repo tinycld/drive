@@ -63,11 +63,18 @@ test('a save shows its progress, and a cancel ends it', async ({ page, newMember
     })
 
     await saveButton(page).click()
-    await press(page, 'Save here')
-    await expect(page.getByText(/^Saving… \d+%$/)).toBeVisible()
-    await expect.poll(() => asked).toContain('POST')
+    // Two fast presses are one save
+    await page.getByRole('button', { name: 'Save here', exact: true }).dblclick()
+    await expect(page.getByText(/^Saving…( \d+%)?$/)).toBeVisible()
+    await expect.poll(() => asked).toEqual(['POST'])
+    const aborted = page.waitForEvent('requestfailed', request =>
+        request.url().endsWith('/api/files')
+    )
     await page.getByTestId('choose-folder-dialog').getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByTestId('choose-folder-dialog')).toHaveCount(0)
+    // The request of the upload ends, and not only the dialog
+    await aborted
+    expect(asked).toEqual(['POST'])
 
     await openMyFiles(page)
     await expect(item(page, 'given.txt')).toBeVisible()
@@ -116,8 +123,8 @@ test('a file of drive has no such button', async ({ page, newMember }) => {
     await openDriveAs(page, await newMember())
     await chooseFiles(page, [textFile('own.txt')])
     await item(page, 'own.txt').dblclick()
-    // The toolbar is there with its actions. The list behind it has a button of the same name
+    // The actions of the packages are there when one of drive is
     const preview = page.getByTestId('file-preview-modal')
-    await expect(preview.getByRole('button', { name: 'Download', exact: true })).toBeVisible()
+    await expect(preview.getByRole('button', { name: 'Export to PDF' })).toBeVisible()
     await expect(saveButton(page)).toHaveCount(0)
 })

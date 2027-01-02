@@ -16,7 +16,10 @@ export function useSaveToDrive(file: FilePreviewSource, onSaved: () => void) {
     const items = usePackage('drive').collection(schema.items)
     const { uploadFile } = useFiles()
     const running = useRef<AbortController | null>(null)
-    const [percent, setPercent] = useState(0)
+    // Null while the file downloads: only the upload tells how far it is
+    const [percent, setPercent] = useState<number | null>(null)
+    // Two fast presses come before the button is disabled
+    const isStarted = useRef(false)
     const cancel = () => running.current?.abort()
     // The preview removes the dialog when it closes or shows another file
     useEffect(() => () => running.current?.abort(), [])
@@ -26,7 +29,7 @@ export function useSaveToDrive(file: FilePreviewSource, onSaved: () => void) {
             if (!userId) throw new Error('A save needs a signed-in user')
             const controller = new AbortController()
             running.current = controller
-            setPercent(0)
+            setPercent(null)
             await withPreviewFile(file, controller, async (loaded, signal) => {
                 const stored = await uploadFile(loaded, {
                     signal,
@@ -69,6 +72,14 @@ export function useSaveToDrive(file: FilePreviewSource, onSaved: () => void) {
                 data: { reason },
             })
         },
+        onSettled: () => {
+            isStarted.current = false
+        },
     })
-    return { save: save.mutate, isSaving: save.isPending, percent, cancel }
+    const start = (parent: string | null) => {
+        if (isStarted.current) return
+        isStarted.current = true
+        save.mutate(parent)
+    }
+    return { save: start, isSaving: save.isPending, percent, cancel }
 }

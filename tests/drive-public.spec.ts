@@ -4,12 +4,13 @@ import type { Page } from '@playwright/test'
 import {
     expect,
     type NewMember,
+    setPackageAccess,
     signInOnDevice,
     type TestServer,
     test,
 } from '@tinycld/core/e2e-helpers'
 import { openDriveAs, textFile } from './helpers'
-import { folderRow, insert } from './seed'
+import { folderRow, insert, write } from './seed'
 
 const STUB = '/a/drivestub'
 const toast = (page: Page, text: string) => page.getByText(text, { exact: true })
@@ -170,4 +171,52 @@ test('an editor is asked before the trash takes the file away', async ({
     await expect(question).toContainText('Move to trash')
     await question.getByRole('button', { name: 'Move to trash', exact: true }).click()
     await expect(page.getByText('The page left the file.')).toBeVisible()
+})
+
+test('a person with no right to write has no rename, no trash and no copy', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const [boss, member] = [await newMember(), await newMember()]
+    const file = await lentFile(server, boss, member, { role: 'viewer', isInFolder: false })
+    await setPackageAccess(server, member.id, 'drive', 'readonly')
+    await openDriveAs(page, member)
+    await openFileOnStub(page, file)
+    // The file and its place are loaded when this button is there
+    await expect(page.getByRole('button', { name: 'Open details', exact: true })).toBeVisible()
+
+    for (const name of ['Rename document', 'Trash document', 'Make a copy']) {
+        await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+    }
+})
+
+test('an own file in a trashed folder has no details to open, and the page says so', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const member = await newMember()
+    const own = await signInOnDevice(server, member)
+    const folder = await insert(own, 'drive/items', folderRow('Old', member.id))
+    const file = await insert(own, 'drive/items', {
+        name: 'lent.stub',
+        owner: member.id,
+        parent: folder,
+        is_folder: false,
+    })
+    await write(own, {
+        op: 'update',
+        collection: 'drive/items',
+        id: folder,
+        set: { trashed_at: Date.now() },
+    })
+    await openDriveAs(page, member)
+    await openFileOnStub(page, file)
+
+    await press(page, 'Open details')
+    await expect(
+        toast(page, 'This file is in the trash. You cannot open its details.')
+    ).toBeVisible()
+    await expect(documentOf(page)).toContainText('lent.stub')
 })

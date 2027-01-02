@@ -12,6 +12,7 @@ export default function SaveToDriveDialog({ file, onClose }: PreviewActionDialog
         cancel()
         onClose()
     }
+    const progress = percent === null ? 'Saving…' : `Saving… ${percent}%`
     return (
         <FolderPickerDialog
             title={`Save “${file.displayName}” to Drive`}
@@ -22,7 +23,7 @@ export default function SaveToDriveDialog({ file, onClose }: PreviewActionDialog
             onConfirm={() => save(selected)}
             onClose={close}
             isPending={isSaving}
-            status={isSaving ? `Saving… ${percent}%` : undefined}
+            status={isSaving ? progress : undefined}
         />
     )
 }
