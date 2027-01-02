@@ -8,6 +8,7 @@ export type Device = Awaited<ReturnType<typeof signInOnDevice>>
 export type Op =
     | { op: 'insert'; collection: string; row: Record<string, unknown> }
     | { op: 'delete'; collection: string; id: string }
+    | { op: 'update'; collection: string; id: string; set: Record<string, unknown> }
 
 export async function write(as: Device, ...ops: Op[]) {
     const response = await as.fetch('/api/ferrobase/v1/records/write', {
