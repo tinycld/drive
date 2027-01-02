@@ -168,7 +168,9 @@ test('a member who is a guest now still has "My Files", with no "New"', async ({
     server,
 }) => {
     const was = await newMember()
-    await insert(await signInOnDevice(server, was), 'drive/items', folderRow('Before', was.id))
+    const asWas = await signInOnDevice(server, was)
+    const before = await insert(asWas, 'drive/items', folderRow('Before', was.id))
+    await write(asWas, fileOp('mine.txt', was.id), fileOp('inside.txt', was.id, before))
     await changeRole(server, was.id, 'guest')
 
     await openDriveAs(page, was)
@@ -178,4 +180,32 @@ test('a member who is a guest now still has "My Files", with no "New"', async ({
     await expect(button(page, 'Upload')).toHaveCount(0)
     await expect(sidebar(page).getByText('My Files', { exact: true })).toBeVisible()
     await expect(sidebar(page).getByText('Trash', { exact: true })).toHaveCount(0)
+
+    // The server permits a guest nothing on an own file that no share reaches
+    const closed = ['Rename', 'Move', 'Move to trash', 'Share', 'Add star', 'Make a copy']
+    await expect(button(page, 'Star mine.txt')).toHaveCount(0)
+    await openMenu(page, 'mine.txt')
+    await expect(menuItem(page, 'Download')).toBeVisible()
+    for (const name of closed) await expect(menuItem(page, name)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // A folder, because a seeded file has no bytes and so no "Download" in the bar
+    await item(page, 'Before').click()
+    const bar = page.getByTestId('drive-selection-bar')
+    await expect(bar.getByRole('button', { name: 'Download', exact: true })).toBeVisible()
+    for (const name of closed) {
+        await expect(bar.getByRole('button', { name, exact: true })).toHaveCount(0)
+    }
+    await page.keyboard.press('Escape')
+
+    await openItem(page, 'Before')
+    await expect(button(page, 'Breadcrumb: My Files')).toBeVisible()
+
+    await page.setViewportSize(PHONE)
+    await expect(item(page, 'inside.txt')).toBeVisible()
+    await openMenu(page, 'inside.txt')
+    for (const name of closed) await expect(menuItem(page, name)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await button(page, 'Go up').click()
+    await expect(heading(page, 'My Files')).toBeVisible()
 })

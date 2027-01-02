@@ -59,6 +59,8 @@ async function hadWrite(tx: Tx, userId: string, itemId: string) {
 async function writable(tx: Tx, userId: string, ids: string[], args: TreeArgs) {
     const byId = new Map((await itemsOf(tx, ids)).map(item => [item.id, item]))
     const items: ListItem[] = []
+    /** For an undo: the items that the user can write and that are now in a third folder */
+    let elsewhere = 0
     for (const id of ids) {
         const item = byId.get(id)
         const isUndo = args.from !== undefined
@@ -79,14 +81,18 @@ async function writable(tx: Tx, userId: string, ids: string[], args: TreeArgs) {
         }
         if (!canWrite(role)) throw noItem()
         // After the right: what another write moved since stays there
-        if (isUndo && (item.parent || null) !== args.from) continue
         const isThere =
             args.write === 'move'
                 ? (item.parent || null) === (args.parent ?? null)
                 : isInTrashByItself(item)
+        if (isUndo && (item.parent || null) !== args.from) {
+            // One that is back already is not somewhere else
+            if (!isThere) elsewhere += 1
+            continue
+        }
         if (!isThere) items.push(item)
     }
-    return items
+    return { items, elsewhere }
 }
 
 /** The owner of the tree of each item before the write: one walk for each folder that holds some of them. */
@@ -167,8 +173,10 @@ export async function writeTree(db: Db, user: RpcContext['user'], args: TreeArgs
     // The hook of the write gives the time of the server
     const set = () => (isMove ? { parent } : { trashed_at: Date.now() })
     return db.transaction(async tx => {
-        const items = await writable(tx, user.id, ids, args)
-        if (items.length === 0) return { written: 0 }
+        const { items, elsewhere } = await writable(tx, user.id, ids, args)
+        // Only an undo asks for it
+        const skipped = args.from === undefined ? {} : { elsewhere }
+        if (items.length === 0) return { written: 0, ...skipped }
         const befores = isMove ? await ownersBefore(tx, items) : new Map<string, string>()
         // All writes before the rows change: a person can lose the own right by a move, and the rules see the rights
         // of before
@@ -177,6 +185,6 @@ export async function writeTree(db: Db, user: RpcContext['user'], args: TreeArgs
         else await boundTrash(tx, items)
         // The removal of the rights is a part of this. A failure ends the transaction with the writes above
         await followNow(tx, items, isMove ? (parent ?? '') : null)
-        return { written: items.length }
+        return { written: items.length, ...skipped }
     })
 }

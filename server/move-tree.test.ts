@@ -218,6 +218,12 @@ describe('the same call again', () => {
         const args = { items: [one.id, two.id], write: 'move', parent: folder.id, from: done.id }
         await expect(alice.connection.call('drive.moveTree', args)).resolves.toEqual({
             written: 1,
+            elsewhere: 1,
+        })
+        // One that is back already is not somewhere else
+        await expect(alice.connection.call('drive.moveTree', args)).resolves.toEqual({
+            written: 0,
+            elsewhere: 1,
         })
         const parents = rows(
             `SELECT id, parent FROM drive_items WHERE id IN ('${one.id}', '${two.id}')`
@@ -233,7 +239,7 @@ describe('the same call again', () => {
         await share(alice, dest, bob)
         const theirs = await make(alice)
         await server.jobs.idle()
-        const direct = await share(alice, two, bob)
+        await share(alice, two, bob)
         await server.jobs.idle()
         const ask = (items: { id: string }[], from: { id: string }) =>
             bob.connection.call('drive.moveTree', {
@@ -251,13 +257,16 @@ describe('the same call again', () => {
         await server.jobs.idle()
 
         const before = state()
-        await expect(ask([one], folder)).resolves.toEqual({ written: 0 })
-        await expect(ask([one], theirs)).resolves.toEqual({ written: 0 })
-        await expect(ask([one, { id: newId() }], theirs)).resolves.toEqual({ written: 0 })
+        const nothing = { written: 0, elsewhere: 0 }
+        await expect(ask([one], folder)).resolves.toEqual(nothing)
+        await expect(ask([one], theirs)).resolves.toEqual(nothing)
+        await expect(ask([one, { id: newId() }], theirs)).resolves.toEqual(nothing)
         expect(state()).toBe(before)
-        expect(direct).toBeDefined()
-        // The others of the list move
-        await expect(ask([one, two], folder)).resolves.toEqual({ written: 1 })
+        // The others of the list move: Bob still has the share of `two`
+        const parentOfTwo = () => rows(`SELECT parent FROM drive_items WHERE id = '${two.id}'`)
+        expect(parentOfTwo()).toEqual([{ parent: folder.id }])
+        await expect(ask([one, two], folder)).resolves.toEqual({ written: 1, elsewhere: 0 })
+        expect(parentOfTwo()).toEqual([{ parent: dest.id }])
     })
 
     // The right comes before the folder, so the answer does not say where the item is

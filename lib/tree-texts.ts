@@ -7,6 +7,13 @@ const number = (count: number) => count.toLocaleString('en-US')
 export const progressText = (verb: string, done: number, total: number) =>
     `${verb} ${number(done)} of ${number(total)}`
 
+const items = (count: number) => (count === 1 ? '1 item' : `${number(count)} items`)
+
+export const waitingText = (count: number) => `Waiting for an earlier change: ${items(count)}`
+
+/** After "Stop", for the items that a waiting change leaves out */
+export const notStartedText = (count: number) => `A later change of ${items(count)} did not start.`
+
 /** Names first, then a count: a run can leave thousands of items. */
 export function someNames(names: readonly string[]) {
     const first = names.slice(0, NAMED).join(', ')

@@ -9,13 +9,13 @@ import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
 import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
-import { afterEarlier, notePlace } from '../lib/item-queue'
+import { notePlace } from '../lib/item-queue'
 import { moveRefusal } from '../lib/move-refusal'
 import { runParts } from '../lib/tree-parts'
 import { undoText } from '../lib/tree-texts'
 import { undoMoves } from '../lib/tree-undo'
 import { READ_MS } from '../lib/undo-toast'
-import { tracked } from '../stores/tree-job-store'
+import { inTurn, tracked } from '../stores/tree-job-store'
 
 interface Moved {
     items: readonly ActionItem[]
@@ -31,32 +31,30 @@ export function useUndoMove() {
     const undo = useMutation({
         mutationFn: ({ items, to }: Moved) => {
             const ids = items.map(item => item.id)
-            return afterEarlier(ids, () =>
-                tracked(
+            return inTurn(ids, taken => {
+                const going = items.filter(item => !taken.has(item.id))
+                return tracked(
                     'Moving back',
-                    ids,
+                    going.map(item => item.id),
                     () => db?.isClosed ?? true,
                     watch =>
                         undoMoves(
-                            items,
+                            going,
                             async (group, parent, before) => {
-                                // A repeated call writes nothing more, so its count says nothing
-                                const asked = new Set<string>()
                                 let elsewhere = 0
                                 const run = await runParts({
                                     items: group,
                                     shouldStop: watch.shouldStop,
                                     onProgress: done =>
-                                        watch.onProgress(before + done, items.length),
+                                        watch.onProgress(before + done, going.length),
                                     send: async part => {
-                                        const moving = part.map(item => item.id)
-                                        const isRepeat = asked.has(moving.join())
-                                        asked.add(moving.join())
-                                        const { written } = await connection.call(
-                                            'drive.moveTree',
-                                            { items: moving, write: 'move', parent, from: to }
-                                        )
-                                        if (!isRepeat) elsewhere += moving.length - written
+                                        const answer = await connection.call('drive.moveTree', {
+                                            items: part.map(item => item.id),
+                                            write: 'move',
+                                            parent,
+                                            from: to,
+                                        })
+                                        elsewhere += answer.elsewhere ?? 0
                                     },
                                 })
                                 for (const item of run.moved) notePlace([item.id], parent)
@@ -66,7 +64,7 @@ export function useUndoMove() {
                             watch
                         )
                 )
-            )
+            })
         },
         onSuccess: (back, { items }) => {
             if (!back) return

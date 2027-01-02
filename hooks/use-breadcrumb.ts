@@ -12,6 +12,7 @@ const MOST_LEVELS = 200
 export interface Crumb {
     id: string
     name: string
+    ownerId: string
 }
 
 /**
@@ -45,7 +46,7 @@ export function useBreadcrumb(folderId: string | null) {
     while (next && crumbs.length < MOST_LEVELS) {
         const item = byId.get(next)
         if (!item) break
-        crumbs.unshift({ id: item.id, name: item.name })
+        crumbs.unshift({ id: item.id, name: item.name, ownerId: item.owner })
         next = item.parent ?? null
     }
     // The next level, during the render: its id is known only from the row below it

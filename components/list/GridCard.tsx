@@ -37,7 +37,7 @@ export function GridCard({ item, page }: { item: DriveItem; page: DrivePage }) {
                     </Text>
                     <SharedMark isVisible={page.marks.shared.has(item.id)} />
                     <StarButton
-                        isVisible={page.canWrite && !page.isTrash}
+                        isVisible={page.canWrite && !page.isTrash && !page.unstarrable.has(item.id)}
                         name={item.name}
                         isStarred={page.marks.stateByItem.get(item.id)?.is_starred ?? false}
                         onPress={() => page.toggleStar(item.id)}

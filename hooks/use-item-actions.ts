@@ -8,7 +8,6 @@ import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
 import { downloadItem } from '../lib/download-item'
 import { type ExportFormat, exportItem } from '../lib/export-item'
-import { afterEarlier } from '../lib/item-queue'
 import { trashPlan } from '../lib/trash-plan'
 import { namesOf, trashedText } from '../lib/trash-texts'
 import { partialText, undoText } from '../lib/tree-texts'
@@ -16,7 +15,7 @@ import { offerUndo, READ_MS, UNDO_MS } from '../lib/undo-toast'
 import { undoTrash } from '../lib/undo-trash'
 import schema from '../schema'
 import { useItemDialogStore } from '../stores/item-dialog-store'
-import { tracked } from '../stores/tree-job-store'
+import { inTurn, tracked } from '../stores/tree-job-store'
 import { useDriveLevel } from './use-drive-rights'
 import { useRestore } from './use-restore'
 import { useSaveItems } from './use-save-items'
@@ -50,12 +49,13 @@ export function useItemActions() {
     const undo = useMutation({
         mutationFn: (plan: ReturnType<typeof planOf>) => {
             const ids = [...plan.own, ...plan.tree].map(item => item.id)
-            return afterEarlier(
+            return inTurn(
                 ids,
-                () =>
-                    tracked(
+                taken => {
+                    const goesOn = (item: { id: string }) => !taken.has(item.id)
+                    return tracked(
                         'Restoring',
-                        ids,
+                        ids.filter(id => !taken.has(id)),
                         () => db?.isClosed ?? true,
                         watch =>
                             undoTrash(
@@ -63,10 +63,11 @@ export function useItemActions() {
                                     write: ops => connection.write(ops),
                                     call: (name, args) => connection.call(name, args),
                                 },
-                                plan,
+                                { own: plan.own.filter(goesOn), tree: plan.tree.filter(goesOn) },
                                 watch
                             )
-                    ),
+                    )
+                },
                 // An item of another person comes back by a call, which the client does not queue
                 plan.tree.length === 0 ? queuedInClient(ids.length) : undefined
             )
@@ -89,16 +90,19 @@ export function useItemActions() {
     const trash = useMutation({
         mutationFn: ({ items }: TrashOptions & { items: readonly ActionItem[] }) => {
             const ids = items.map(item => item.id)
-            return afterEarlier(
+            return inTurn(
                 ids,
-                () =>
-                    treeWrite({
+                taken => {
+                    const going = items.filter(item => !taken.has(item.id))
+                    const goingIds = going.map(item => item.id)
+                    return treeWrite({
                         write: 'trash',
                         verb: 'Moving to trash',
-                        items,
+                        items: going,
                         // The server gives its own time
-                        save: () => save(ids, { trashed_at: Date.now() }),
-                    }),
+                        save: () => save(goingIds, { trashed_at: Date.now() }),
+                    })
+                },
                 queuedInClient(ids.length)
             )
         },

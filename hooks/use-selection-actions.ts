@@ -92,7 +92,7 @@ export function useSelectionActions(page: DrivePage, { items }: Selection) {
             name: 'star',
             label: isStarred ? 'Remove star' : 'Add star',
             icon: isStarred ? StarOff : Star,
-            isAllowed: isListed && rights.canChange,
+            isAllowed: isListed && rights.canStar,
             run: () => page.setStar(ids, !isStarred),
         },
         {

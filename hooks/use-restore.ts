@@ -7,14 +7,13 @@ import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
 import { UserError } from '@tinycld/core/client/lib/user-error'
 import { writesAvailability } from '@tinycld/core/client/lib/writes-available'
 import type { ActionItem } from '../lib/action-item'
-import { afterEarlier } from '../lib/item-queue'
 import { runParts } from '../lib/tree-parts'
 import { partialText } from '../lib/tree-texts'
 import { NEEDS_CONNECTION } from '../lib/tree-write'
 import { READ_MS } from '../lib/undo-toast'
 import { restoreOps } from '../lib/undo-trash'
 import { MOST_ITEMS_IN_A_RESTORE } from '../shared/limits'
-import { tracked } from '../stores/tree-job-store'
+import { inTurn, tracked } from '../stores/tree-job-store'
 import { useSaveItems } from './use-save-items'
 import { queuedInClient } from './use-tree-write'
 
@@ -33,10 +32,12 @@ export function useRestore() {
     const restore = useMutation({
         mutationFn: ({ items, parent }: Restore) => {
             const ids = items.map(item => item.id)
-            const run = async () => {
-                if (items.length <= MOST_ITEMS_IN_A_RESTORE) {
+            const run = async (taken: ReadonlySet<string>) => {
+                const going = items.filter(item => !taken.has(item.id))
+                const goingIds = going.map(item => item.id)
+                if (going.length <= MOST_ITEMS_IN_A_RESTORE) {
                     const set = parent === undefined ? {} : { parent }
-                    await save(ids, { trashed_at: null, ...set })
+                    await save(goingIds, { trashed_at: null, ...set })
                     return null
                 }
                 if (!writesAvailability(useConnectivityStore.getState()).available) {
@@ -44,18 +45,18 @@ export function useRestore() {
                 }
                 return tracked(
                     'Restoring',
-                    ids,
+                    goingIds,
                     () => db?.isClosed ?? true,
                     watch =>
                         runParts({
                             ...watch,
-                            items,
+                            items: going,
                             size: MOST_ITEMS_IN_A_RESTORE,
                             send: part => connection.write(restoreOps(part, parent)),
                         })
                 )
             }
-            return afterEarlier(ids, run, queuedInClient(ids.length))
+            return inTurn(ids, run, queuedInClient(ids.length))
         },
         onSuccess: result => {
             if (!result || (result.left.length === 0 && result.unknown.length === 0)) return

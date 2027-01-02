@@ -45,7 +45,7 @@ export function useSelectionRights(items: readonly DriveItem[]) {
     // For a guest only a share gives a right, also on an item that has them as owner for a moment
     const isOwn = (item: DriveItem) => !isGuest && item.ownerId === userId
     const others = items.filter(item => !isOwn(item)).map(item => item.id)
-    const { writable, treeOwned } = useItemsAccess(others)
+    const { writable, treeOwned, shared } = useItemsAccess(others)
     const shares = useOwnShares(others)
 
     // Only a share of an item itself with the person can end
@@ -56,7 +56,7 @@ export function useSelectionRights(items: readonly DriveItem[]) {
     })
     return {
         canMake,
-        canChange,
+        canStar: canChange && (!isGuest || items.every(item => shared.has(item.id))),
         canEdit: canChange && items.every(item => isOwn(item) || writable.has(item.id)),
         /** Each item is of the user, or is in a tree of the user. */
         isTreeOwner: items.every(item => isOwn(item) || treeOwned.has(item.id)),

@@ -47,6 +47,8 @@ export function useDrivePage(section: Section, folder: string | null) {
         /** The items of other people that the user cannot change. */
         fixed: new Set(others.filter(id => !access.writable.has(id))),
         treeOwned: access.treeOwned,
+        /** The items that a guest cannot star: no share reaches them */
+        unstarrable: new Set(rights.isGuest ? others.filter(id => !access.shared.has(id)) : []),
         section,
         folder,
         isTrash,
@@ -69,8 +71,8 @@ export function useDrivePage(section: Section, folder: string | null) {
         emptyText: emptyTextOf(section, isSearching ? typed : null, rights.isGuest),
         canWrite: rights.canChange,
         isGuest: rights.isGuest,
-        /** The section above a folder */
-        home: rights.home,
+        /** The section above a folder. A guest has My Files above an own tree from a time as a member */
+        home: rights.isGuest && path.crumbs[0]?.ownerId === userId ? 'files' : rights.home,
         isRightKnown: rights.isKnown,
         /** A file goes into a folder or into My Files, so the other lists have no upload. */
         canUpload: rights.canWriteFolder && section === 'files' && !path.isGone,

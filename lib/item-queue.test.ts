@@ -56,11 +56,38 @@ test('"Stop" takes back the runs that wait, and not the one that runs', async ()
         return order.push('first')
     })
     const two = afterEarlier(['e'], async () => order.push('second'))
-    takeBack(['e'])
+    expect(takeBack(['e'])).toEqual(new Set(['e']))
     first.end()
     expect(await one).toBe(1)
     expect(await two).toBeUndefined()
     expect(order).toEqual(['first'])
+})
+
+test('"Stop" takes back only its items of a run that waits, and the run goes on with the others', async () => {
+    const first = held()
+    const one = afterEarlier(['g'], () => first.done)
+    const two = afterEarlier(['g', 'h'], async taken => ['g', 'h'].filter(id => !taken.has(id)))
+    expect(takeBack(['g'])).toEqual(new Set(['g']))
+    // A second press takes nothing more
+    expect(takeBack(['g'])).toEqual(new Set())
+    first.end()
+    await one
+    expect(await two).toEqual(['h'])
+})
+
+test('a run that waits says so until it starts', async () => {
+    const first = held()
+    const seen: string[] = []
+    const wait = () => {
+        seen.push('waits')
+        return () => seen.push('goes')
+    }
+    const one = afterEarlier(['i'], () => first.done, undefined, wait)
+    const two = afterEarlier(['i'], async () => seen.push('runs'), undefined, wait)
+    expect(seen).toEqual(['waits'])
+    first.end()
+    await Promise.all([one, two])
+    expect(seen).toEqual(['waits', 'goes', 'runs'])
 })
 
 test('a queued run knows where an earlier one puts an item, while one of them is there', async () => {

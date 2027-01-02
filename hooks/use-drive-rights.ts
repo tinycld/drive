@@ -5,6 +5,7 @@ import { useMyLiveQuery } from '@tinycld/core/client/lib/use-my-live-query'
 import { usePkgGrant } from '@tinycld/core/client/lib/use-pkg-access'
 import { useRecord } from '@tinycld/core/client/lib/use-record'
 import type { ActionItem } from '../lib/action-item'
+import { rightsOfGrants } from '../lib/grant-rights'
 import schema from '../schema'
 
 // Each check of the level of the package is in this file
@@ -66,7 +67,7 @@ export function useItemRights(item: ActionItem | null) {
     const canEdit = isThere && canChange && (isOwn || own.canWrite)
     return {
         canMake: isThere && canMake,
-        canChange: isThere && canChange,
+        canStar: isThere && canChange && own.canStar,
         canEdit,
         canWriteParent: isThere && canChange && Boolean(item.parent) && above.canWrite,
         isOwn,
@@ -94,21 +95,17 @@ export function useRowRight(id: string | null) {
             id && isAsked
                 ? q
                       .from({ grant: access })
-                      .where(({ grant }) =>
-                          and(
-                              eq(grant.item, id),
-                              eq(grant.can_write, true),
-                              eq(grant.hidden, false)
-                          )
-                      )
+                      .where(({ grant }) => and(eq(grant.item, id), eq(grant.hidden, false)))
                 : null,
     })
-    const grants = (data ?? []).filter(grant => !isGuest || Boolean(grant.share))
+    const rights = rightsOfGrants(data ?? [], isGuest)
     const isSettled = id === null || isOwn
     return {
-        canWrite: isSettled || (isAsked && grants.length > 0),
+        canWrite: isSettled || (isAsked && rights.writable.size > 0),
+        /** A guest stars only what a share reaches */
+        canStar: !isGuest || rights.shared.size > 0,
         /** The item is of another person, in a tree of the user. */
-        isTreeOwner: isAsked && grants.some(grant => grant.role === 'owner'),
+        isTreeOwner: isAsked && rights.treeOwned.size > 0,
         /** The item and, for one of another person, its rows of access are there. */
         isKnown: isSettled || (isAsked && isReady),
     }

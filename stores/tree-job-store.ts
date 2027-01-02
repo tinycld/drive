@@ -2,7 +2,10 @@
 
 import { create } from '@tinycld/core/client/lib/store'
 import { resetOnUserChange } from '@tinycld/core/client/lib/store-reset'
-import { takeBack } from '../lib/item-queue'
+import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
+import { afterEarlier, takeBack } from '../lib/item-queue'
+import { notStartedText } from '../lib/tree-texts'
+import { READ_MS } from '../lib/undo-toast'
 
 export interface TreeJob {
     id: number
@@ -13,6 +16,8 @@ export interface TreeJob {
     done: number
     total: number
     isStopping: boolean
+    /** The run waits for an earlier run of its items */
+    isWaiting?: boolean
 }
 
 interface TreeJobState {
@@ -35,9 +40,14 @@ export const useTreeJobStore = create<TreeJobState>()(set => ({
         }),
     stop: id =>
         set(s => {
-            takeBack(s.jobs.find(job => job.id === id)?.items ?? [])
+            const taken = takeBack(s.jobs.find(job => job.id === id)?.items ?? [])
+            tellNotStarted(taken.size)
+            // A waiting run with no item left has nothing more to show
+            const isDone = (job: TreeJob) => job.isWaiting && job.items.every(i => taken.has(i))
             return {
-                jobs: s.jobs.map(job => (job.id === id ? { ...job, isStopping: true } : job)),
+                jobs: s.jobs
+                    .filter(job => !isDone(job))
+                    .map(job => (job.id === id ? { ...job, isStopping: true } : job)),
             }
         }),
     end: id => set(s => ({ jobs: s.jobs.filter(job => job.id !== id) })),
@@ -46,6 +56,31 @@ export const useTreeJobStore = create<TreeJobState>()(set => ({
 resetOnUserChange(useTreeJobStore)
 
 let nextId = 0
+
+function tellNotStarted(count: number) {
+    if (count === 0) return
+    useToastStore.getState().addToast({
+        title: 'Stopped',
+        body: notStartedText(count),
+        variant: 'info',
+        duration: READ_MS,
+    })
+}
+
+/** As `afterEarlier`, with a row in the bar while the run waits: an earlier write with no answer can hold it long. */
+export function inTurn<T>(
+    ids: readonly string[],
+    run: (taken: ReadonlySet<string>) => Promise<T>,
+    isInClient?: () => boolean
+) {
+    return afterEarlier(ids, run, isInClient, () => {
+        const id = ++nextId
+        const { put, end } = useTreeJobStore.getState()
+        const total = ids.length
+        put({ id, items: ids, verb: '', done: 0, total, isWaiting: true })
+        return () => end(id)
+    })
+}
 
 interface Watch {
     onProgress: (done: number, total: number) => void

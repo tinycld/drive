@@ -59,7 +59,7 @@ function ListedRows({ item, page }: Props) {
                 onSelect={() => openDialog({ kind: 'share', item })}
             />
             <StarRow
-                isVisible={rights.canChange}
+                isVisible={rights.canStar}
                 isStarred={isStarred}
                 onSelect={() => page.toggleStar(item.id)}
             />

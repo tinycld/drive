@@ -4,11 +4,12 @@ import { errorToString } from '@tinycld/core/client/lib/errors'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
 import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
-import { afterEarlier, notePlace, placeOf } from '../lib/item-queue'
+import { notePlace, placeOf } from '../lib/item-queue'
 import { moveRefusal } from '../lib/move-refusal'
 import { namesOf } from '../lib/trash-texts'
 import { partialText } from '../lib/tree-texts'
 import { offerUndo, READ_MS, UNDO_MS } from '../lib/undo-toast'
+import { inTurn } from '../stores/tree-job-store'
 import { useRestore } from './use-restore'
 import { useSaveItems } from './use-save-items'
 import { queuedInClient, useTreeWrite } from './use-tree-write'
@@ -35,10 +36,13 @@ export function usePlaceItem() {
         mutationFn: async ({ items, parent }: Place) => {
             if (items.length === 0) return null
             const ids = items.map(item => item.id)
-            const run = async () => {
-                // A run that waited: the earlier one can have moved the items since the person asked
-                const now = items.map(item => ({ ...item, parent: placeOf(item) }))
-                notePlace(ids, parent)
+            const run = async (taken: ReadonlySet<string>) => {
+                // A run that waited: "Stop" can have taken items back, and the earlier run can have moved them
+                const now = items
+                    .filter(item => !taken.has(item.id))
+                    .map(item => ({ ...item, parent: placeOf(item) }))
+                const moving = now.map(item => item.id)
+                notePlace(moving, parent)
                 const stayed = (some: readonly ActionItem[]) => {
                     for (const item of some) notePlace([item.id], item.parent || null)
                 }
@@ -48,7 +52,7 @@ export function usePlaceItem() {
                         verb: 'Moving',
                         items: now,
                         parent,
-                        save: () => save(ids, { parent }),
+                        save: () => save(moving, { parent }),
                     })
                     stayed(result.left)
                     return result
@@ -58,7 +62,7 @@ export function usePlaceItem() {
                 }
             }
             try {
-                return (await afterEarlier(ids, run, queuedInClient(ids.length))) ?? null
+                return (await inTurn(ids, run, queuedInClient(ids.length))) ?? null
             } catch (error) {
                 throw moveRefusal(error, isOwn(items))
             }

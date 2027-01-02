@@ -3,8 +3,10 @@
 
 interface Entry {
     ended: Promise<void>
+    ids: readonly string[]
     isStarted: boolean
-    isTakenBack: boolean
+    /** The items that "Stop" took back */
+    taken: Set<string>
     /** True: the write of the run is in the queue of the client, which keeps the order, so no run waits for it */
     isInClient: () => boolean
 }
@@ -19,25 +21,32 @@ const entriesOf = (ids: readonly string[]) => [
 
 const holds = (entry: Entry) => !(entry.isStarted && entry.isInClient())
 
-/** Gives `undefined` for a run that was taken back before it started. */
+/**
+ * `run` gets the items that "Stop" took back while it waited: it goes on with the others. Gives `undefined` for a run
+ * whose items were all taken back. `onWait` is called for a run that waits, and what it gives when the wait ends.
+ */
 export function afterEarlier<T>(
     ids: readonly string[],
-    run: () => Promise<T>,
-    isInClient: () => boolean = () => false
+    run: (taken: ReadonlySet<string>) => Promise<T>,
+    isInClient: () => boolean = () => false,
+    onWait?: () => () => void
 ): Promise<T | undefined> {
     const earlier = entriesOf(ids)
         .filter(holds)
         .map(entry => entry.ended)
     const entry: Entry = {
         ended: Promise.resolve(),
+        ids,
         isStarted: false,
-        isTakenBack: false,
+        taken: new Set(),
         isInClient,
     }
+    const endWait = earlier.length === 0 ? undefined : onWait?.()
     const start = () => {
-        if (entry.isTakenBack) return Promise.resolve(undefined)
+        endWait?.()
+        if (ids.every(id => entry.taken.has(id))) return Promise.resolve(undefined)
         entry.isStarted = true
-        return run()
+        return run(entry.taken)
     }
     const result = earlier.length === 0 ? start() : Promise.all(earlier).then(start)
     // It never fails, so the `all` above waits for each earlier run
@@ -59,11 +68,18 @@ function end(ids: readonly string[], entry: Entry) {
     }
 }
 
-/** For "Stop": the runs of these items that wait do not start. */
+/** For "Stop": the runs that wait leave these items. Gives the items that a run left now. */
 export function takeBack(ids: readonly string[]) {
-    for (const entry of entriesOf(ids)) {
-        if (!entry.isStarted) entry.isTakenBack = true
+    const taken = new Set<string>()
+    const waiting = entriesOf(ids).filter(entry => !entry.isStarted)
+    for (const entry of waiting) {
+        for (const id of entry.ids) {
+            if (!ids.includes(id) || entry.taken.has(id)) continue
+            entry.taken.add(id)
+            taken.add(id)
+        }
     }
+    return taken
 }
 
 /** A run says where it puts items: their screen can have left them before the next run starts. */
