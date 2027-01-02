@@ -14,7 +14,6 @@ import {
     makeLink,
     member,
     open,
-    packageLevel,
     refused,
     SHARE,
     SHARES,
@@ -171,12 +170,9 @@ describe('a guest by code', () => {
         const fileOf = async (item: { id: string }) =>
             (await rows(owner, ITEMS)).find(row => row.id === item.id)?.file
         const before = await fileOf(file)
-        await expect(replace(file)).rejects.toMatchObject(refused('package_no_access'))
-
-        await packageLevel(guest, 'full')
         await replace(file)
         expect(await fileOf(file)).not.toBe(before)
-        await expect(replace(beside)).rejects.toMatchObject(refused('no_such_item'))
+        await expect(replace(beside)).rejects.toMatchObject(refused('package_no_access'))
     })
 
     test('a viewer link gives no code', async () => {

@@ -14,6 +14,7 @@ import {
     int,
     json,
     or,
+    peerCollection,
     relation,
     session,
     text,
@@ -30,6 +31,8 @@ import { ITEM_ROLES, SHARE_ROLES } from './shared/roles'
 const ofServer = { write: () => or() }
 
 const notGuest = () => inList(user.role, ['owner', 'admin', 'member'])
+
+const levels = peerCollection('core/org_pkg_access', ['user', 'pkg', 'access'])
 
 const THUMBS = ['400x0', '96x96']
 const PREVIEW_BYTES = 5 * 1024 * 1024
@@ -63,6 +66,15 @@ const itemFields = {
     updated: date(),
 }
 
+/**
+ * An item of a WebDAV copy that runs, for the file client that makes it. The copy of a guest has the owner of the tree,
+ * and the rows of `drive/access` of a copy are hidden, so its maker reaches it by this. An owner of an own copy too
+ */
+const ofOwnCopy = (row: {
+    trashed_at: FieldRef<'ordered' | 'equality', number>
+    created_by: FieldRef<'ordered' | 'equality', string>
+}) => and(eq(row.trashed_at, COPY_MARK), eq(row.created_by, user.id), eq(session.kind, 'server'))
+
 // `never`: no field has a read rule. With the default, each field of a row is optional
 const items: CollectionDefinition<typeof itemFields, never> = collection({
     fields: itemFields,
@@ -85,12 +97,30 @@ const items: CollectionDefinition<typeof itemFields, never> = collection({
                     exists(access, a =>
                         and(eq(a.item, row.id), eq(a.user, user.id), eq(a.hidden, false))
                     ),
-                    throughGroup(access, a => and(eq(a.item, row.id), eq(a.hidden, false)))
+                    throughGroup(access, a => and(eq(a.item, row.id), eq(a.hidden, false))),
+                    ofOwnCopy(row)
                 ),
                 mayReadPackage('drive')
             ),
-        // `server/access-rows.ts` checks the right to write the parent and the document
-        create: row => and(notGuest(), eq(row.owner, user.id)),
+        // `server/access-rows.ts` checks the right to write the parent and the document. A guest with no row of a level
+        // creates only below an editor share (`server/guest-share.ts`). The client of a guest sends the own id as the
+        // owner, and the server then gives the item to the owner of the tree
+        create: row =>
+            and(
+                eq(row.owner, user.id),
+                or(
+                    notGuest(),
+                    exists(levels, l =>
+                        and(eq(l.user, user.id), eq(l.pkg, 'drive'), eq(l.access, 'full'))
+                    ),
+                    exists(access, a =>
+                        and(eq(a.item, row.parent), eq(a.user, user.id), eq(a.can_write, true))
+                    ),
+                    exists(access, a =>
+                        and(eq(a.item, row.attached_to), eq(a.user, user.id), eq(a.can_write, true))
+                    )
+                )
+            ),
         update: row =>
             or(
                 eq(row.owner, user.id),
@@ -104,12 +134,20 @@ const items: CollectionDefinition<typeof itemFields, never> = collection({
                 ),
                 throughGroup(access, a =>
                     and(eq(a.item, row.id), eq(a.can_write, true), eq(a.hidden, false))
+                ),
+                // `dav` takes the mark off its copy. The rows of `drive/access` are still hidden at that time, and the
+                // copy of a guest has the owner of the tree
+                and(
+                    eq(session.kind, 'server'),
+                    eq(row.created_by, user.id),
+                    exists(access, a =>
+                        and(eq(a.item, row.id), eq(a.user, user.id), eq(a.can_write, true))
+                    )
                 )
             ),
         // No client deletes an item: a delete takes all below it with it, also the items of other people. The server
         // deletes. Only `dav` deletes as the user: the rows of a copy that failed (`server/access-rows.ts`)
-        delete: row =>
-            and(eq(row.trashed_at, COPY_MARK), eq(row.owner, user.id), eq(session.kind, 'server')),
+        delete: row => ofOwnCopy(row),
     },
     // `owner` and `attached_to` come with the create, so `server/guards.ts` holds them after it
     fieldRules: { created_by: ofServer, trashed_root: ofServer, preview: ofServer },

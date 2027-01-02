@@ -260,7 +260,8 @@ const CASES: Case[] = [
         role: 'guest',
         level: null,
         sees: 'all',
-        refused: 'package_no_access',
+        // The editor share permits the write (`server/guest-share.ts`)
+        refused: null,
     },
     { who: 'a guest with a share', role: 'guest', level: 'none', sees: 'nothing', refused: 'any' },
     { who: 'an owner', role: 'owner', level: 'none', sees: 'all', refused: null },
@@ -297,8 +298,8 @@ describe.each(CASES)('$who with the row $level', entry => {
         else if (entry.refused === 'any') await expect(rename).rejects.toBeTruthy()
         else await expect(rename).rejects.toMatchObject({ reason: entry.refused })
         const made = insert(person, ITEMS, itemOf(person))
-        // A guest makes no item by the rules
-        if (entry.refused === null) await made
+        // `made` is in the root, where a guest makes no item
+        if (entry.refused === null && entry.role !== 'guest') await made
         else await expect(made).rejects.toBeTruthy()
 
         if (entry.level) await remove(manager, LEVELS, row.id)

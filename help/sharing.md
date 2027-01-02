@@ -58,6 +58,19 @@ The owner of the top folder sees everything in it, also the files that other peo
 - If you don't own it, you can move it only between folders inside the same top folder, or between top folders of the same person, that you can edit. You can't move it to the top level.
 - A folder that holds files of other people can't leave its top folder, also when the folder is yours. Move their files out first.
 
+## What a guest can do
+
+A guest is a person with a guest account. A guest gets only what people share with that account.
+
+- With **Viewer** or **Commentor**, the guest opens and downloads. The guest cannot change a file.
+- With **Editor**, the guest also edits, renames, moves within the shared folders and moves to the trash. In a shared folder, the guest can add files and folders, also with a [file client](help://drive:webdav).
+
+A guest cannot add a file to the top level, share, make a public link, restore from the trash or delete for good. A share with a group gives a guest nothing.
+
+A file or folder that a guest adds belongs to the owner of the top folder. It counts against the storage of that owner, and the guest cannot add it when that storage is full. When you end the share, the guest also loses access to what the guest added.
+
+When an admin gives a guest a level of access to Drive, that level applies, as for a member.
+
 ## Shared with me
 
 The **Shared with me** section of the sidebar lists everything other people have given you access to. The files stay in the original owner's Drive — they're not copied. Edits you make (with Editor role) write back to the same file the owner sees.

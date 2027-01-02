@@ -1,13 +1,14 @@
 import { hooks, reject } from 'ferrobase:server'
 import { guardPackageWrites } from '@tinycld/core/server/pkgaccess'
+import { driveShares } from './guest-share'
 import { COPY_MARK } from './tree'
 
-guardPackageWrites({ hooks, reject }, 'drive', [
-    'drive/items',
-    'drive/shares',
-    'drive/item_state',
-    'drive/versions',
-])
+guardPackageWrites(
+    { hooks, reject },
+    'drive',
+    ['drive/items', 'drive/shares', 'drive/item_state', 'drive/versions'],
+    { ofShares: driveShares }
+)
 
 // A create gives these fields, and no later write of a client changes them. A field rule cannot say this: it does not
 // know a create from an update

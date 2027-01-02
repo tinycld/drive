@@ -376,7 +376,7 @@ describe('a write that the user may not make', () => {
         const owner = await computer()
         const other = await computer(role)
         await plans(owner)
-        await share(owner.user, await one(owner.user, 'Secret plans'), other.user, 'editor')
+        await share(owner.user, await one(owner.user, 'Secret plans'), other.user, 'viewer')
         await server.jobs.idle()
         return { owner, other, home: other.home }
     }
@@ -389,7 +389,8 @@ describe('a write that the user may not make', () => {
     }
 
     const cases: [string, () => Promise<{ owner: Computer; other: Computer; home: string }>][] = [
-        ['a guest who is editor', () => shared('guest')],
+        // `guest-drive.test.ts` has the guest who is editor
+        ['a guest who is viewer', () => shared('guest')],
         [
             'a stranger',
             async () => {
