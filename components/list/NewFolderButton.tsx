@@ -1,4 +1,3 @@
-import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { FolderPlus } from 'lucide-react-native'
@@ -12,7 +11,6 @@ export function NewFolderButton({
     isVisible: boolean
 }) {
     const open = useItemDialogStore(s => s.open)
-    const isPhone = useBreakpoint() === 'mobile'
     const color = useThemeColor('foreground')
     if (!isVisible) return null
     return (
@@ -23,13 +21,7 @@ export function NewFolderButton({
             onPress={() => open({ kind: 'new-folder', parent: folder })}
         >
             <FolderPlus size={16} color={color} />
-            <ButtonLabel isVisible={!isPhone} />
+            <ButtonText>New folder</ButtonText>
         </Button>
     )
-}
-
-// A phone has no room for the word
-function ButtonLabel({ isVisible }: { isVisible: boolean }) {
-    if (!isVisible) return null
-    return <ButtonText>New folder</ButtonText>
 }

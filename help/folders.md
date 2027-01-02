@@ -7,7 +7,7 @@ order: 30
 
 ## Creating a folder
 
-Click the **New folder** button above the list, or **New** in the sidebar and then **New folder**, or press `⇧F`. Drive then asks for a name. The folder is created at your current location: inside the folder that you view, or at the top if you are in My Files.
+Click the **New folder** button above the list (on a phone, it is in the **Folder options** menu), or **New** in the sidebar and then **New folder**, or press `⇧F`. Drive then asks for a name. The folder is created at your current location: inside the folder that you view, or at the top if you are in My Files.
 
 ## Navigating folders
 
@@ -18,7 +18,7 @@ Click the **New folder** button above the list, or **New** in the sidebar and th
 
 ## Renaming a folder
 
-Right-click the folder, or use its **⋯** button, and choose **Rename**. To rename the open folder, use the pencil button beside its name. Share links and the files inside keep working.
+Right-click the folder, or use its **⋯** button, and choose **Rename**. To rename the open folder, use the pencil button beside its name (on a phone, **Rename folder** in the **Folder options** menu). Share links and the files inside keep working.
 
 ## Moving folders and files
 

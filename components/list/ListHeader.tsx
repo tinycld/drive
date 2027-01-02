@@ -11,58 +11,94 @@ import { View } from 'react-native'
 import type { DrivePage } from '../../hooks/use-drive-page'
 import { folderHref, sectionHref } from '../../lib/drive-hrefs'
 import { Breadcrumb } from './Breadcrumb'
+import { HeaderMenu } from './HeaderMenu'
 import { NewFolderButton } from './NewFolderButton'
 import { RenameFolderButton } from './RenameFolderButton'
-import { UploadButton } from './UploadButton'
+import { UploadButton, UploadIconButton } from './UploadButton'
 import { SortMenu, ViewToggle } from './ViewControls'
 
 export function ListHeader({ page }: { page: DrivePage }) {
     const isPhone = useBreakpoint() === 'mobile'
-    const placeholderColor = useThemeColor('field-placeholder')
-    const isInFolder = page.folder !== null
     return (
         <View
             // The buttons that write show only after this, so a spec can say that one is not there
             testID={page.isRightKnown ? 'drive-rights-known' : undefined}
-            className="gap-1 border-b border-border px-3 py-3 md:px-4"
+            className="border-b border-border"
         >
-            <Breadcrumb page={page} isVisible={isInFolder && !isPhone} />
+            <View testID="drive-header" className="gap-1 px-3 py-3 md:px-4">
+                <PhoneRows page={page} isVisible={isPhone} />
+                <WideRows page={page} isVisible={!isPhone} />
+            </View>
+        </View>
+    )
+}
+
+/** Two rows: the name with the way up, then the search. The other controls are behind one menu. */
+function PhoneRows({ page, isVisible }: { page: DrivePage; isVisible: boolean }) {
+    if (!isVisible) return null
+    const isInFolder = page.folder !== null
+    return (
+        <>
+            <View className="flex-row items-center gap-1">
+                <OpenSidebarButton isVisible />
+                <UpButton page={page} isVisible={isInFolder} />
+                <PageHeading
+                    numberOfLines={1}
+                    className="min-w-0 flex-1 text-xl font-bold text-foreground"
+                >
+                    {page.title}
+                </PageHeading>
+                <UploadIconButton folder={page.folder} isVisible={page.canUpload} />
+                <HeaderMenu page={page} />
+            </View>
+            <SearchInput page={page} />
+        </>
+    )
+}
+
+function WideRows({ page, isVisible }: { page: DrivePage; isVisible: boolean }) {
+    if (!isVisible) return null
+    return (
+        <>
+            <Breadcrumb page={page} isVisible={page.folder !== null} />
             <View className="flex-row flex-wrap items-center justify-between gap-2">
                 <View className="min-w-0 flex-row items-center gap-2">
-                    <OpenSidebarButton isVisible={isPhone} />
-                    <UpButton page={page} isVisible={isInFolder && isPhone} />
                     <PageHeading className="shrink text-xl font-bold text-foreground">
                         {page.title}
                     </PageHeading>
                     <RenameFolderButton folder={page.folder} />
                     <HelpIcon topic="drive:getting-started" size={18} />
                 </View>
-                {/* A view of React Native does not shrink by itself: without `shrink` the buttons of a phone are
-                    out of the screen. There the search has a line of its own, as the buttons leave it no room */}
+                {/* A view of React Native does not shrink by itself: without `shrink` the buttons are out of the
+                    screen */}
                 <View className="min-w-0 shrink grow flex-row flex-wrap items-center justify-end gap-2">
-                    <PlainInput
-                        testID="drive-search-input"
-                        accessibilityLabel="Search in Files"
-                        placeholder="Search in Files"
-                        placeholderTextColor={placeholderColor}
-                        value={page.typed}
-                        onChangeText={page.setTyped}
-                        // A file name is not a sentence
-                        autoCorrect={false}
-                        autoCapitalize="none"
-                        className="min-w-0 grow basis-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground md:w-[250px] md:grow-0 md:basis-auto"
-                    />
+                    <SearchInput page={page} />
                     {/* A list that did not load has no head of a table, and another order can load it */}
-                    <SortMenu
-                        page={page}
-                        isVisible={isPhone || page.view.mode === 'grid' || page.isError}
-                    />
+                    <SortMenu page={page} isVisible={page.view.mode === 'grid' || page.isError} />
                     <ViewToggle page={page} />
                     <NewFolderButton folder={page.folder} isVisible={page.canUpload} />
                     <UploadButton folder={page.folder} isVisible={page.canUpload} />
                 </View>
             </View>
-        </View>
+        </>
+    )
+}
+
+function SearchInput({ page }: { page: DrivePage }) {
+    const placeholderColor = useThemeColor('field-placeholder')
+    return (
+        <PlainInput
+            testID="drive-search-input"
+            accessibilityLabel="Search in Files"
+            placeholder="Search in Files"
+            placeholderTextColor={placeholderColor}
+            value={page.typed}
+            onChangeText={page.setTyped}
+            // A file name is not a sentence
+            autoCorrect={false}
+            autoCapitalize="none"
+            className="min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground md:w-[250px]"
+        />
     )
 }
 

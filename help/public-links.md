@@ -92,7 +92,7 @@ You make a link to a folder the same way as a link to a file. A folder link is a
 
 The recipient sees a list of the folder's files and subfolders. They can:
 
-- Select a subfolder to open it. Select a name in the path above the list to go back up. The back button of the browser also works.
+- Select a subfolder to open it. Select a name in the path above the list to go back up. The back button of the browser, or of the phone, also goes back one folder.
 - Select a file to preview it.
 - Select the download button on a row to download one file.
 - Select **Download all** to download the open folder, with its subfolders, as one zip file.

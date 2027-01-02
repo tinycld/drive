@@ -17,6 +17,24 @@ export function UploadButton({ folder, isVisible }: { folder: string | null; isV
     )
 }
 
+/** The button of the header of a phone, which has no room for the word. */
+export function UploadIconButton({
+    folder,
+    isVisible,
+}: {
+    folder: string | null
+    isVisible: boolean
+}) {
+    const pick = usePickUpload(folder)
+    const color = useThemeColor('foreground')
+    if (!isVisible) return null
+    return (
+        <Button variant="ghost" size="icon" accessibilityLabel="Upload" onPress={pick}>
+            <Upload size={20} color={color} />
+        </Button>
+    )
+}
+
 /** Opens the choice of files and uploads them. Call it in the press itself: a browser opens a file input only then. */
 export function usePickUpload(folder: string | null) {
     const { add } = useUploads(folder)

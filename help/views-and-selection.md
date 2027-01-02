@@ -16,7 +16,7 @@ Drive remembers the view and the sort for your account.
 
 ## Sorting
 
-In List view, click a column header to sort by that column. Click again to reverse the direction. In Grid view, and on a phone, use the sort button above the list.
+In List view, click a column header to sort by that column. Click again to reverse the direction. In Grid view, use the sort button above the list. On a phone, use the **Folder options** menu.
 
 ## Selecting files
 
@@ -41,6 +41,8 @@ A move or a move to the trash of more than 10 items goes in parts: see [Folders]
 With a mouse, drag an item onto a folder in the list, in the sidebar, or in the path above the list. To move to the top, drop on **My Files**. When you drag one of several selected items, all of them move. Near the top or the bottom edge, the list scrolls.
 
 On a tablet, press and hold an item for a moment, then move your finger. If you hold it longer without a move, its menu opens. On a phone, drag a card of the Grid view in the same way. A row of the List view does not drag: swipe it to show **Delete**, **Move**, **Download** and **Star**, as far as you may do them.
+
+The folder that takes the items is marked during the drag. After the drop, a message names the folder and has an **Undo** button.
 
 You cannot drag an item that you cannot change.
 
