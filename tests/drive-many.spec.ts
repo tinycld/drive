@@ -1,7 +1,15 @@
 // Many files at one time: an upload, and a large selection that moves and goes to the trash in parts, with one "Undo"
 import type { Page } from '@playwright/test'
-import { clickSidebarItem, expect, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
+import {
+    clickSidebarItem,
+    expect,
+    type NewMember,
+    signInOnDevice,
+    type TestServer,
+    test,
+} from '@tinycld/core/e2e-helpers'
 import { chooseFiles, chooseFolder, item, openDriveAs, openItem, textFile } from './helpers'
+import { countRowDraws, rowDraws } from './row-draws'
 import { fileOp, folderRow, insert, write } from './seed'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
@@ -39,12 +47,8 @@ test('an upload of many files asks for no free bytes and no new live list for ea
     expect(count('"collection":"drive/item_state"')).toBeLessThanOrEqual(3)
 })
 
-test('90 files move in parts, and one "Undo" takes them all back', async ({
-    page,
-    newMember,
-    server,
-}) => {
-    const member = await newMember()
+// "Archive" and 90 files in My Files, with all the files selected
+async function selectNinety(page: Page, member: NewMember, server: TestServer) {
     const own = await signInOnDevice(server, member)
     await insert(own, 'drive/items', folderRow('Archive', member.id))
     // Not uploaded: the upload is not what this tests, and the server's limit of messages makes it long for 90 files
@@ -56,6 +60,36 @@ test('90 files move in parts, and one "Undo" takes them all back', async ({
     await page.keyboard.press(`${MOD}+a`)
     await item(page, 'Archive').click({ modifiers: [MOD] })
     await expect(count(page, '90 selected')).toBeVisible()
+}
+
+// The server sends each moved row alone. A page that draws all its rows for each one freezes a slow computer
+test('a move of 90 files does not draw each row for each file', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    await countRowDraws(page)
+    await selectNinety(page, await newMember(), server)
+    const bar = page.getByTestId('drive-selection-bar')
+    await bar.getByRole('button', { name: 'Move', exact: true }).click()
+    const before = await rowDraws(page)
+    // The count sees the rows
+    expect(before).toBeGreaterThan(0)
+
+    await chooseFolder(page, 'Archive', 'Move here')
+    await expect(page.getByText('90 items moved.')).toBeVisible()
+    await expect(item(page, 'note-100.txt')).toHaveCount(0)
+
+    // At most one draw for each moved file. All the rows on the screen for each file is some thousands
+    expect((await rowDraws(page)) - before).toBeLessThanOrEqual(NAMES.length)
+})
+
+test('90 files move in parts, and one "Undo" takes them all back', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    await selectNinety(page, await newMember(), server)
     const bar = page.getByTestId('drive-selection-bar')
     await bar.getByRole('button', { name: 'Move', exact: true }).click()
     await chooseFolder(page, 'Archive', 'Move here')

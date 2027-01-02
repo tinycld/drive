@@ -1,7 +1,8 @@
+import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import type { DrivePage } from '../../hooks/use-drive-page'
 import type { DriveItem } from '../../hooks/use-items'
 import { useRow } from '../../hooks/use-row'
+import type { RowList } from '../../hooks/use-row-list'
 import { GRID_CELL } from '../../lib/grid-cell'
 import { Receiving } from '../dnd/Receiving'
 import { ItemContextMenu, MoreButton } from './ItemMenu'
@@ -9,11 +10,18 @@ import { ItemThumb } from './ItemThumb'
 import { SharedMark, StarButton } from './RowButtons'
 import { textsOf } from './row-texts'
 
-export function GridCard({ item, page }: { item: DriveItem; page: DrivePage }) {
-    const texts = textsOf(item, page)
-    const row = useRow(item, page)
+interface Props {
+    item: DriveItem
+    list: RowList
+    isShared: boolean
+    isStarred: boolean
+}
+
+export const GridCard = memo(function GridCard({ item, list, isShared, isStarred }: Props) {
+    const texts = textsOf(item, list)
+    const row = useRow(item, list)
     return (
-        <ItemContextMenu item={item} page={page}>
+        <ItemContextMenu item={item} list={list} isStarred={isStarred}>
             <Pressable
                 testID={`drive-item-${item.name}`}
                 accessibilityLabel={texts.label}
@@ -35,16 +43,16 @@ export function GridCard({ item, page }: { item: DriveItem; page: DrivePage }) {
                     >
                         {item.name}
                     </Text>
-                    <SharedMark isVisible={page.marks.shared.has(item.id)} />
+                    <SharedMark isVisible={isShared} />
                     <StarButton
-                        isVisible={page.canWrite && !page.isTrash && !page.unstarrable.has(item.id)}
+                        isVisible={list.canWrite && !list.isTrash && !list.unstarrable.has(item.id)}
                         name={item.name}
-                        isStarred={page.marks.stateByItem.get(item.id)?.is_starred ?? false}
-                        onPress={() => page.toggleStar(item.id)}
+                        isStarred={isStarred}
+                        onPress={() => list.toggleStar(item.id)}
                     />
-                    <MoreButton item={item} page={page} />
+                    <MoreButton item={item} list={list} isStarred={isStarred} />
                 </View>
             </Pressable>
         </ItemContextMenu>
     )
-}
+})
