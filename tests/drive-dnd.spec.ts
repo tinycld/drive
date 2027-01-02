@@ -173,6 +173,14 @@ test('a card of a phone drags into a folder', async ({ page, newMember, server }
     await expect(item(page, 'coin.txt')).toBeInViewport({ ratio: 1 })
     await expect(item(page, 'Pocket')).toBeInViewport({ ratio: 1 })
 
+    // `drop` waits until the folder is marked
+    await drop(page, item(page, 'coin.txt'), item(page, 'Pocket'))
+    await expect(item(page, 'coin.txt')).toHaveCount(0)
+    // With no sidebar on the screen, the message says where the file went
+    await expect(page.getByText('“coin.txt” moved to “Pocket”.')).toBeVisible()
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(item(page, 'coin.txt')).toBeVisible()
+
     await drop(page, item(page, 'coin.txt'), item(page, 'Pocket'))
     await expect(item(page, 'coin.txt')).toHaveCount(0)
     await openItem(page, 'Pocket')
