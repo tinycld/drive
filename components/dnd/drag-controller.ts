@@ -20,7 +20,7 @@ interface Start {
     sourceView: ViewInstance | null
     /** Where the press was. */
     press: Point
-    onDrop: (items: ActionItem[], folder: string | null) => void
+    onDrop: (items: ActionItem[], folder: string | null, name: string) => void
 }
 
 interface Running extends Start {
@@ -105,12 +105,14 @@ export function endDrag(pointer: Point) {
     // The list can have moved since the last measure
     void measureAll().then(() => {
         const key = targetAt(pointer, drag.items)
-        const folder = key ? targets.get(key)?.folder() : undefined
-        if (!folder) return
+        const target = key ? targets.get(key) : undefined
+        if (!target) return
+        const folder = target.folder()
         const moved = new Set(movableIds(drag.items, folder))
         drag.onDrop(
             drag.items.filter(item => moved.has(item.id)),
-            folder.folder
+            folder.folder,
+            target.name()
         )
     })
     return true

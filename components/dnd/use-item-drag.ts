@@ -40,7 +40,7 @@ export function useItemDrag(item: DriveItem, list: RowList, onTap: () => void) {
             view: list.viewMode,
             sourceView: sourceRef.current,
             press: { x: pointer.x - deltaX, y: pointer.y - deltaY },
-            onDrop: (dropped, parent) => move({ items: dropped, parent }),
+            onDrop: (dropped, parent, to) => move({ items: dropped, parent, to }),
         })
         moveDrag(pointer)
         return true

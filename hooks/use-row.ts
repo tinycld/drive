@@ -29,7 +29,7 @@ const toneOf = (isReceiving: boolean, isSelected: boolean, isFocused: boolean) =
 export function useRow(item: DriveItem, list: RowList) {
     const press = useRowPress(item, list)
     const drag = useItemDrag(item, list, press.tap)
-    const drop = useDropTarget(dropFolderOf(item, list), { isRow: true })
+    const drop = useDropTarget(dropFolderOf(item, list), { isRow: true, name: item.name })
     const dropRef = drop.ref
     const sourceRef = drag.sourceRef
     const focusRef = useRowFocus(press.isFocused)

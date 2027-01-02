@@ -13,7 +13,11 @@ export function Breadcrumb({ page, isVisible }: { page: DrivePage; isVisible: bo
     // The last one is the heading of the page
     const above: Crumb[] = page.crumbs.slice(0, -1)
     const crumbs = above.map((crumb, at) => (
-        <DropView key={crumb.id} folder={{ folder: crumb.id, above: idsOf(above.slice(0, at)) }}>
+        <DropView
+            key={crumb.id}
+            name={crumb.name}
+            folder={{ folder: crumb.id, above: idsOf(above.slice(0, at)) }}
+        >
             <CrumbButton name={crumb.name} onPress={() => page.open(crumb.id)} />
         </DropView>
     ))
@@ -29,7 +33,11 @@ export function Breadcrumb({ page, isVisible }: { page: DrivePage; isVisible: bo
 function RootCrumb({ home }: { home: DrivePage['home'] }) {
     const button = <CrumbButton name={SECTION_TITLES[home]} onPress={() => openSection(home)} />
     if (home === 'shared') return button
-    return <DropView folder={{ folder: null, above: [] }}>{button}</DropView>
+    return (
+        <DropView folder={{ folder: null, above: [] }} name={SECTION_TITLES[home]}>
+            {button}
+        </DropView>
+    )
 }
 
 function CrumbButton({ name, onPress }: { name: string; onPress: () => void }) {

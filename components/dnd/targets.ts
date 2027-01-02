@@ -1,19 +1,18 @@
 // The folders that take a drag and the lists that scroll for one, with their places in the window
 import type { ViewInstance } from 'react-native'
 import type { ActionItem } from '../../lib/action-item'
-import { type DropFolder, movableIds } from '../../lib/dnd'
-import { contains, type Point, type Rect } from '../../lib/marquee'
+import { type DropTarget, targetKeyAt } from '../../lib/drop-targets'
+import type { Point, Rect } from '../../lib/marquee'
 
-export interface Target {
+export interface Target extends DropTarget {
     view: () => ViewInstance | null
-    folder: () => DropFolder
-    /** A row of the list: the list clips it. */
-    isRow: boolean
-    rect?: Rect | null
+    /** The name of the folder, for the message after the drop. */
+    name: () => string
 }
 
 export interface List {
     view: () => ViewInstance | null
+    isSeen: () => boolean
     scrollBy: (delta: number) => void
     offset: () => number
     rect?: Rect | null
@@ -22,7 +21,7 @@ export interface List {
 export const targets = new Map<string, Target>()
 export const lists = new Map<string, List>()
 
-/** The place of a view in the window. Null for a view that does not show, such as one of a page behind another. */
+/** The place of a view in the window. Null for a view with no size. A view that the person does not see can have one. */
 export function measure(view: ViewInstance | null) {
     return new Promise<Rect | null>(resolve => {
         if (!view) return resolve(null)
@@ -36,7 +35,7 @@ export function measure(view: ViewInstance | null) {
 export async function measureAll() {
     await Promise.all(
         [...targets.values(), ...lists.values()].map(async entry => {
-            entry.rect = await measure(entry.view())
+            entry.rect = entry.isSeen() ? await measure(entry.view()) : null
         })
     )
 }
@@ -44,12 +43,5 @@ export async function measureAll() {
 export const shownList = () => [...lists.values()].find(list => list.rect) ?? null
 
 /** The key of the target at this point that takes the items, or null. */
-export function targetAt(point: Point, items: readonly ActionItem[]) {
-    const list = shownList()?.rect
-    for (const [key, target] of targets) {
-        if (!target.rect || !contains(target.rect, point)) continue
-        if (target.isRow && list && !contains(list, point)) continue
-        return movableIds(items, target.folder()).length > 0 ? key : null
-    }
-    return null
-}
+export const targetAt = (point: Point, items: readonly ActionItem[]) =>
+    targetKeyAt(point, items, targets, shownList()?.rect)

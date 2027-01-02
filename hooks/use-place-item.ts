@@ -19,7 +19,18 @@ interface Place {
     items: readonly ActionItem[]
     /** The folder that the items go into, or null for My Files */
     parent: string | null
+    /** The name of that folder, for the message of a drag: the person sees that the drop went where they meant */
+    to?: string
 }
+
+/** "moved", and where, when the move says it */
+function movedText(moved: readonly ActionItem[], { parent, to }: Place) {
+    if (to === undefined) return `${namesOf(moved)} moved.`
+    return `${namesOf(moved)} moved to ${parent === null ? to : `“${to}”`}.`
+}
+
+const partTitle = (to: string | undefined) =>
+    to === undefined ? 'Not all items moved' : `Not all items moved to ${to}`
 
 /** A move, a restore into a folder and a copy: each puts items into a folder. */
 export function usePlaceItem() {
@@ -67,7 +78,8 @@ export function usePlaceItem() {
                 throw moveRefusal(error, isOwn(items))
             }
         },
-        onSuccess: (result, { items, parent }) => {
+        onSuccess: (result, place) => {
+            const { items, parent, to } = place
             if (!result) return
             const { moved, left, unknown, error } = result
             if (moved.length + left.length + unknown.length === 0) return
@@ -76,9 +88,9 @@ export function usePlaceItem() {
             // The undo of an item that did not move changes nothing
             const back = [...moved, ...unknown]
             offerUndo({
-                title: isWhole ? 'Moved' : 'Not all items moved',
+                title: isWhole ? 'Moved' : partTitle(to),
                 body: isWhole
-                    ? `${namesOf(moved)} moved.`
+                    ? movedText(moved, place)
                     : partialText(moved.length, left, reason, unknown),
                 variant: isWhole ? 'info' : 'error',
                 duration: isWhole ? UNDO_MS : READ_MS,
