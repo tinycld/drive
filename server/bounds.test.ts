@@ -15,11 +15,16 @@ import {
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import {
+    MOST_ITEMS_IN_A_TREE_WRITE,
     MOST_SHARED_IN_A_MOVE,
     MOST_SHARED_IN_A_ROLE_CHANGE,
     MOST_SHARED_IN_A_TRASH,
+    MOST_SHARED_IN_A_TREE_MOVE,
+    MOST_SHARED_IN_A_TREE_TRASH,
     roleChangeTooLarge,
+    SHARED_FOR_AN_ITEM,
     sharedTooOften,
+    tooManyItems,
 } from '../shared/limits'
 
 const ITEMS = 'drive/items'
@@ -277,6 +282,93 @@ describe('a move to the trash', () => {
             refused(sharedTooOften('trash', { moreThan: MOST_SHARED_IN_A_TRASH }))
         )
         expect(hidden(grant.id)).toBe(0)
+    })
+})
+
+// `drive.moveTree` does the rows in its transaction, so it passes above the bounds of a normal write
+describe('a write of `drive.moveTree`', () => {
+    const call = (user: SignedInClient, ids: unknown[], write: 'move' | 'trash') =>
+        user.connection.call('drive.moveTree', {
+            items: ids,
+            write,
+            ...(write === 'move' && { parent: null }),
+        })
+    const hidden = (share: unknown) =>
+        (JSON.parse(rightsOf(share)) as Row[]).filter(row => row.hidden === 1).length
+
+    test('moves a folder at its bound', async () => {
+        const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TREE_MOVE)
+        await call(alice, [inner.id], 'move')
+        expect(rowCount(grant.id)).toBe(2)
+    })
+
+    test('refuses a move one row above, and changes nothing', async () => {
+        const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TREE_MOVE + 1)
+        const before = rightsOf(grant.id)
+        await expect(call(alice, [inner.id], 'move')).rejects.toMatchObject(
+            refused(sharedTooOften('move', { moreThan: MOST_SHARED_IN_A_TREE_MOVE }))
+        )
+        expect(rightsOf(grant.id)).toBe(before)
+    })
+
+    test('puts a folder in the trash at its bound', async () => {
+        const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TREE_TRASH)
+        await call(alice, [inner.id], 'trash')
+        expect(hidden(grant.id)).toBe(MOST_SHARED_IN_A_TREE_TRASH)
+    })
+
+    test('refuses a move to the trash one row above', async () => {
+        const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TREE_TRASH + 1)
+        await expect(call(alice, [inner.id], 'trash')).rejects.toMatchObject(
+            refused(sharedTooOften('trash', { moreThan: MOST_SHARED_IN_A_TREE_TRASH }))
+        )
+        expect(hidden(grant.id)).toBe(0)
+    })
+
+    /** `count` folders of a shared folder, with `rows` rows of the share in them together. */
+    async function list(count: number, rows: number) {
+        const { alice, bob, other, grant } = await large(1)
+        const ids: string[] = []
+        for (let at = 0; at < count; at += 1) {
+            ids.push(String((await make(alice, { parent: other.id })).id))
+        }
+        await server.jobs.idle()
+        fill({
+            folder: { id: String(ids[0]) },
+            count: rows - count,
+            owner: alice,
+            grant,
+            reader: bob,
+        })
+        return { alice, ids, grant }
+    }
+
+    const allowed =
+        MOST_SHARED_IN_A_TREE_TRASH - SHARED_FOR_AN_ITEM * (MOST_ITEMS_IN_A_TREE_WRITE - 1)
+
+    test('takes the most items, with the rows that they may have', async () => {
+        const { alice, ids, grant } = await list(MOST_ITEMS_IN_A_TREE_WRITE, allowed)
+        await call(alice, ids, 'trash')
+        expect(hidden(grant.id)).toBe(allowed)
+    })
+
+    test('counts each item against the rows', async () => {
+        const { alice, ids, grant } = await list(MOST_ITEMS_IN_A_TREE_WRITE, allowed + 1)
+        await expect(call(alice, ids, 'trash')).rejects.toMatchObject(
+            refused(sharedTooOften('trash', { moreThan: allowed }))
+        )
+        expect(hidden(grant.id)).toBe(0)
+    })
+
+    test('refuses one item more', async () => {
+        const { alice, ids } = await list(
+            MOST_ITEMS_IN_A_TREE_WRITE + 1,
+            MOST_ITEMS_IN_A_TREE_WRITE + 1
+        )
+        await expect(call(alice, ids, 'trash')).rejects.toMatchObject({
+            reason: 'too_many_items',
+            message: tooManyItems,
+        })
     })
 })
 

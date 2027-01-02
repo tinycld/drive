@@ -140,6 +140,17 @@ CREATE UNIQUE INDEX "ix_drive_shares:item,group_id" ON "drive_shares" ("item", "
 CREATE INDEX "ix_drive_shares:user" ON "drive_shares" ("user");
 CREATE INDEX "ix_drive_shares:group_id" ON "drive_shares" ("group_id");
 CREATE INDEX "ix_drive_shares:_seq" ON "drive_shares" ("_seq");
+CREATE TABLE "drive_tree_marks" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "item" TEXT NOT NULL REFERENCES "drive_items"("id") ON DELETE CASCADE,
+    "old_parent" TEXT,
+    "parent" TEXT,
+    "trashed_at" INTEGER CONSTRAINT "ck_drive_tree_marks_trashed_at" CHECK ("trashed_at" BETWEEN -8640000000000000 AND 8640000000000000),
+    "_version" INTEGER NOT NULL DEFAULT 1,
+    "_seq" INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE UNIQUE INDEX "ix_drive_tree_marks:item" ON "drive_tree_marks" ("item");
+CREATE INDEX "ix_drive_tree_marks:_seq" ON "drive_tree_marks" ("_seq");
 CREATE TABLE "drive_versions" (
     "id" TEXT PRIMARY KEY NOT NULL,
     "created_at" INTEGER NOT NULL CONSTRAINT "ck_drive_versions_created_at" CHECK ("created_at" BETWEEN -8640000000000000 AND 8640000000000000),
@@ -162,7 +173,7 @@ CREATE UNIQUE INDEX "ix_drive_versions:item,number" ON "drive_versions" ("item",
 CREATE INDEX "ix_drive_versions:owner,size" ON "drive_versions" ("owner", "size");
 CREATE INDEX "ix_drive_versions:_seq" ON "drive_versions" ("_seq");
 -- down
--- This step loses the data of: drive_access, drive_item_state, drive_item_texts, drive_items, drive_share_links, drive_shares, drive_versions
+-- This step loses the data of: drive_access, drive_item_state, drive_item_texts, drive_items, drive_share_links, drive_shares, drive_tree_marks, drive_versions
 -- This step frees the files of: drive/items.file
 -- This step frees the files of: drive/items.preview
 -- This step frees the files of: drive/versions.file
@@ -181,4 +192,5 @@ DROP TABLE "_drive_items:fts";
 DROP TABLE "drive_items";
 DROP TABLE "drive_share_links";
 DROP TABLE "drive_shares";
+DROP TABLE "drive_tree_marks";
 DROP TABLE "drive_versions";

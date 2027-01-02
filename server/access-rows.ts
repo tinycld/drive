@@ -1,7 +1,8 @@
 // The writes of the tree: the checks that a rule cannot make, the fields that the server gives, and the rows of
 // `drive/access` that a write changes. A rule for "can write the parent, also through a group" needs two join steps.
-import { hooks, reject, type Tx } from 'ferrobase:server'
+import { hooks, newId, reject, type Tx } from 'ferrobase:server'
 import {
+    MOST_ITEMS_IN_A_TREE_WRITE,
     MOST_SHARED_IN_A_MOVE,
     MOST_SHARED_IN_A_ROLE_CHANGE,
     roleChangeTooLarge,
@@ -381,6 +382,75 @@ async function follow(db: Tx, item: Written, old: Written, write: Write) {
     }
 }
 
+const oldParentsOf = (items: Iterable<Written>) =>
+    new Map(Array.from(items, item => [item.id, item.parent || null]))
+
+/**
+ * The work that the hook of the commit does for each changed item, for `drive.moveTree`, which does it in its own
+ * transaction. `olds` are the items before their writes. A mark of each item tells the hook that the work is done.
+ */
+export async function followNow(db: Tx, olds: readonly Written[]) {
+    const write: Write = { oldParents: oldParentsOf(olds), changed: null }
+    const marks: object[] = []
+    for (const old of olds) {
+        const item = await db.get('drive/items', old.id)
+        if (item === null) continue
+        await follow(db, item, old, write)
+        marks.push({
+            id: newId(),
+            item: item.id,
+            parent: item.parent || '',
+            old_parent: old.parent || '',
+            trashed_at: item.trashed_at || null,
+        })
+    }
+    // Raw SQL, one statement: it skips the validation of `drive/tree_marks`, which has no hook. Each row is a copy of a
+    // validated item
+    await db.sql`INSERT INTO drive_tree_marks (id, item, parent, old_parent, trashed_at)
+        SELECT value ->> 'id', value ->> 'item', value ->> 'parent', value ->> 'old_parent', value ->> 'trashed_at'
+        FROM json_each(${JSON.stringify(marks)})`
+}
+
+/**
+ * The marks of `followNow`, which this takes away. It checks the rows of the marked items themselves: an item with a
+ * row that its folder does not give gets no mark here, so the hook does its full work.
+ */
+async function takeMarks(db: Tx) {
+    const marks = await db.find('drive/tree_marks', {
+        fields: ['item', 'parent', 'old_parent', 'trashed_at'] as const,
+        limit: MOST_ITEMS_IN_A_TREE_WRITE,
+    })
+    const done = new Map(marks.map(mark => [mark.item, mark]))
+    if (marks.length === 0) return done
+    // Raw SQL: it only reads. One statement for all items: the hook has little time
+    const kept = await db.sql<{
+        item: string
+    }>`SELECT DISTINCT m.item AS item FROM drive_tree_marks AS m
+        CROSS JOIN drive_items AS i ON i.id = m.item
+        CROSS JOIN drive_access AS a ON a.item = m.item
+        CROSS JOIN drive_shares AS s ON s.id = a.share
+        WHERE s.item != m.item AND NOT EXISTS (
+            SELECT 1 FROM drive_access AS p WHERE p.item = i.parent AND p.share = a.share
+        )`
+    for (const { item } of kept) done.delete(item)
+    // Raw SQL: as in `hideTree`, for the rows of the items themselves
+    await db.sql`UPDATE drive_access SET hidden = 1 WHERE hidden = 0 AND item IN
+        (SELECT item FROM drive_tree_marks WHERE trashed_at IS NOT NULL)`
+    // No mark outlives its transaction. Raw SQL: the rows are only marks of server code
+    await db.sql`DELETE FROM drive_tree_marks`
+    return done
+}
+
+type Mark = Awaited<ReturnType<typeof takeMarks>> extends Map<string, infer M> ? M : never
+
+/** The mark is of this change. With another state, the write does its full work. */
+const isDone = (mark: Mark | undefined, item: Written, old: Written) =>
+    mark !== undefined &&
+    !item.trashed_root &&
+    (mark.trashed_at || null) === (item.trashed_at || null) &&
+    (mark.parent || '') === (item.parent || '') &&
+    (mark.old_parent || '') === (old.parent || '')
+
 // In the order of the changes, so a folder has its rows before an item of the same write reads them
 hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
     const sources: Sources = new Map()
@@ -402,16 +472,24 @@ hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
             oldParents.set(record.id, first.parent || null)
         }
     }
+    // A write that changes no folder and no trash state has no mark to read
+    const isOfTree = changes.some(
+        ({ record, old }) =>
+            record && old && (record.parent !== old.parent || record.trashed_at !== old.trashed_at)
+    )
+    const done: Awaited<ReturnType<typeof takeMarks>> = isOfTree ? await takeMarks(db) : new Map()
     const write: Write = { oldParents, changed: user !== null ? { lost: 0, hidden: 0 } : null }
     for (const change of changes) {
         const { record, old } = change
         if (record === null || gone.has(record.id)) continue
         if (old === null) added.push(...(await inherit(db, record, sources)))
         else if (last.get(record.id) === change) {
+            const first = before.get(record.id) ?? old
+            if (isDone(done.get(record.id), record, first)) continue
             // The move reads the rows of the new items before it
             await insertRights(db, added)
             added = []
-            await follow(db, record, before.get(record.id) ?? old, write)
+            await follow(db, record, first, write)
             // The move or the trash of one item changes what the items below take
             sources.clear()
         }

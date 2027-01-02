@@ -285,10 +285,26 @@ const item_texts = collection({
     rules: { read: row => and(canReadItem(row.item), mayReadPackage('drive')) },
 })
 
+// Only `server/prepared.ts` writes it, and only inside one transaction: the row says that the work of one write of an
+// item is done, and the hook of the commit deletes it. No rule, so no client reads or writes it. A table and not a field
+// of the item: sync sends each field of a row, and a field stays until a second write of the item
+const tree_marks = collection({
+    fields: {
+        item: relation('items', { required: true, onDelete: 'cascade' }),
+        // The state of the item after that write, and its folder before it. An empty folder: the root
+        parent: text(),
+        old_parent: text(),
+        trashed_at: date(),
+    },
+    indexes: [{ fields: ['item'], unique: true }],
+    rules: {},
+})
+
 export default defineSchema({
     items,
     shares,
     access,
+    tree_marks,
     item_state,
     versions,
     share_links,
