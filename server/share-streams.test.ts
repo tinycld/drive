@@ -7,6 +7,7 @@ import {
     addressOf,
     database,
     folder,
+    linkRow,
     make,
     makeLink,
     member,
@@ -80,7 +81,7 @@ async function bigLink() {
     const session = await open(token)
     const address = String(await addressOf(session, big.id))
     const smallAddress = String(await addressOf(session, small.id))
-    return { owner, team, link, token, session, address, smallAddress }
+    return { owner, team, link, token, session, big, small, address, smallAddress }
 }
 
 /** Makes each delete of a key of `kv` fail that starts with `prefix`, until the end of the test. */
@@ -122,6 +123,21 @@ describe('the streams of one link', () => {
         expect(await (await visitor()(smallAddress)).text()).toBe('small.txt')
         for (const held of eight) expect(await held.rest()).toBe(BIG)
         expect(await statusOf(address)).toBe(200)
+    })
+
+    // The page shows the text then: a browser that gets the refusal at the GET only says that the download failed
+    test('a download of a large file is refused at the request, and does not count', async () => {
+        const { owner, link, session, address, big, small } = await bigLink()
+        const eight = await eightOf(address)
+        const before = (await linkRow(owner, link))?.downloads
+        const refused = await session.download(big.id)
+        expect([refused.status, (await refused.json()) as object]).toMatchObject([
+            429,
+            { error: { code: 'too_many_downloads' } },
+        ])
+        expect((await linkRow(owner, link))?.downloads).toBe(before)
+        expect((await session.download(small.id)).status).toBe(200)
+        for (const held of eight) held.stop()
     })
 
     // So that one visitor cannot close a link for all

@@ -13,7 +13,9 @@ import { type CheckedShareLink, resolveShareLink } from '@tinycld/core/server/sh
 import { answerShareRequest } from '@tinycld/core/server/sharing/request'
 import { openShareSession } from '@tinycld/core/server/sharing/session'
 import { z } from 'zod'
+import { tooManyStreams } from '../stream-lease'
 import { countLinkDownload } from './count'
+import { hasNoPlace } from './file'
 import { findFileIn, findLinkIn, type ShareDb } from './find'
 import { bodyOf, notFound, SCOPE, serverOf, withSession } from './session'
 
@@ -129,6 +131,9 @@ routes.post(
             const record = downloadArgs.safeParse(await bodyOf(request)).data?.record ?? link.target
             const [address] = await addressesOf(db, link, [record], 'download')
             if (!address) return notFound()
+            // Before the count: the browser would get the refusal of the GET as a download that failed, with no text
+            const item = await db.get('drive/items', record, { fields: ['size'] as const })
+            if (await hasNoPlace(link, ctx.client, item?.size ?? 0)) return tooManyStreams()
             const counted = await countLinkDownload(db, link.id)
             if (counted === 'gone') return notFound()
             if (counted === 'used_up') return downloadLimitReached()

@@ -101,6 +101,8 @@ routes.get(
             const last = rows.at(-1)
             const next = found.length > PAGE && last ? { name: last.name, id: last.id } : null
             const path = await pathTo(db, link.target, folder.id)
+            // The folder left the link after the check: the walk then ends above it
+            if (path[0]?.id !== link.target) return notFound()
             return Response.json({ folder, path, items, next })
         }),
     { public: true }

@@ -1,11 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { PreviewModal } from '@tinycld/core/client/file-viewer/PreviewModal'
+import { errorToString } from '@tinycld/core/client/lib/errors'
 import { openPage } from '@tinycld/core/client/lib/open-page'
 import { useNavigateBack } from '@tinycld/core/client/lib/use-navigate-back'
+import { useEffect } from 'react'
 import type { SharedDownloads } from '../../hooks/use-shared-downloads'
 import type { SharedList } from '../../hooks/use-shared-folder'
 import type { SharedItem } from '../../lib/share-api'
 import { sharePageHref } from '../../lib/share-routing'
+import { PreviewProblem } from './PreviewProblem'
+
+const NO_ANSWER = 'The server could not answer. Try again in a moment.'
 
 interface PreviewProps {
     token: string
@@ -28,7 +33,8 @@ export function SharedPreview({ token, asked, file, list, downloads }: PreviewPr
             openPage(sharePageHref(token, { folder: asked, file: next.id }), {
                 action: 'replace',
             }))
-    if (!item) return null
+    if (!file) return null
+    if (!item) return <NotInPages list={list} onClose={close} />
     return (
         <OneFile
             key={item.id}
@@ -38,6 +44,27 @@ export function SharedPreview({ token, asked, file, list, downloads }: PreviewPr
             onClose={close}
             onPrevious={stepTo(files[at - 1])}
             onNext={stepTo(files[at + 1])}
+        />
+    )
+}
+
+/** The file of the address is not in the pages that are there: the next ones are asked for, until none is left. */
+function NotInPages({ list, onClose }: { list: SharedList; onClose: () => void }) {
+    const { hasMore, isLoadingMore, isOfAnotherFolder, loadMore, error } = list
+    // An effect: the address names a file, and no press asks for its page
+    useEffect(() => {
+        if (hasMore && !isLoadingMore && !error) loadMore()
+    }, [hasMore, isLoadingMore, error, loadMore])
+    if (isOfAnotherFolder || (hasMore && !error)) return null
+    const text = error
+        ? errorToString(error, NO_ANSWER)
+        : 'This file is not in the folder any more.'
+    return (
+        <PreviewProblem
+            title="File"
+            text={text}
+            onClose={onClose}
+            onRetry={error ? loadMore : undefined}
         />
     )
 }
@@ -52,26 +79,34 @@ interface OneFileProps {
 }
 
 function OneFile({ token, item, downloads, onClose, onPrevious, onNext }: OneFileProps) {
-    const { data: url } = useQuery({
+    const address = useQuery({
         queryKey: ['drive.share.address', token, item.id, item.updated],
-        queryFn: () => downloads.renew(item.id),
+        queryFn: () => downloads.open(item.id),
         // The address has a ticket that ends: each opening asks for a new one
         gcTime: 0,
         networkMode: 'always',
         retry: false,
     })
-    // With no address, the viewer shows its failure with "Try again"
-    const source =
-        url === undefined
-            ? null
-            : {
-                  fileId: `share ${item.id} ${item.updated ?? ''}`,
-                  displayName: item.name,
-                  mimeType: item.mimeType,
-                  size: item.size,
-                  url: url ?? '',
-                  renewUrl: () => downloads.renew(item.id),
-              }
+    // With no address there is no viewer: it would load the page itself and show that as the file
+    if (address.data === undefined) {
+        if (address.error === null) return null
+        return (
+            <PreviewProblem
+                title={item.name}
+                text={errorToString(address.error, NO_ANSWER)}
+                onClose={onClose}
+                onRetry={() => void address.refetch()}
+            />
+        )
+    }
+    const source = {
+        fileId: `share ${item.id} ${item.updated ?? ''}`,
+        displayName: item.name,
+        mimeType: item.mimeType,
+        size: item.size,
+        url: address.data,
+        renewUrl: () => downloads.renew(item.id),
+    }
     return (
         <PreviewModal
             isVisible

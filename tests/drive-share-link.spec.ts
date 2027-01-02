@@ -222,13 +222,22 @@ test('a member with an own right lands in the app, and a member with none stays 
     await openDriveAs(page, boss)
     const url = await copyLink(page, 'team.txt')
 
-    const other = await newVisitor(browser, baseURL)
-    await loginAs(other.page, stranger.email, stranger.password)
-    // full load: a person opens the address of the link
-    await other.page.goto(url)
-    await expect(other.page.getByText('for the team')).toBeVisible()
-    await expect(other.page).toHaveURL(url)
-    await other.close()
+    // A guest with an own right has no app to go to, so the page keeps both
+    const guest = await newMember('guest')
+    await insert(asBoss, 'drive/shares', { item: file, user: guest.id, role: 'viewer' })
+    for (const person of [stranger, guest]) {
+        const other = await newVisitor(browser, baseURL)
+        await loginAs(other.page, person.email, person.password)
+        // Only the page of the link: the sign-in asks the server with no session first
+        other.problems.length = 0
+        // full load: a person opens the address of the link
+        await other.page.goto(url)
+        await expect(other.page.getByText('for the team')).toBeVisible()
+        await expect(other.page).toHaveURL(url)
+        await expect(other.page.getByRole('button', { name: 'Save to Drive' })).toHaveCount(0)
+        expect(other.problems).toEqual([])
+        await other.close()
+    }
 
     const own = await newVisitor(browser, baseURL)
     await loginAs(own.page, member.email, member.password)
@@ -237,6 +246,37 @@ test('a member with an own right lands in the app, and a member with none stays 
     await expect(own.page.getByTestId('file-preview-modal')).toContainText('team.txt')
     await expect(own.page).toHaveURL(/\/drive\/shared\?.*preview=1/)
     await own.close()
+})
+
+test('a closed link is a normal answer for a signed-in person', async ({
+    page,
+    browser,
+    baseURL,
+    newMember,
+}) => {
+    const stranger = await newMember()
+    await openDriveAs(page, await newMember())
+    await chooseFiles(page, [textFile('closed.txt', 12)])
+    await expect(item(page, 'closed.txt')).toBeVisible()
+    const url = await copyLink(page, 'closed.txt')
+    await openShare(page, 'closed.txt')
+    await dialog(page).getByRole('button', { name: 'Revoke' }).click()
+    await expect(dialog(page).getByTestId('share-link-row')).toHaveCount(0)
+
+    const visitor = await newVisitor(browser, baseURL)
+    await loginAs(visitor.page, stranger.email, stranger.password)
+    const warnings: string[] = []
+    visitor.page.on('console', message => {
+        if (message.text().includes('share-visitor')) warnings.push(message.text())
+    })
+    // full load: a person opens the address of the link
+    await visitor.page.goto(url)
+    // The page waits for the answer of who the visitor is, so a warning is out by now
+    await expect(
+        visitor.page.getByRole('heading', { name: 'Link not available', exact: true })
+    ).toBeVisible()
+    expect(warnings).toEqual([])
+    await visitor.close()
 })
 
 test('the page of a file on a phone', async ({ page, browser, baseURL, newMember }) => {

@@ -143,6 +143,20 @@ describe('the list of a shared folder', () => {
         ])
     })
 
+    // A folder can leave the link between the check and the walk of its path. A row that is attached to an item of the
+    // link and is in another folder is in that state at rest: the check takes it, and the walk does not meet the link
+    test('gives no name when the path does not start at the folder of the link', async () => {
+        const { alice, a, token } = await tree()
+        const secret = await folder(alice, 'Secret')
+        const stray = await folder(alice, 'stray', { parent: secret.id })
+        database(db =>
+            db.prepare('UPDATE drive_items SET attached_to = ? WHERE id = ?').run(a.id, stray.id)
+        )
+        const session = await open(token)
+        const answer = await session.children({ folder: stray.id })
+        expect([answer.status, await answer.json()]).toEqual([404, LINK_ANSWER])
+    })
+
     test('has no folder outside the link, and no file as a folder', async () => {
         const { alice, a, sub, token } = await tree()
         const beside = await folder(alice, 'Beside')

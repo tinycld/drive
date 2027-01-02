@@ -1,6 +1,7 @@
 // The list of a folder of a link, page by page. It is not live: it loads again when the visitor comes back to the page
 
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { useCallback } from 'react'
 import { listSchema, readShared, type ShareRequest } from '../lib/share-api'
 
 type After = { name: string; id: string } | null
@@ -26,13 +27,17 @@ export function useSharedFolder(token: string, request: ShareRequest, folder: st
         retryOnMount: false,
     })
     const first = query.data?.pages[0]
+    const { fetchNextPage } = query
+    const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
     return {
         folder: first?.folder ?? null,
         path: first?.path ?? [],
         items: query.data?.pages.flatMap(page => page.items) ?? [],
         hasMore: query.hasNextPage,
         isLoadingMore: query.isFetchingNextPage,
-        loadMore: () => void query.fetchNextPage(),
+        /** The list is still that of the folder before. */
+        isOfAnotherFolder: query.isPlaceholderData,
+        loadMore,
         error: query.error,
         reload: () => void query.refetch(),
     }

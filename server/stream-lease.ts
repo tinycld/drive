@@ -65,6 +65,21 @@ const leaseOf = (keys: string[], taker: string, link?: string): Lease => ({
     },
 })
 
+async function hasFreeOne({ holder, atMost }: Places) {
+    for (let place = 0; place < atMost; place += 1) {
+        if ((await kv.get(`stream:${holder}:${place}`)) == null) return true
+    }
+    return false
+}
+
+/** True when each of `places` has one free now. It takes none, so a stream can still be refused. */
+export async function hasPlace(places: readonly Places[]) {
+    for (const wanted of places) {
+        if (!(await hasFreeOne(wanted))) return false
+    }
+    return true
+}
+
 /**
  * One place of each of `places` for one stream, or null when one of them has none free. All are taken in one step: the
  * throw of the transaction gives back the places that it took.

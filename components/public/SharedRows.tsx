@@ -5,6 +5,7 @@ import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { Button, ButtonIcon, ButtonText } from '@tinycld/core/client/ui/button'
 import { formatBytes } from '@tinycld/core/shared/lib/format-utils'
 import { Download, Folder } from 'lucide-react-native'
+import { useRef, useState } from 'react'
 import { FlatList, Text, View } from 'react-native'
 import { fullUrl, type SharedDownloads } from '../../hooks/use-shared-downloads'
 import type { SharedList } from '../../hooks/use-shared-folder'
@@ -19,7 +20,18 @@ interface RowsProps {
     downloads: SharedDownloads
 }
 
+/** A picture that does not load asks for the list again, one time for each item: its address can be too old. */
+function usePictureError(reload: () => void) {
+    const asked = useRef(new Set<string>())
+    return (id: string) => {
+        if (asked.current.has(id)) return
+        asked.current.add(id)
+        reload()
+    }
+}
+
 export function SharedRows({ token, asked, list, downloads }: RowsProps) {
+    const onPictureError = usePictureError(list.reload)
     return (
         <FlatList
             className="flex-1"
@@ -31,7 +43,7 @@ export function SharedRows({ token, asked, list, downloads }: RowsProps) {
                     place={item.isFolder ? { folder: item.id } : { folder: asked, file: item.id }}
                     token={token}
                     downloads={downloads}
-                    onPictureError={list.reload}
+                    onPictureError={onPictureError}
                 />
             )}
             ListEmptyComponent={EmptyFolder}
@@ -65,7 +77,7 @@ interface RowProps {
     place: { folder?: string; file?: string }
     token: string
     downloads: SharedDownloads
-    onPictureError: () => void
+    onPictureError: (id: string) => void
 }
 
 function SharedRow({ item, place, token, downloads, onPictureError }: RowProps) {
@@ -79,7 +91,7 @@ function SharedRow({ item, place, token, downloads, onPictureError }: RowProps) 
                 href={sharePageHref(token, place)}
                 className="min-h-14 min-w-0 flex-1 flex-row items-center gap-3"
             >
-                <RowPicture item={item} onError={onPictureError} />
+                <RowPicture item={item} onError={() => onPictureError(item.id)} />
                 <View className="min-w-0 flex-1">
                     <Text numberOfLines={1} className="text-sm text-foreground">
                         {item.name}
@@ -95,11 +107,15 @@ function SharedRow({ item, place, token, downloads, onPictureError }: RowProps) 
 const PICTURE = { width: 40, height: 40 }
 
 function RowPicture({ item, onError }: { item: SharedItem; onError: () => void }) {
+    const [broken, setBroken] = useState<string>()
     // The address of a small picture ends after some minutes: the list then gives new ones
-    if (item.thumbUrl) {
-        return <Image url={fullUrl(item.thumbUrl)} style={PICTURE} onError={onError} />
+    const { thumbUrl } = item
+    if (!thumbUrl || thumbUrl === broken) return <RowIcon item={item} />
+    const fail = () => {
+        setBroken(thumbUrl)
+        onError()
     }
-    return <RowIcon item={item} />
+    return <Image url={fullUrl(thumbUrl)} style={PICTURE} onError={fail} />
 }
 
 function RowIcon({ item }: { item: SharedItem }) {

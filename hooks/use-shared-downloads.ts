@@ -21,23 +21,32 @@ import {
 export const fullUrl = (path: string) => `${getResolvedAddress() ?? ''}${path}`
 
 export function useSharedDownloads(request: ShareRequest, onRefused: () => void) {
-    // The files whose address ends ask together
-    const [renew] = useState(() =>
-        batchShareAddresses(async records => {
-            const urls = await readShared(request, 'addresses', addressesSchema, { records })
-            return urls.map(url => (url ? fullUrl(url) : null))
-        })
-    )
-
-    const address = async (answer: () => Promise<string>) => {
+    const asked = async <T>(answer: () => Promise<T>) => {
         try {
-            return fullUrl(await answer())
+            return await answer()
         } catch (error) {
             if (!(error instanceof PublicShareError)) throw error
             // The page then shows what happened
             onRefused()
             throw new UserError('This link does not open it any more.')
         }
+    }
+    const address = async (answer: () => Promise<string>) => fullUrl(await asked(answer))
+    const addressesOf = (records: string[]) =>
+        asked(() => readShared(request, 'addresses', addressesSchema, { records }))
+
+    // The files whose address ends ask together
+    const [renew] = useState(() =>
+        batchShareAddresses(async records => {
+            const urls = await addressesOf(records)
+            return urls.map(url => (url ? fullUrl(url) : null))
+        })
+    )
+    // The first address of a preview. Not in the batch, which tells no reason of a failure
+    const open = async (record: string) => {
+        const [url] = await addressesOf([record])
+        if (!url) throw new UserError('This file is not in the folder any more.')
+        return fullUrl(url)
     }
 
     // `downloadFromUrl` shows a failure itself and never rejects
@@ -57,6 +66,7 @@ export function useSharedDownloads(request: ShareRequest, onRefused: () => void)
     })
 
     return {
+        open,
         renew,
         downloadFile: (item: SharedItem) => file.mutateAsync(item),
         downloadFolder: (folder: SharedFolderRef) => zip.mutate(folder),

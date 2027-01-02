@@ -2,8 +2,7 @@ import { currentDb } from '@tinycld/core/client/lib/data'
 import type { ShareVisitorAnswer } from '@tinycld/core/client/lib/share-visitor'
 import { SHARE_API } from './share-api'
 import { ownItemHref } from './share-routing'
-
-type Answer = Pick<ShareVisitorAnswer, 'kind' | 'role'> & { item?: string; isFolder?: boolean }
+import { visitorAnswer } from './visitor-answer'
 
 /** The question of `useShareVisitor`, as the signed-in user. The public page has no `DataProvider`. */
 export async function askVisitor(token: string): Promise<ShareVisitorAnswer> {
@@ -14,8 +13,5 @@ export async function askVisitor(token: string): Promise<ShareVisitorAnswer> {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),
     })
-    if (!response.ok) throw new Error(`the server answered ${response.status}`)
-    const { kind, role, item, isFolder = false }: Answer = await response.json()
-    const href = item ? ownItemHref({ item, isFolder, role }) : null
-    return { kind, role, href }
+    return visitorAnswer(response, ownItemHref)
 }

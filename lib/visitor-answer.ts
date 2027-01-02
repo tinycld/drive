@@ -1,0 +1,25 @@
+// What the answer of `/share/visitor` means
+
+import type { ShareVisitorAnswer } from '@tinycld/core/client/lib/share-visitor'
+
+interface Own {
+    item: string
+    isFolder: boolean
+    role: string | null
+}
+
+type Answer = Pick<ShareVisitorAnswer, 'kind' | 'role'> & { item?: string; isFolder?: boolean }
+
+export async function visitorAnswer(
+    response: Response,
+    hrefOf: (own: Own) => string
+): Promise<ShareVisitorAnswer> {
+    // A link that is closed or not there: the page says so, and core must not report it as a failure
+    if (response.status === 404 || response.status === 410) {
+        return { kind: 'visitor', role: null, href: null }
+    }
+    if (!response.ok) throw new Error(`the server answered ${response.status}`)
+    const { kind, role, item, isFolder = false }: Answer = await response.json()
+    const href = item ? hrefOf({ item, isFolder, role }) : null
+    return { kind, role, href }
+}

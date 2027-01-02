@@ -1,5 +1,6 @@
 import { FerrobaseError } from '@ferrobase/client'
 import { PublicShareError } from '@tinycld/core/client/components/public-share/types'
+import { QueryRefusal } from '@tinycld/core/client/lib/query-errors'
 import { describe, expect, test } from 'vitest'
 import { ZIP_BYTES_AT_MOST } from '../shared/limits'
 import { refusalTexts, timedRefusal, zipBoundText } from './share-texts'
@@ -34,6 +35,19 @@ describe('the texts of a refused link', () => {
             title: 'Could not open this link',
             text: 'Too many requests. Wait one minute and try again.',
         })
+    })
+
+    // Core gives the refusal of the opening of a link as this error
+    test('too many openings of a link say when to try again', async () => {
+        const limit = new QueryRefusal('the server refused a share request: 429')
+        const error = await timedRefusal(Promise.reject(limit)).catch((caught: unknown) => caught)
+        expect(refusalTexts(error).text).toBe('Too many requests. Wait one minute and try again.')
+    })
+
+    test('a refusal that names its time keeps its text', async () => {
+        const text = 'Too many codes or tries. Wait 15 minutes and try again.'
+        const limit = new FerrobaseError('too_many_requests', text)
+        await expect(timedRefusal(Promise.reject(limit))).rejects.toThrow(text)
     })
 
     test('another error passes as it is', async () => {
