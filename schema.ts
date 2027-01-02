@@ -20,6 +20,7 @@ import {
     user,
 } from '@ferrobase/client/schema'
 import { canReadItem, canWriteItem } from './schema/drive-rules'
+import { mayReadPackage } from './schema/package-level'
 import { throughGroup } from './schema/through-group'
 import { COPY_MARK } from './shared/copy-mark'
 import type { VersionEditor } from './shared/retention'
@@ -78,12 +79,15 @@ const items: CollectionDefinition<typeof itemFields, never> = collection({
     search: { fields: ['name', 'description'], analyzer: 'words' },
     rules: {
         read: row =>
-            or(
-                eq(row.owner, user.id),
-                exists(access, a =>
-                    and(eq(a.item, row.id), eq(a.user, user.id), eq(a.hidden, false))
+            and(
+                or(
+                    eq(row.owner, user.id),
+                    exists(access, a =>
+                        and(eq(a.item, row.id), eq(a.user, user.id), eq(a.hidden, false))
+                    ),
+                    throughGroup(access, a => and(eq(a.item, row.id), eq(a.hidden, false)))
                 ),
-                throughGroup(access, a => and(eq(a.item, row.id), eq(a.hidden, false)))
+                mayReadPackage('drive')
             ),
         // `server/access-rows.ts` checks the right to write the parent and the document
         create: row => and(notGuest(), eq(row.owner, user.id)),
@@ -139,7 +143,11 @@ const shares = collection({
         { fields: ['group_id'] },
     ],
     rules: {
-        read: row => or(ownsItem(row.item), ownsTree(row.item), eq(row.user, user.id)),
+        read: row =>
+            and(
+                or(ownsItem(row.item), ownsTree(row.item), eq(row.user, user.id)),
+                mayReadPackage('drive')
+            ),
         create: row => and(notGuest(), ownsItem(row.item)),
         update: row => and(notGuest(), or(ownsItem(row.item), ownsTree(row.item))),
         // The person of a share can leave
@@ -171,7 +179,9 @@ const access: CollectionDefinition<typeof accessFields, never> = collection({
         { fields: ['share'] },
         { fields: ['group_id'] },
     ],
-    rules: { read: row => or(eq(row.user, user.id), ownsItem(row.item)) },
+    rules: {
+        read: row => and(or(eq(row.user, user.id), ownsItem(row.item)), mayReadPackage('drive')),
+    },
 })
 
 const item_state = collection({
@@ -187,7 +197,7 @@ const item_state = collection({
         { fields: ['user', 'last_viewed_at'] },
     ],
     rules: {
-        read: row => eq(row.user, user.id),
+        read: row => and(eq(row.user, user.id), mayReadPackage('drive')),
         create: row => and(eq(row.user, user.id), canReadItem(row.item)),
         update: row => eq(row.user, user.id),
         delete: row => eq(row.user, user.id),
@@ -215,7 +225,7 @@ const versions = collection({
     },
     indexes: [{ fields: ['item', 'number'], unique: true }, { fields: ['owner', 'size'] }],
     rules: {
-        read: row => canReadItem(row.item),
+        read: row => and(canReadItem(row.item), mayReadPackage('drive')),
         update: row => canWriteItem(row.item),
         delete: row => ownsItem(row.item),
     },
@@ -259,7 +269,7 @@ const share_links = collection({
         { fields: ['owner'] },
     ],
     // No client writes a link: it could choose a token that others know
-    rules: { read: row => and(notGuest(), ownsItem(row.item)) },
+    rules: { read: row => and(notGuest(), ownsItem(row.item), mayReadPackage('drive')) },
 })
 
 // The text of a document, for the search. Not a field of the item: sync sends each field of a row
@@ -272,7 +282,7 @@ const item_texts = collection({
     },
     indexes: [{ fields: ['item'], unique: true }],
     search: { fields: ['body'], analyzer: 'words' },
-    rules: { read: row => canReadItem(row.item) },
+    rules: { read: row => and(canReadItem(row.item), mayReadPackage('drive')) },
 })
 
 export default defineSchema({
