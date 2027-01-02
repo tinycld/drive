@@ -9,7 +9,7 @@ import type { SharedDownloads } from '../../hooks/use-shared-downloads'
 import type { SharedList } from '../../hooks/use-shared-folder'
 import type { SharedItem } from '../../lib/share-api'
 import { sharePageHref } from '../../lib/share-routing'
-import { NO_ANSWER, refusalText } from '../../lib/share-texts'
+import { NO_ANSWER, NO_CONTENT, refusalText } from '../../lib/share-texts'
 import { PreviewProblem } from './PreviewProblem'
 
 interface PreviewProps {
@@ -35,6 +35,9 @@ export function SharedPreview({ token, asked, file, list, downloads }: PreviewPr
             }))
     if (!file) return null
     if (!item) return <NotInPages list={list} onClose={close} />
+    if (item.hasNoContent) {
+        return <PreviewProblem title={item.name} text={NO_CONTENT} onClose={close} />
+    }
     return (
         <OneFile
             key={item.id}

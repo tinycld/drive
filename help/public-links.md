@@ -46,6 +46,7 @@ A public link opens a page that needs no account. It shows:
 - The name of the file, and the name of your organization.
 - The file itself: a preview for types such as PDF, image, video, audio and text. An app of your server can show its own view for its file type.
 - A **Download** button.
+- For a file with no content yet: its name and **This file has no content yet.**, with no **Download** button. A folder link shows such a file in its list.
 - No sidebar and no other file from your Drive.
 
 Recipients cannot see who else has access, or any of your other files.

@@ -24,6 +24,8 @@ export const documentSchema = z.object({
     isBusy: z.boolean().optional(),
     // The link of a demo: the page offers no sign-in by code
     hasNoCode: z.boolean().optional(),
+    // A file with no content yet has no size and no address
+    hasNoContent: z.boolean().optional(),
 })
 
 const itemSchema = z.object({
@@ -34,6 +36,7 @@ const itemSchema = z.object({
     size: z.number(),
     updated: z.number().optional(),
     thumbUrl: z.string().optional(),
+    hasNoContent: z.boolean().optional(),
 })
 
 const folderSchema = z.object({ id: z.string(), name: z.string() })

@@ -253,6 +253,40 @@ describe('a visitor', () => {
         expect(await answerOf(token)).toEqual(unknown)
     })
 
+    test('gets the name of a file with no content, and no address', async () => {
+        const alice = await member()
+        const file = await make(alice, 'empty.txt')
+        const { link, token } = await makeLink(alice, file)
+        const session = await open(token)
+        const answer = await session.document()
+        expect(answer.status).toBe(200)
+        const document = (await answer.json()) as Row
+        expect(document).toMatchObject({ name: 'empty.txt', hasNoContent: true })
+        expect(document.fileUrl).toBeUndefined()
+        const download = await session.download()
+        expect([download.status, await download.json()]).toEqual([404, LINK_ANSWER])
+
+        // A closed link says nothing, as with content
+        await changeLink(alice, link, { isActive: false })
+        const closed = await session.document()
+        expect(closed.status).not.toBe(200)
+        expect(JSON.stringify(await closed.json())).not.toContain('empty.txt')
+    })
+
+    test('sees in the list of a folder which file has no content', async () => {
+        const alice = await member()
+        const team = await folder(alice, 'Team')
+        await textFile(alice, 'plan.txt', { parent: team.id })
+        await make(alice, 'empty.txt', { parent: team.id })
+        const { token } = await makeLink(alice, team)
+        const session = await open(token)
+        const list = (await (await session.children()).json()) as { items: Row[] }
+        expect(list.items.map(item => [item.name, item.hasNoContent])).toEqual([
+            ['empty.txt', true],
+            ['plan.txt', undefined],
+        ])
+    })
+
     test('gets a folder with no file', async () => {
         const alice = await member()
         const team = await folder(alice, 'Team')

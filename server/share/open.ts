@@ -93,8 +93,10 @@ routes.get(
                 orgName: orgName || undefined,
             }
             if (item.is_folder) return Response.json(shown)
+            // A file with no content yet: the link is good, so the page names the file and has no address to give
+            if (!item.file) return Response.json({ ...shown, hasNoContent: true })
             const [address] = await addressesOf(db, link, [link.target], 'view')
-            if (!address || !item.file) return notFound()
+            if (!address) return notFound()
             // The viewer of the page only sees a GET that failed, so the answer says why it would
             const isBusy = await hasNoPlace(link, ctx.client, item.size ?? 0)
             const hasNoCode = !(await sendsCodes(db, link))
