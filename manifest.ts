@@ -13,7 +13,10 @@ export default defineManifest({
     client: {
         nav: { label: 'Drive', icon: 'hard-drive', order: 12 },
         publicRoutes: 'public-routes',
-        settings: [{ id: 'versions', label: 'Versions', component: 'settings/versions' }],
+        settings: [
+            { id: 'versions', label: 'Versions', component: 'settings/versions' },
+            { id: 'account-file-server', label: 'File server', component: 'settings/file-server' },
+        ],
         slotTypes: {
             itemActions: 'client/item-actions#DriveItemActions',
             documentKinds: 'client/document-kinds#DriveDocumentKinds',
