@@ -125,15 +125,17 @@ export async function checkFoldersOfSave({ changes, user, db }: BeforeCommitCont
     if (user === null) return
     for (const { record, old } of changes) {
         if (record === null) continue
-        // A rule of the organization goes to the person who changes it. A save that turns it off always passes
-        const isTaken = old !== null && record.owner !== old.owner && record.enabled
+        // The kept folder is checked too when the rule goes on again, or goes to the person who changes a rule of the
+        // organization. A save that turns it off always passes
+        const isAsked =
+            old !== null && record.enabled && (!old.enabled || record.owner !== old.owner)
         const before = actionsOf(old)
         for (const [index, { uid, ref, params }] of actionsOf(record).entries()) {
             const folder = String(params?.parent ?? '')
             if (ref !== MOVE_REF || folder === '') continue
             const kept = before.find(action => action.uid === uid && action.ref === ref)
             // A folder that is lost later must not stop a rename
-            if (!isTaken && kept?.params?.parent === folder) continue
+            if (!isAsked && kept?.params?.parent === folder) continue
             const role = await roleOn(db, { id: record.owner }, folder)
             if (role !== null && canWrite(role) && !(await isInTrash(db, folder))) continue
             throw reject('record_unavailable', 'You cannot put files into this folder.', {

@@ -394,6 +394,19 @@ describe('the save of a rule with a folder', () => {
         await update(alice, 'core/rules', rule.id, { enabled: false })
     })
 
+    test('refuses to turn on a rule whose folder is read-only now', async () => {
+        const alice = await member()
+        const bob = await member()
+        const folder = await makeFolder(bob)
+        await share(bob, folder, alice)
+        const rule = await moveRule(alice, folder)
+        await update(alice, 'core/rules', rule.id, { enabled: false })
+        await readOnly(bob, folder)
+        await expect(update(alice, 'core/rules', rule.id, { enabled: true })).rejects.toMatchObject(
+            FOLDER_REFUSED
+        )
+    })
+
     // The person who changes an organization rule becomes its owner, and its run has the rights of that person
     test('refuses a new owner who cannot write the folder, and lets that person turn it off', async () => {
         const admin = await clients.signIn('admin')
