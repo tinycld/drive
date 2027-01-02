@@ -63,7 +63,7 @@ test('a rule moves an uploaded file into a folder', async ({ page, newMember }) 
     await expect(item(page, 'notes.txt')).toHaveCount(0)
 })
 
-test('a rule can watch a read-only folder and cannot move a file into it', async ({
+test('a rule can watch a read-only folder, and its action cannot take it', async ({
     page,
     newMember,
 }) => {
@@ -83,11 +83,12 @@ test('a rule can watch a read-only folder and cannot move a file into it', async
     await page.getByTestId('condition-field-option-parent').click()
     await pickFolder(page, conditionValue(page), 'Locked')
     await addMove(page)
-    await pickFolder(page, destination(page), 'Locked')
-    await page.getByTestId('rule-builder-save').click()
-    await expect(page.getByTestId('rule-param-parent')).toContainText(
-        'You cannot put files into this folder.'
-    )
+    await destination(page).click()
+    const locked = page.getByRole('menuitem', { name: /^Locked/ })
+    await expect(locked).toBeDisabled()
+    await expect(locked).toContainText('You can only view this folder.')
+    await expect(page.getByRole('menuitem', { name: /^Inbox/ })).toBeEnabled()
+    await page.keyboard.press('Escape')
     await pickFolder(page, destination(page), 'Inbox')
     await page.getByTestId('rule-builder-save').click()
     await expect(page.getByTestId('rule-builder')).toHaveCount(0)

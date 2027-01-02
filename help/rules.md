@@ -55,7 +55,7 @@ A rule of the organization has the rights of the admin who owns it.
 
 Choose the folder by its name, in **Destination folder** or in a **Folder** condition. Type a part of the name to find it. The line below the name shows the folder that contains it.
 
-For a **Folder** condition, you can choose each folder that you can see. For **Destination folder**, choose a folder that you can change. The rule cannot be saved with a different folder.
+For a **Folder** condition, you can choose each folder that you can see. For **Destination folder**, choose a folder that you can change. A folder that you can only view is gray, and you cannot choose it. The rule cannot be saved with such a folder.
 
 ## What the history of an organization rule shows
 

@@ -1,6 +1,7 @@
 // How the rule builder of core lists and names an item of drive, through the slot `core.recordPickers`
 
 import type { RecordPickers } from '@tinycld/core/client/lib/automation/record-pickers'
+import { useFolderReasons } from '../hooks/use-folder-reasons'
 
 const pickers: RecordPickers = {
     'drive/items': {
@@ -14,6 +15,7 @@ const pickers: RecordPickers = {
             return parent ? `In ${String(parent.name)}` : 'In a folder that is not shared with you'
         },
         offers: ({ trashed_at }) => !trashed_at,
+        useReasons: useFolderReasons,
     },
 }
 
