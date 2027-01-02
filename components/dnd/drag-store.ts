@@ -24,19 +24,28 @@ interface DragState {
     over: string | null
     /** A press that can drag: until its end the list of a device must not scroll with it. */
     isHeld: boolean
+    /** The item under that press, or null. */
+    heldId: string | null
     set: (drag: Drag | null) => void
     setOver: (over: string | null) => void
-    hold: () => void
+    hold: (id: string) => void
 }
 
 export const useDragStore = create<DragState>()(set => ({
     drag: null,
     over: null,
     isHeld: false,
-    set: drag => set(drag ? { drag } : { drag: null, over: null, isHeld: false }),
+    heldId: null,
+    set: drag => set(drag ? { drag } : { drag: null, over: null, isHeld: false, heldId: null }),
     setOver: over => set({ over }),
-    hold: () => set({ isHeld: true }),
+    hold: heldId => set({ isHeld: true, heldId }),
 }))
 
 // A finger that drags would scroll the list too. The web scrolls with a wheel during a drag, so it keeps its scroll
 export const useIsListHeld = () => useDragStore(s => s.isHeld) && Platform.OS !== 'web'
+
+// For the type of a row (`held-type.ts`). The web has no use for it: the pointer of a drag is the window's
+export const useHeldRowId = () => {
+    const heldId = useDragStore(s => s.heldId)
+    return Platform.OS === 'web' ? null : heldId
+}
