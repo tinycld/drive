@@ -313,6 +313,32 @@ describe('a write of `drive.moveTree`', () => {
         expect(rightsOf(grant.id)).toBe(before)
     })
 
+    // The rights of an attached item come from its document, so its move takes no row
+    test('does not count the rows of an attached folder that moves', async () => {
+        const alice = await clients.signIn('member')
+        const bob = await clients.signIn('member')
+        const doc = await make(alice, { is_folder: false })
+        // A row that the new folder does not have
+        await insert(alice, SHARES, { id: newId(), item: doc.id, user: bob.id, role: 'editor' })
+        const attached = await make(alice, { attached_to: doc.id })
+        const to = await make(alice)
+        fill({
+            folder: attached,
+            count: MOST_SHARED_IN_A_TREE_MOVE + 1,
+            owner: alice,
+            grant: null,
+            reader: bob,
+        })
+        await expect(call(alice, [attached.id], 'move')).resolves.toEqual({ written: 0 })
+        await expect(
+            alice.connection.call('drive.moveTree', {
+                items: [attached.id],
+                write: 'move',
+                parent: to.id,
+            })
+        ).resolves.toEqual({ written: 1 })
+    })
+
     test('puts a folder in the trash at its bound', async () => {
         const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TREE_TRASH)
         await call(alice, [inner.id], 'trash')

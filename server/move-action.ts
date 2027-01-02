@@ -8,7 +8,7 @@ import { MOST_SHARED_IN_A_TREE_MOVE } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { checkWrite } from './access-rows'
-import { countLost, ownerOfTree, takeRights, tooMany } from './tree'
+import { countLost, ownerOfRows, takeRights, tooMany } from './tree'
 
 const ITEMS = 'drive/items'
 const FIELDS = [
@@ -58,8 +58,8 @@ async function move(tx: Tx, userId: string, itemId: string, parent: string, rule
     await checkWrite(tx, userId, item, parent)
     // The write below has full authority, and the hooks may give it no bound
     const owners = {
-        before: await ownerOfTree(tx, item.parent, item.owner),
-        after: await ownerOfTree(tx, parent, item.owner),
+        before: await ownerOfRows(tx, item.parent, item.owner),
+        after: await ownerOfRows(tx, parent, item.owner),
     }
     // As `drive.moveTree`: the rows go in this transaction and not in the hook, so the bound is that of the function
     const most = MOST_SHARED_IN_A_TREE_MOVE

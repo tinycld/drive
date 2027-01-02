@@ -52,6 +52,17 @@ function database(sql: string) {
     }
 }
 
+function found(sql: string) {
+    const [path] = globSync('*/db/data.sqlite', { cwd: temporary })
+    const db = new DatabaseSync(join(temporary, String(path)))
+    try {
+        db.exec('PRAGMA busy_timeout = 20000')
+        return db.prepare(sql).all()
+    } finally {
+        db.close()
+    }
+}
+
 const member = () => clients.signIn('member')
 
 const itemOf = (owner: SignedInClient, values: Row = {}): Row & { id: string } => ({
@@ -278,6 +289,42 @@ describe('the action that moves a file', () => {
         await server.jobs.drain({ withinMs: 172_800_000 })
         return { run: await runOf(alice, rule), folder, team, out }
     }
+
+    // The rows must be right at the commit, with no help of a job that comes later
+    test('into a folder attached to a document keeps the rows of the normal write', async () => {
+        const alice = await member()
+        const carol = await member()
+        const top = await makeFolder(carol)
+        await share(carol, top, alice)
+        const doc = await make(alice, { parent: top.id })
+        const target = await makeFolder(alice, { attached_to: doc.id })
+        const rule = await moveRule(alice, target)
+        const tree = async (name: string) => {
+            const folder = await makeFolder(alice, { name, parent: top.id })
+            const below = await make(alice, { parent: folder.id })
+            return { folder, below }
+        }
+        await server.jobs.idle()
+        database(`CREATE TRIGGER later_spread AFTER INSERT ON _jobs
+            WHEN NEW.name IN ('drive.spread-tree', 'drive.mark-tree')
+            BEGIN UPDATE _jobs SET run_at = run_at + 86400000 WHERE id = NEW.id; END`)
+        const single = await tree(`Single ${newId()}`)
+        const ofRule = await tree(rule.name)
+        // The items below get their rows of the create at once. The rule runs as a job
+        expect(await runOf(alice, rule)).toMatchObject({ status: 'ok' })
+        await alice.connection.write([
+            { op: 'update', collection: ITEMS, id: single.folder.id, set: { parent: target.id } },
+        ])
+        const grants = (item: { id: string }) => [
+            ...found(`SELECT user, role, can_write, hidden FROM drive_access
+                WHERE item = '${item.id}' ORDER BY user`),
+        ]
+        const [folder, below] = [grants(ofRule.folder), grants(ofRule.below)]
+        database('DROP TRIGGER later_spread')
+        expect(await parentOf(ofRule.folder)).toBe(target.id)
+        expect(folder).toEqual(grants(single.folder))
+        expect(below).toEqual(grants(single.below))
+    })
 
     // The write of the action has full authority, which has no bound of its own. The action takes the rows away in its
     // transaction, so its bound is that of `drive.moveTree`

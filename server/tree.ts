@@ -114,6 +114,22 @@ export async function placeOf(
 }
 
 /**
+ * What the item `source` and all above it say about an item in it, or attached to it. An attached folder is in the tree
+ * of its document. Each write of rows takes the owner of the tree from here.
+ */
+export const placeAbove = (db: Pick<Tx, 'sql'>, source: string) =>
+    placeOf(db, source, { viaDocument: true })
+
+/** The owner whose row the items of the folder `parent` hold: in the root, the owner of the item. */
+export async function ownerOfRows(
+    db: Pick<Tx, 'sql'>,
+    parent: string | null | undefined,
+    own: string
+) {
+    return parent ? ((await placeAbove(db, parent)).owner ?? own) : own
+}
+
+/**
  * The place of a written item. The walk starts above it: the deepest item that a folder can hold has one step more than
  * the limit of a walk.
  */
@@ -127,7 +143,7 @@ export async function placeOfWritten(
 ): Promise<Place> {
     const source = item.attached_to || item.parent
     const above = source
-        ? await placeOf(db, source, { viaDocument: true })
+        ? await placeAbove(db, source)
         : { owner: item.owner ?? null, trashRoot: null }
     const isOwnRoot = Boolean(item.trashed_at) && !item.trashed_root
     return isOwnRoot ? { ...above, trashRoot: item.id } : above
@@ -207,7 +223,10 @@ export async function insertRights(db: Tx, rows: readonly Row[]) {
         FROM json_each(${values})`
 }
 
-/** The owner of the tree that holds the items of the folder `parent`: in the root, the owner of the item. */
+/**
+ * The owner of the folders that hold `parent`, for the check of who may move an item where (`keepInTree`): in the root,
+ * the owner of the item. The rows take `ownerOfRows`, which goes through a document.
+ */
 export async function ownerOfTree(
     db: Pick<Tx, 'sql'>,
     parent: string | null | undefined,

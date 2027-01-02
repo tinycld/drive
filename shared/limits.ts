@@ -41,6 +41,8 @@ export const MOST_SHARED_IN_A_ROLE_CHANGE = 2_000
 //                                                  hooks of the commit
 //   folders with something in them                 shared 1 time 100 passed, 10 times 50; at 25 the call stays
 //                                                  near 300 ms
+//   rows that a move gives                         not counted: 75 files into a folder with 10 and 50 shares passed;
+//                                                  with 200 they did not (with the full limits they did)
 // The writer is held for the time of the call, and each other write of the server waits for it. So a bound is where that
 // time stays near 300 ms, not where the transaction ends. The costs add: a list has one budget, in which each item
 // counts as rows, and the one that counts most is free

@@ -21,6 +21,7 @@ import {
     hideTree,
     insertRights,
     isInTrash,
+    ownerOfRows,
     ownerOfTree,
     type Place,
     placeOf,
@@ -334,14 +335,17 @@ interface Write {
  */
 async function ownerBefore(db: Tx, parent: string, { oldParents }: Write, own: string) {
     // The one moved item is not above its old folder
-    if (oldParents.size <= 1) return ownerOfTree(db, parent, own)
+    if (oldParents.size <= 1) return ownerOfRows(db, parent, own)
     const seen = new Set<string>()
     let id = parent
     while (!seen.has(id)) {
         seen.add(id)
-        const folder = await db.get('drive/items', id, { fields: ['owner', 'parent'] as const })
+        const fields = ['owner', 'parent', 'attached_to'] as const
+        const folder = await db.get('drive/items', id, { fields })
         if (folder === null) break
-        const above = oldParents.has(id) ? oldParents.get(id) : folder.parent
+        // As `placeAbove`: an attached item is in the tree of its document
+        const above =
+            folder.attached_to || (oldParents.has(id) ? oldParents.get(id) : folder.parent)
         if (!above) return folder.owner
         id = above
     }

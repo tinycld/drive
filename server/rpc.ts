@@ -150,8 +150,9 @@ export const countSharedRows = rpc.define(
 )
 
 const treeArgs = z.object({
-    // The bound of `tree-write.ts` gives the text of the refusal
-    items: z.array(id).min(1).max(10_000),
+    // No `max`: the bound of `tree-write.ts` gives the text of the refusal, and the server bounds the size of a call
+    // (`writes.maxChangeBytes`)
+    items: z.array(id).min(1),
     write: z.enum(['move', 'trash']),
     parent: id.nullable().optional(),
 })

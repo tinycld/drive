@@ -19,7 +19,7 @@ import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
 import { followNow } from './access-rows'
 import { countLeavesLost, countLeavesShown, itemsOf, type ListItem, leavesOf } from './leaves'
-import { countLost, countShown, ownerOfTree, tooMany } from './tree'
+import { countLost, countShown, ownerOfRows, tooMany } from './tree'
 
 const ITEMS = 'drive/items'
 
@@ -36,10 +36,15 @@ const isInTrashByItself = (item: ListItem) => Boolean(item.trashed_at) && !item.
 
 /** The trash hides the rows of a person who could write the item, and who can have moved it there just now. */
 async function hadWrite(tx: Tx, userId: string, itemId: string) {
+    const account = await tx.get('users', userId, { fields: ['role'] as const })
+    // As `roleOn`: a guest gets nothing from a group
+    const ofGroups = account?.role === 'guest' ? 0 : 1
     // Raw SQL: it only reads
     const found = await tx.sql`SELECT 1 AS found FROM drive_access
         WHERE item = ${itemId} AND can_write = 1 AND hidden = 1 AND (
-            user = ${userId} OR group_id IN (SELECT group_id FROM group_members WHERE user = ${userId})
+            user = ${userId} OR (${ofGroups} = 1 AND group_id IN (
+                SELECT group_id FROM group_members WHERE user = ${userId}
+            ))
         ) LIMIT 1`
     return found.length > 0
 }
@@ -78,7 +83,7 @@ async function ownersBefore(tx: Tx, items: readonly ListItem[]) {
     const owners = new Map<string, string>()
     for (const item of items) {
         const known = item.parent ? ofFolder.get(item.parent) : item.owner
-        const owner = known ?? (await ownerOfTree(tx, item.parent, item.owner))
+        const owner = known ?? (await ownerOfRows(tx, item.parent, item.owner))
         if (item.parent) ofFolder.set(item.parent, owner)
         owners.set(item.id, owner)
     }
@@ -109,10 +114,11 @@ async function boundMove(
     const done = new Set(leaves.map(item => item.id))
     for (const item of items) {
         if (lost > most) break
-        if (done.has(item.id)) continue
+        // The rights of an attached item come from its document, so its move takes no row
+        if (done.has(item.id) || item.attached_to) continue
         const owners = {
             before: String(befores.get(item.id)),
-            after: await ownerOfTree(tx, parent, item.owner),
+            after: await ownerOfRows(tx, parent, item.owner),
         }
         lost += await countLost(tx, item.id, parent, owners, most - lost + 1)
     }

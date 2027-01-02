@@ -13,6 +13,7 @@ import {
     testClients,
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+import { tooManyItems } from '../shared/limits'
 
 const ITEMS = 'drive/items'
 
@@ -274,6 +275,146 @@ describe('a list of files and folders', () => {
     })
 })
 
+/** The rows of the items, with the names of `names` for ids, so that two set-ups compare. */
+function grantsOf(items: readonly { id: string }[], names: ReadonlyMap<unknown, string>) {
+    return items.map(item =>
+        rows(
+            `SELECT a.user, a.group_id, a.role, a.can_write, a.hidden, s.item AS shared FROM drive_access AS a
+                LEFT JOIN drive_shares AS s ON s.id = a.share WHERE a.item = '${item.id}'`
+        )
+            .map(row =>
+                [
+                    names.get(item.id),
+                    names.get(row.user) ?? String(row.group_id),
+                    row.role,
+                    row.can_write,
+                    row.hidden,
+                    row.shared ? names.get(row.shared) : 'tree',
+                ].join(' ')
+            )
+            .sort()
+    )
+}
+
+/** A folder attached to a document of Carol's tree, which Alice can write. */
+async function attachedFolder() {
+    const alice = await clients.signIn('member')
+    const carol = await clients.signIn('member')
+    const top = await make(carol)
+    await share(carol, top, alice)
+    const doc = await make(alice, { parent: top.id, is_folder: false })
+    const target = await make(alice, { attached_to: doc.id })
+    return { alice, carol, top, target }
+}
+
+// The owner of the tree of such a folder is that of its document
+describe('a folder that is attached to a document', () => {
+    /** Items of each kind that one list can have, and that go to the attached folder. */
+    async function mixed() {
+        const { alice, carol, top, target } = await attachedFolder()
+        const bob = await clients.signIn('member')
+        const dave = await clients.signIn('member')
+        const root = await make(alice)
+        await share(alice, root, bob)
+        const own = await make(alice, { is_folder: false })
+        const folder = await make(alice)
+        const inside = await make(alice, { parent: folder.id, is_folder: false })
+        const shared = await make(alice, { is_folder: false })
+        await share(alice, shared, dave)
+        const fromAbove = await make(alice, { parent: root.id, is_folder: false })
+        const ofBob = await make(bob, { parent: root.id, is_folder: false })
+        await server.jobs.idle()
+        const items = { own, folder, shared, fromAbove, ofBob, inside, root, top }
+        const people = { alice, bob, carol, dave }
+        const names = new Map<unknown, string>(
+            Object.entries({ ...items, ...people }).map(([name, { id }]) => [id, name])
+        )
+        const list = [own, folder, shared, fromAbove, ofBob]
+        return { alice, target, list, all: [...list, inside], names }
+    }
+
+    test('gets from a list the rows that single writes give', async () => {
+        const single = await mixed()
+        for (const item of single.list) {
+            await single.alice.connection.write([
+                { op: 'update', collection: ITEMS, id: item.id, set: { parent: single.target.id } },
+            ])
+        }
+        const list = await mixed()
+        await move(list.alice, list.list, list.target)
+        await server.jobs.idle()
+        expect(grantsOf(list.all, list.names)).toEqual(grantsOf(single.all, single.names))
+    })
+
+    test('gives the row of the owner of that tree away when an item leaves it', async () => {
+        const { alice, carol, top, target } = await attachedFolder()
+        const tree = async () => {
+            const folder = await make(alice, { parent: target.id })
+            const below = await make(alice, { parent: folder.id, is_folder: false })
+            return { folder, below }
+        }
+        const single = await tree()
+        const list = await tree()
+        await server.jobs.idle()
+        // With no share of the tree, only the row of its owner says where the items are
+        const [grant] = rows(`SELECT id FROM drive_shares WHERE item = '${top.id}'`)
+        await carol.connection.write([
+            { op: 'delete', collection: 'drive/shares', id: String(grant?.id) },
+        ])
+        expect(rightsOf(carol, single.folder, single.below)).toEqual([[0], [0]])
+        await alice.connection.write([
+            { op: 'update', collection: ITEMS, id: single.folder.id, set: { parent: null } },
+        ])
+        await move(alice, [list.folder], null)
+        for (const { folder, below } of [single, list]) {
+            expect(rightsOf(carol, folder, below)).toEqual([[], []])
+        }
+    })
+})
+
+describe('a guest', () => {
+    // A guest gets nothing from a group, also not the silent answer of a repeat
+    test('is refused for an item that a group of theirs could write, after it went to the trash', async () => {
+        const manager = await clients.signIn('owner')
+        const alice = await clients.signIn('member')
+        const guest = await clients.signIn('guest')
+        const group = await insert(manager, 'user_groups', { id: newId(), name: `Crew ${newId()}` })
+        database(db =>
+            db
+                .prepare('INSERT INTO group_members (id, group_id, user) VALUES (?, ?, ?)')
+                .run(newId(), String(group.id), guest.id)
+        )
+        await insert(manager, 'core/org_pkg_access', {
+            id: newId(),
+            user: guest.id,
+            pkg: 'drive',
+            access: 'full',
+        })
+        const folder = await make(alice)
+        await insert(alice, 'drive/shares', {
+            id: newId(),
+            item: folder.id,
+            group_id: group.id,
+            role: 'editor',
+        })
+        const item = await make(alice, { parent: folder.id })
+        await server.jobs.idle()
+        await trash(alice, [item])
+        await expect(trash(guest, [item])).rejects.toMatchObject({ reason: 'no_such_item' })
+    })
+})
+
+describe('a list that is too long', () => {
+    test('of any length is refused with the text of the app', async () => {
+        const alice = await clients.signIn('member')
+        const ids = Array.from({ length: 10_001 }, () => ({ id: newId() }))
+        await expect(trash(alice, ids)).rejects.toMatchObject({
+            reason: 'too_many_items',
+            message: tooManyItems,
+        })
+    })
+})
+
 describe('a person with no right', () => {
     const noItem = { code: 'rejected', reason: 'no_such_item' }
 
@@ -342,6 +483,7 @@ describe('a failure in the middle', () => {
             move(alice, [one, two], null)
         )
         expect(state()).toBe(before)
+        expect(marks()).toEqual([])
     })
 
     test('of the hiding of the rights changes nothing', async () => {

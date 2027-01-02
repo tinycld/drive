@@ -285,7 +285,7 @@ const item_texts = collection({
     rules: { read: row => and(canReadItem(row.item), mayReadPackage('drive')) },
 })
 
-// Only `server/prepared.ts` writes it, and only inside one transaction: the row says that the work of one write of an
+// Only `server/access-rows.ts` writes it, and only inside one transaction: the row says that the work of one write of an
 // item is done, and the hook of the commit deletes it. No rule, so no client reads or writes it. A table and not a field
 // of the item: sync sends each field of a row, and a field stays until a second write of the item
 const tree_marks = collection({
