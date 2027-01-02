@@ -9,7 +9,16 @@ import {
     signOut,
     test,
 } from '@tinycld/core/e2e-helpers'
-import { chooseFiles, heading, item, makeFolder, openDriveAs, openItem, textFile } from './helpers'
+import {
+    chooseAction,
+    chooseFiles,
+    heading,
+    item,
+    makeFolder,
+    openDriveAs,
+    openItem,
+    textFile,
+} from './helpers'
 import { addAddress, chooseRole, done, openShare } from './share-steps'
 
 const destination = (page: Page) =>
@@ -92,6 +101,30 @@ test('a rule can watch a read-only folder, and its action cannot take it', async
     await pickFolder(page, destination(page), 'Inbox')
     await page.getByTestId('rule-builder-save').click()
     await expect(page.getByTestId('rule-builder')).toHaveCount(0)
+})
+
+test('the picker does not list a folder inside a folder in the trash', async ({
+    page,
+    newMember,
+}) => {
+    await openDriveAs(page, await newMember())
+    await makeFolder(page, 'Outer')
+    await openItem(page, 'Outer')
+    await makeFolder(page, 'Inner')
+    await expect(item(page, 'Inner')).toBeVisible()
+    await clickSidebarItem(page, 'My Files')
+    await chooseAction(page, 'Outer', 'Move to trash')
+    await expect(item(page, 'Outer')).toHaveCount(0)
+
+    await newRule(page, 'Into the trash')
+    await page.getByTestId('condition-field-option-name').click()
+    await page.getByRole('textbox', { name: 'Condition value' }).fill('invoice')
+    await addMove(page)
+    await destination(page).click()
+    await page.getByRole('textbox', { name: 'Search' }).fill('Inner')
+    // The search is done before the count says anything
+    await expect(page.getByText('No name has a word that starts with this text')).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: /^Inner/ })).toHaveCount(0)
 })
 
 test('the rules help topic of drive is searchable and renders', async ({ page }) => {

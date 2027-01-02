@@ -6,6 +6,7 @@ import type { ActionContext } from '@tinycld/core/server/automation/registry'
 import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import { MOST_SHARED_IN_A_TREE_MOVE } from '@tinycld/drive/shared/limits'
 import { canWrite } from '@tinycld/drive/shared/roles'
+import { foldersToCheck } from '@tinycld/drive/shared/rule-folders'
 import { roleOn } from './access'
 import { checkWrite } from './access-rows'
 import { countLost, isInTrash, ownerOfRows, takeRights, tooMany } from './tree'
@@ -106,41 +107,17 @@ export async function mayMoveInto(folderId: string, { owner }: ActionContext) {
     return role !== null && canWrite(role)
 }
 
-const MOVE_REF = 'drive:move-to-folder'
-
-interface StoredAction {
-    uid: string
-    ref: string
-    params?: { parent?: string }
-}
-
-const actionsOf = (rule: { actions?: unknown } | null) =>
-    (Array.isArray(rule?.actions) ? rule.actions : []) as StoredAction[]
-
 /**
  * Refuses a rule that a person saves with a folder that its run refuses. Core only checks that the person reads the
  * folder, and cannot call `mayMoveInto` here: its `db` has no authority in a hook.
  */
 export async function checkFoldersOfSave({ changes, user, db }: BeforeCommitContext<'core/rules'>) {
     if (user === null) return
-    for (const { record, old } of changes) {
-        if (record === null) continue
-        // The kept folder is checked too when the rule goes on again, or goes to the person who changes a rule of the
-        // organization. A save that turns it off always passes
-        const isAsked =
-            old !== null && record.enabled && (!old.enabled || record.owner !== old.owner)
-        const before = actionsOf(old)
-        for (const [index, { uid, ref, params }] of actionsOf(record).entries()) {
-            const folder = String(params?.parent ?? '')
-            if (ref !== MOVE_REF || folder === '') continue
-            const kept = before.find(action => action.uid === uid && action.ref === ref)
-            // A folder that is lost later must not stop a rename
-            if (!isAsked && kept?.params?.parent === folder) continue
-            const role = await roleOn(db, { id: record.owner }, folder)
-            if (role !== null && canWrite(role) && !(await isInTrash(db, folder))) continue
-            throw reject('record_unavailable', 'You cannot put files into this folder.', {
-                field: `actions.${index}.params.parent`,
-            })
-        }
+    for (const { owner, folder, index } of foldersToCheck(changes)) {
+        const role = await roleOn(db, { id: owner }, folder)
+        if (role !== null && canWrite(role) && !(await isInTrash(db, folder))) continue
+        throw reject('record_unavailable', 'You cannot put files into this folder.', {
+            field: `actions.${index}.params.parent`,
+        })
     }
 }
