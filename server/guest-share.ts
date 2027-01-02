@@ -1,6 +1,6 @@
 // What a share gives a guest for whom no admin set a level of drive. Each write that such a guest can do asks here. Only
-// a row of `drive/access` counts: an item that the guest owns from an earlier time, as a member, is not shared with them.
-// It has no hook, and from `ferrobase:server` it imports only types, so `version-calls.ts` can import it
+// a row of `drive/access` of a share counts. An item that the guest owns from an earlier time, as a member, is not shared
+// with them, and nor is the row of the owner of a tree, which each item in the tree has. It has no hook, and from `ferrobase:server` it imports only types, so `version-calls.ts` can import it
 import type { ReadDb } from 'ferrobase:server'
 import type { ShareCheck, ShareChecks } from '@tinycld/core/server/pkgaccess'
 
@@ -16,6 +16,7 @@ async function hasAccess(
         where: {
             item: { _eq: item },
             user: { _eq: userId },
+            share: { _is_null: false },
             ...(write && { can_write: { _eq: true } }),
             ...(!hiddenToo && { hidden: { _eq: false } }),
         },

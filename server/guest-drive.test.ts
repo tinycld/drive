@@ -300,6 +300,175 @@ test('a guest writes nothing on an item that they own and nobody shared', async 
         () => insert(s.person, ITEMS, newItem(s.person, { attached_to: s.file.id })),
     ]
     for (const write of writes) await expect(write()).rejects.toMatchObject(NOTHING)
+    const own = await itemRow(s.person, s.file.id)
+    expect((await s.person.fetch(`/api/files/${own?.file}`)).status).toBe(200)
+})
+
+// A person who was a member and is a guest now owns items from that time. No screen changes a role here
+const giveTo = (user: { id: string }, item: string) =>
+    database(db => db.prepare('UPDATE drive_items SET owner = ? WHERE id = ?').run(user.id, item))
+
+const giveTree = (user: { id: string }, item: string, from: { id: string }) => {
+    giveTo(user, item)
+    database(db =>
+        db
+            .prepare('UPDATE drive_access SET user = ? WHERE user = ? AND share IS NULL')
+            .run(user.id, from.id)
+    )
+}
+
+const starOf = (user: SignedInClient, item: string) => ({
+    id: newId(),
+    item,
+    user: user.id,
+    is_starred: true,
+})
+
+test('a guest who owns a tree writes no item of another person in it', async () => {
+    const bob = await member()
+    const carol = await member()
+    const person = await guest()
+    const top = await folder(bob, 'Top')
+    await share(bob, top, { user: carol.id, role: 'editor' })
+    await server.jobs.idle()
+    const sub = await folder(carol, 'Sub', { parent: top.id })
+    const file = await textFile(carol, 'Hers.txt', { parent: sub.id })
+    await server.jobs.idle()
+    giveTree(person, top.id, bob)
+    const made = newItem(person, { parent: sub.id })
+    const writes = [
+        () => update(person, ITEMS, file.id, { name: 'Mine.txt' }),
+        () => insert(person, ITEMS, made),
+        () => call(person, 'drive.moveTree', { items: [file.id], write: 'trash' }),
+        () => call(person, 'drive.snapshot', { item: file.id }),
+        () => call(person, 'drive.countShared', { item: file.id, write: 'trash' }),
+        () => insert(person, 'drive/item_state', starOf(person, file.id)),
+    ]
+    for (const write of writes) await expect(write()).rejects.toMatchObject(NOTHING)
+    const client = await computer(person)
+    for (const [method, path] of [
+        ['PUT', 'Top/Sub/Hers.txt'],
+        ['MKCOL', 'Top/Sub/New'],
+        ['DELETE', 'Top/Sub/Hers.txt'],
+    ] as const) {
+        expect([403, 404, 409], method).toContain(await client(method, path, { body: 'x' }))
+    }
+    expect(stored(file.id)).toMatchObject({ name: 'Hers.txt', trashed_at: null })
+    expect(stored(made.id)).toBeUndefined()
+})
+
+test('a guest moves an own item only to a folder with an editor share', async () => {
+    const s = await shared('editor')
+    const own = await folder(s.alice, 'Own')
+    await server.jobs.idle()
+    giveTree(s.person, own.id, s.alice)
+    giveTo(s.person, s.file.id)
+    for (const parent of [null, own.id]) {
+        const writes = [
+            () => update(s.person, ITEMS, s.file.id, { parent }),
+            () => call(s.person, 'drive.moveTree', { items: [s.file.id], write: 'move', parent }),
+        ]
+        for (const write of writes) await expect(write()).rejects.toMatchObject(NOTHING)
+    }
+    const client = await computer(s.person)
+    for (const to of ['Plan.txt', 'Own/Plan.txt']) {
+        const status = await client('MOVE', 'Team/Plan.txt', { to })
+        expect([403, 404, 409], to).toContain(status)
+    }
+    expect(stored(s.file.id)?.parent).toBe(s.team.id)
+    await update(s.person, ITEMS, s.file.id, { parent: s.sub.id })
+    await call(s.person, 'drive.moveTree', {
+        items: [s.file.id],
+        write: 'move',
+        parent: s.team.id,
+    })
+    expect(await client('MOVE', 'Team/Plan.txt', { to: 'Team/Sub/Plan.txt' })).toBe(201)
+    expect(stored(s.file.id)?.parent).toBe(s.sub.id)
+})
+
+const usedBy = (user: { id: string }) =>
+    Number(
+        database(db =>
+            db
+                .prepare('SELECT bytes AS n FROM core_storage_usage WHERE entry = ?')
+                .get(`drive:${user.id}`)
+        )?.n ?? 0
+    )
+
+// A copy that the server did not roll back: its maker lost the share, or is disabled
+test('the job of each night deletes a copy that a guest left, and frees the storage', async () => {
+    const s = await shared('editor')
+    const probe = await make(s.alice, 'Probe.txt')
+    const now = Number((await server.records.get(ITEMS, probe.id))?.created_at)
+    const old = { trashed_at: 1, created_at: now - 24 * 60 * 60_000 - 60_000 }
+    const before = usedBy(s.alice)
+    const ofGuest = { ...old, owner: s.alice.id, created_by: s.person.id }
+    const copy = newItem(s.person, { ...ofGuest, parent: s.team.id, is_folder: true })
+    await server.records.create(ITEMS, copy)
+    const file = await upload(s.alice, 'copied')
+    const child = newItem(s.person, { ...ofGuest, parent: copy.id, file, size: 6 })
+    await server.records.create(ITEMS, child)
+    expect(usedBy(s.alice)).toBe(before + 6)
+    await remove(s.alice, SHARES, String(s.grant?.id))
+
+    await server.cron.run('drive', 'drive.sweep-copies')
+    await server.jobs.idle()
+
+    expect([stored(copy.id), stored(child.id)]).toEqual([undefined, undefined])
+    expect(usedBy(s.alice)).toBe(before)
+})
+
+// The limit is for each person, and the owner of the tree pays for what a guest adds. So a guest has the answer that the
+// owner has
+describe('a full storage', () => {
+    const noRoom = refused('storage_full')
+
+    async function full() {
+        const s = await shared('editor')
+        await setStorage(usedBy(s.alice))
+        return s
+    }
+
+    test('refuses the item of an upload, which counts for nobody before', async () => {
+        const s = await full()
+        try {
+            const file = await upload(s.person, 'more')
+            expect([usedBy(s.person), usedBy(s.alice)]).toEqual([0, usedBy(s.alice)])
+            const row = newItem(s.person, { parent: s.team.id, file, size: 4 })
+            await expect(insert(s.person, ITEMS, row)).rejects.toMatchObject(noRoom)
+        } finally {
+            await setStorage(0)
+        }
+    })
+
+    test('refuses a new version', async () => {
+        const s = await full()
+        try {
+            const file = await upload(s.person, 'many more new words than the file has')
+            const replaced = call(s.person, 'drive.replaceFile', { item: s.file.id, file })
+            await expect(replaced).rejects.toMatchObject(noRoom)
+        } finally {
+            await setStorage(0)
+        }
+    })
+
+    test.each(['guest', 'member'] as const)('answers 507 to a file client of a %s', async who => {
+        const s = await shared('editor')
+        const owner = await computer(s.alice)
+        await owner('MKCOL', 'Team/Two')
+        await owner('PUT', 'Team/Two/a.txt', { body: 'aaaa' })
+        await owner('PUT', 'Team/Two/b.txt', { body: 'bbbb' })
+        await server.jobs.idle()
+        const client = who === 'guest' ? await computer(s.person) : owner
+        await setStorage(usedBy(s.alice))
+        try {
+            expect(await client('PUT', 'Team/New.txt', { body: 'x' })).toBe(507)
+            expect(await client('PUT', 'Team/Plan.txt', { body: 'changed' })).toBe(507)
+            expect(await client('COPY', 'Team/Two', { to: 'Team/Two copy' })).toBe(507)
+        } finally {
+            await setStorage(0)
+        }
+    })
 })
 
 // A file client of a guest, which signs in with an app password

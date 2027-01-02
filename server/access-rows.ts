@@ -11,6 +11,7 @@ import {
 import { mimeOf } from '@tinycld/drive/shared/mime'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { roleOn } from './access'
+import { mayChange } from './guest-share'
 import { hideLeaves, itemsOf, type ListItem, leavesOf, moveLeaves } from './leaves'
 import { freeNameOf } from './names'
 import { hasOwnerRows } from './owner-rows'
@@ -152,12 +153,22 @@ interface Change {
 const isMove = ({ record, old }: Change) => (record.parent || null) !== (old.parent || null)
 const isRestore = ({ record, old }: Change) => Boolean(old.trashed_at) && !record.trashed_at
 
+/**
+ * A guest with no row of a level moves an item only to a folder with an editor share, never to the root, also an item
+ * that they own. Each move of a person comes here: a client write, `drive.moveTree` and a WebDAV MOVE
+ */
+async function requireSharedTarget(db: Tx, userId: string, parent: string | null | undefined) {
+    if ((await packageGrantOf(db, { id: userId }, 'drive')) !== 'shared') return
+    if (!(await mayChange(db, userId, parent))) throw noFolder()
+}
+
 async function checkMove(db: Tx, change: Change) {
     const { record, old, user, byUser } = change
     if (byUser) {
         // With no caller, nothing says who writes
         if (user === null) throw noFolder()
         if (record.parent) await requireFolder(db, user.id, record.parent)
+        await requireSharedTarget(db, user.id, record.parent)
     }
     // For each authority: no code may detach a tree
     if (record.parent) await placeOf(db, record.parent, { moved: record.id })

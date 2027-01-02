@@ -69,6 +69,8 @@ A guest cannot add a file to the top level, share, make a public link, restore f
 
 A file or folder that a guest adds belongs to the owner of the top folder. It counts against the storage of that owner, and the guest cannot add it when that storage is full. When you end the share, the guest also loses access to what the guest added.
 
+A person who was a member and is a guest now can still open and download their own files, but their public links do not open. They change or move such a file only when it is in a folder that is shared with them with **Editor**, and only inside shared folders.
+
 When an admin gives a guest a level of access to Drive, that level applies, as for a member.
 
 ## Shared with me

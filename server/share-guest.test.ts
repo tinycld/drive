@@ -382,6 +382,28 @@ describe('a guest by code', () => {
         expect(sharesOf(other.user.id)).toMatchObject([{ role: 'editor' }])
     })
 
+    // A person who was a member and is a guest now can own the item. No screen changes a role or an owner here
+    test('a guest who owns the item signs in and gets no share of it', async () => {
+        const { file, token } = await linked('editor')
+        const email = address()
+        const guest = await signedIn((await linked()).token, email)
+        database(db =>
+            db.prepare('UPDATE drive_items SET owner = ? WHERE id = ?').run(guest.user.id, file.id)
+        )
+
+        const answer = await signedIn(token, email)
+
+        expect(answer.user.id).toBe(guest.user.id)
+        expect(sharesOf(guest.user.id).map(share => share.item)).not.toContain(file.id)
+        // The own link of a guest is closed, so nobody signs in there
+        database(db =>
+            db
+                .prepare('UPDATE drive_share_links SET owner = ? WHERE item = ?')
+                .run(guest.user.id, file.id)
+        )
+        expect((await open(token)).status).toBe(410)
+    })
+
     test('the close and the end of a link keep the share, and give no new one', async () => {
         const { owner, file, link, token } = await linked()
         const guest = await signedIn(token, address())

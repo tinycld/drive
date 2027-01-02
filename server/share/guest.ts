@@ -247,7 +247,9 @@ async function signInGuest(
     if (account?.disabled !== false) return invalidCode()
     const item = await db.get('drive/items', link.target, { fields: ['owner'] as const })
     if (item === null) return notFound()
-    const raised = await raiseShare(db, link.target, user.id, role)
+    // The owner of the item, from a time as a member, gets the session and no share: nobody has a share of an own item
+    const isOwn = item.owner === user.id
+    const raised = isOwn ? { isShared: true } : await raiseShare(db, link.target, user.id, role)
     if (raised instanceof Response) return raised
     const session = await startSession(ctx, user.id)
     if (session instanceof Response) return session
