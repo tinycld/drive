@@ -2,13 +2,14 @@ import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import type { DriveItem } from '../../hooks/use-items'
 import { useRow } from '../../hooks/use-row'
+import { useRowActions } from '../../hooks/use-row-actions'
 import type { RowList } from '../../hooks/use-row-list'
 import { GRID_CELL } from '../../lib/grid-cell'
+import { labelOf } from '../../lib/row-access'
 import { Receiving } from '../dnd/Receiving'
 import { ItemContextMenu, MoreButton } from './ItemMenu'
 import { ItemThumb } from './ItemThumb'
 import { SharedMark, StarButton } from './RowButtons'
-import { textsOf } from './row-texts'
 
 interface Props {
     item: DriveItem
@@ -18,14 +19,16 @@ interface Props {
 }
 
 export const GridCard = memo(function GridCard({ item, list, isShared, isStarred }: Props) {
-    const texts = textsOf(item, list)
     const row = useRow(item, list)
+    const actions = useRowActions(item, list, isStarred)
+    const label = labelOf(item.name, isShared && 'Shared')
     return (
         <ItemContextMenu item={item} list={list} isStarred={isStarred}>
             <Pressable
                 testID={`drive-item-${item.name}`}
-                accessibilityLabel={texts.label}
+                accessibilityLabel={label}
                 {...row.props}
+                {...actions.a11y}
                 className={`h-[168px] gap-1.5 rounded-xl border border-border p-2 ${row.tone}`}
             >
                 <Receiving isVisible={row.isReceiving} />
@@ -45,12 +48,12 @@ export const GridCard = memo(function GridCard({ item, list, isShared, isStarred
                     </Text>
                     <SharedMark isVisible={isShared} />
                     <StarButton
-                        isVisible={list.canWrite && !list.isTrash && !list.unstarrable.has(item.id)}
+                        isVisible={actions.canStar}
                         name={item.name}
                         isStarred={isStarred}
                         onPress={() => list.toggleStar(item.id)}
                     />
-                    <MoreButton item={item} list={list} isStarred={isStarred} />
+                    <MoreButton item={item} list={list} isStarred={isStarred} {...actions.menu} />
                 </View>
             </Pressable>
         </ItemContextMenu>

@@ -27,3 +27,14 @@ test('the button of a phone uploads a file', async ({ page, newMember }) => {
     await chooseFiles(page, [textFile('from-phone.txt')])
     await expect(item(page, 'from-phone.txt')).toBeVisible()
 })
+
+// A card of a phone has no column of the owner
+test('the name of a card says only what it shows', async ({ page, newMember }) => {
+    const member = await newMember()
+    await loginAs(page, member.email, member.password)
+    await navigateToPackage(page, 'drive', { waitFor: heading(page, 'My Files') })
+    await chooseFiles(page, [textFile('said.txt')])
+    await expect(item(page, 'said.txt')).toBeVisible()
+    await expect(item(page, 'said.txt')).not.toHaveAccessibleName(/\bme\b/)
+    await expect(item(page, 'said.txt')).toHaveAccessibleName(/^said\.txt /)
+})
