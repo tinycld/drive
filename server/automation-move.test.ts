@@ -134,8 +134,8 @@ describe('the action that moves a file', () => {
         const entries = (await rows(manager, 'core/audit_logs')).filter(
             row => row.resource_id === file.id && row.verb === 'updated'
         )
-        expect(entries.map(row => [row.actor, row.metadata])).toEqual([
-            [alice.id, { rule: rule.id }],
+        expect(entries.map(row => [row.actor, row.via, row.metadata])).toEqual([
+            [alice.id, 'rule', { rule: rule.id }],
         ])
     })
 

@@ -68,14 +68,15 @@ async function move(tx: Tx, userId: string, itemId: string, parent: string, rule
     // The hook gives `updated` only to the write of a person
     await tx.update(ITEMS, itemId, { parent, updated: Date.now() })
     await takeRights(tx, itemId, parent, owners, null)
-    // The hook of the log writes nothing here: it gets no user either. No key: the transaction runs one time
+    // The hook of the log writes nothing here: this is no write of `ctx.write`, which has no full authority for the rows
+    // of the tree. So this is the one entry of the move. No key: the transaction runs one time
     await auditEvent(tx, {
         key: null,
         verb: 'updated',
         resourceType: ITEMS,
         resourceId: itemId,
         actor: userId,
-        via: null,
+        via: 'rule',
         metadata: { rule: ruleId },
     })
 }
