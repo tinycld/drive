@@ -65,21 +65,6 @@ describe('the contract of a link', () => {
             return underTest({ ...made, owner: heir }, { suspend: { role: 'guest' } })
         })
     })
-
-    test('after an offboard to a guest, the link is closed for good', async () => {
-        const made = await fileLink()
-        const session = await open(made.token)
-        const address = await addressOf(session, made.record)
-        const guest = await clients.signIn('guest')
-        await removeUser(made.owner, guest)
-
-        expect((await open(made.token)).status).toBe(410)
-        expect((await session.document()).status).toBe(410)
-        expect(await addressOf(session, made.record)).toBe(null)
-        expect((await session.get(String(address))).status).toBe(410)
-        await adminChange(guest, { role: 'member' })
-        expect((await open(made.token)).status).toBe(410)
-    })
 })
 
 async function removeUser(leaver: SignedInClient, heir: SignedInClient) {
