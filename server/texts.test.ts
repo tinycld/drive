@@ -50,7 +50,11 @@ async function upload(user: SignedInClient, body: string | Uint8Array): Promise<
 }
 
 // As a client sends them with an upload
-const TYPES: Record<string, string> = { txt: 'text/plain', pdf: 'application/pdf' }
+const TYPES: Record<string, string> = {
+    txt: 'text/plain',
+    pdf: 'application/pdf',
+    xhtml: 'application/xhtml+xml',
+}
 
 /** A new item with this content, after its jobs. */
 async function fileItem(owner: SignedInClient, name: string, body: string | Uint8Array) {
@@ -89,6 +93,18 @@ describe('the words of a file', () => {
             body: 'a walrus in a hat',
             file: (await itemNow(alice, plain)).file,
         })
+    })
+
+    test('the words of an XHTML page have no markup', async () => {
+        const alice = await member()
+        const page = await fileItem(
+            alice,
+            'a.xhtml',
+            '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><p class="lead">a walrus</p></body></html>'
+        )
+        const body = String((await textOf(alice, page))?.body)
+        expect(body).toContain('a walrus')
+        expect(body).not.toMatch(/[<>]|class=|xmlns/)
     })
 
     // Each write of an item moves its version, and a WebDAV MOVE gives up on a row that moved two times (G240). The

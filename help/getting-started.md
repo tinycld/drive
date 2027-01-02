@@ -7,30 +7,21 @@ order: 10
 
 ## What Drive is
 
-Drive is your file storage. Every file you upload — documents, spreadsheets, images, videos, archives — lives here. From Drive you can share files with other people, restore old versions, find things by full-text search, and even mount the whole thing as a [network folder](help://drive:webdav) on your computer.
-
-Drive is also the storage layer for other packages. When you create a workbook in Calc, it's stored as a `.xlsx` file in Drive — the file *is* the spreadsheet.
+Drive is your file storage. From Drive you share files with other people, restore old versions, find files by name, and connect your computer to Drive as a [network folder](help://drive:webdav). Other apps can keep their documents in Drive.
 
 ## The sidebar sections
 
-The Drive sidebar groups files by how you got to them:
+- **My Files** — your own files and folders. The folder tree opens below it.
+- **Shared with me** — what other people share with you. See [Sharing](help://drive:sharing).
+- **Recent** — the 20 files that changed last, newest first.
+- **Starred** — what you marked with a star. See [Files](help://drive:files).
+- **Trash** — your items that you moved to the trash. See [Trash](help://drive:trash).
 
-- **My Files** — files you've uploaded or created on this server. The folder tree below this entry expands to show your folder hierarchy.
-- **Shared with me** — files other people have given you access to. See [Sharing](help://drive:sharing).
-- **Recent** — files you've opened recently, most recent first.
-- **Starred** — files you've starred for quick access. See [Files](help://drive:files).
-- **Trash** — soft-deleted files. They stay here until you delete them permanently. See [Trash](help://drive:trash).
-
-A storage bar at the bottom shows how much of your quota you've used.
+The line at the bottom shows how much storage you use in all apps. It has a bar when your account has a limit.
 
 ## Two ways to view files
 
-The toolbar has a **List / Grid** toggle:
-
-- **List** view shows one file per row with name, owner, modified date, and size.
-- **Grid** view shows thumbnails — useful when you're scanning images, PDFs, or videos.
-
-Your view preference is remembered per device.
+The buttons above the list change between [List and Grid](help://drive:views-and-selection).
 
 ## Where to go next
 

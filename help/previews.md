@@ -32,11 +32,11 @@ The preview opens above Drive.
 
 ## Save a file of another app to Drive
 
-To keep a file of another app, such as a mail attachment, open its preview and select **Save to Drive**. Choose a folder, then **Save here**. **Cancel** ends a save that runs. The button is there when you have full access to Drive. A file that is in Drive already does not have it.
+To keep a file of another app, such as a mail attachment, open its preview and select **Save to Drive**. Choose a folder, then **Save here**. **Cancel** ends a save that runs. The button is there when you can add files to Drive. A guest saves only into a folder that is shared with the guest as **Editor**. A file that is in Drive already does not have the button.
 
 ## Thumbnails
 
-In Grid view, every file shows a thumbnail. For images and videos, that's a downscaled version of the file. For PDF, Word and PowerPoint files up to 5 MB, it's the first page. A small Excel file shows its sheet, and a large one shows a category icon. Other files show a category icon. Thumbnails are generated on the server when a file is uploaded, so they appear shortly after upload completes, not instantly.
+Images have a small picture. PDF, Word, Excel and PowerPoint files up to 5 MB also get one from the server, a short time after the upload. All other items show an icon.
 
 ## See also
 

@@ -13,7 +13,7 @@ The link looks like `https://{{server-host}}/p/drive/share/<token>`. The token i
 
 ## Who can create one
 
-Only the **owner** of a file can create, modify, or revoke its public links. Editors and viewers of a file can use a public link someone else created, but they can't generate one themselves. If you don't see the public-link section in the share dialog, you're not an owner of that file — ask the owner.
+Only the **owner** of a file or folder can make, change or revoke its public links, and only the owner sees them. A guest, and a person with read-only access to Drive, cannot make a link. If the share dialog has no **General access**, ask the owner.
 
 ## Creating a link
 
@@ -62,8 +62,9 @@ If the link does not open, the page says why:
 
 On a link with the commenter or editor role, a person with no account can sign in with a code:
 
-1. Enter your email address on the page of the link.
-2. Enter the code from the email. The code is good for 15 minutes. With no email, select **Send a new code**.
+1. Select **Sign in with your email** on the page of the link.
+2. Enter your email address, then select **Send code**.
+3. Enter the code from the email. At your first sign-in, also enter your name, which other people see. Select **Sign in**. The code is good for 15 minutes. With no email, select **Send a new code**.
 
 You then have a guest account, and the file is shared with you with the role of the link. A guest gets nothing else: not the folder that holds the file, and no other file. A guest who signed in with a code cannot set or change a password, and cannot register a phone for push notifications.
 

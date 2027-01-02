@@ -42,7 +42,7 @@ Drive counts each share of each file. For example, 1,000 files that are shared w
 
 ## Copying
 
-To copy a file, open its **⋯** menu and choose **Make a copy** or **Copy to folder**. The copy is yours, has no shares, and changes to it do not change the original. A copy of a document that is open in an editor can miss the last seconds of typing. A folder has no copy, and a file larger than 1 GB cannot be copied. From a terminal, `tinycld drive cp` copies any file (see [Command line](help://drive:command-line)).
+To copy a file, open its **⋯** menu and choose **Make a copy** or **Copy to folder**. The copy is yours, has no shares, and changes to it do not change the original. A copy of a document that is open in an editor can miss the last seconds of typing. A folder has no copy, and a file larger than 1 GB cannot be copied. You can also copy a file from a terminal: see [Command line](help://drive:command-line).
 
 ## Downloading a folder
 

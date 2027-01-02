@@ -21,6 +21,8 @@ const TYPES: Record<string, string> = {
     pdf: 'application/pdf',
     png: 'image/png',
     csv: 'text/csv',
+    tsv: 'text/tab-separated-values',
+    xhtml: 'application/xhtml+xml',
 }
 const temporary = mkdtempSync(join(tmpdir(), 'drive-export-'))
 
@@ -78,6 +80,8 @@ async function exportAs(user: SignedInClient, item: { id: string }, to: string) 
 }
 
 const refused = (status: number, code: string) => ({ status, body: { error: { code } } })
+const lettersOf = (svg: string) =>
+    [...svg.matchAll(/aria-label="([^"]*)"/g)].map(match => match[1]).join('')
 
 describe('an export', () => {
     test('a reader gets a PDF or an SVG, and a stranger gets 404', async () => {
@@ -99,6 +103,27 @@ describe('an export', () => {
             expect(answer.headers.get('content-disposition')).toContain(`Letter.${to}`)
         }
         expect(await exportAs(stranger, item, 'pdf')).toMatchObject(refused(404, 'not_found'))
+    })
+
+    // Each type that the menu offers (`shared/export-formats.ts`)
+    test.each([
+        ['List.tsv', 'name\tcount\nfish\t2\n'],
+        [
+            'Page.xhtml',
+            '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><p>fish</p></body></html>',
+        ],
+    ])('%s goes to PDF and to SVG with its words', async (name, body) => {
+        const alice = await member()
+        const item = await fileItem(alice, name, body)
+
+        for (const to of ['pdf', 'svg']) {
+            const { status, body: answered } = await exportAs(alice, item, to)
+            expect(status).toBe(200)
+            const text = await (await fetch(new URL(String(answered.url), server.url))).text()
+            expect(text.startsWith(to === 'pdf' ? '%PDF' : '<?xml')).toBe(true)
+            // The words, not the markup of the file and not an empty page. An SVG names each letter
+            if (to === 'svg') expect(lettersOf(text)).toContain('fish')
+        }
     })
 
     test('a person with no access to drive gets no export', async () => {

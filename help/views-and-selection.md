@@ -12,7 +12,7 @@ The buttons above the list change between **List** and **Grid**. Pick the one th
 - **List** — one row per file with name, owner, last-modified time, and size. Best for scanning recently-changed files, sorting, and large folders.
 - **Grid** — thumbnail cards. Best for image and video folders, PDFs, and visual browsing.
 
-Drive remembers the choice on each device.
+Drive remembers the view and the sort for your account.
 
 ## Sorting
 
@@ -23,7 +23,7 @@ In List view, click a column header to sort by that column. Click again to rever
 A phone has no selection: tap an item to open it, and use its **⋯** menu. On a wider screen:
 
 - **Click** an item to select it. On a wide desktop window this also shows it in the [details panel](help://drive:files).
-- **Double-click** a folder to open it.
+- **Double-click** a file or folder to open it.
 - **Shift-click** to select a range from your last click to this one.
 - **⌘-click** to add or remove one item.
 - **Drag a box** — with a mouse, press on empty space and drag. Each item that the box touches is selected. Hold **⌘** to add to the selection. Near the top or the bottom edge, the list scrolls.
@@ -34,7 +34,7 @@ Click on empty space to end the selection.
 
 A bar at the bottom of the list shows how many items are selected, and the actions that apply to all of them: **Rename** and **Share** (one item only), **Add star**, **Download**, **Move**, **Make a copy**, **Copy to folder** (files only), **Move to trash**, **Remove from my files**, and in the Trash **Restore** and **Delete permanently**. An action that one of the items does not permit is not there. When the bar is too narrow, some actions are in its **More actions** menu.
 
-A move or a move to trash of several items is one step: all of them change, or none. If the server says that it did not finish in time, take fewer items.
+A move or a move to the trash of more than 10 items goes in parts: see [Folders](help://drive:folders) and [Trash](help://drive:trash).
 
 ## Dragging into a folder
 

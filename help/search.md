@@ -1,50 +1,25 @@
 ---
 title: Searching Drive
-summary: Full-text search across names, descriptions, and file contents
-tags: [search, find, fts]
+summary: Find files and folders by name
+tags: [search, find]
 order: 100
 ---
 
 ## To search
 
-The toolbar's search box (top of every Drive view) searches the files you can see. Type and matches appear as you type — no Enter required.
+Type in **Search in Files** above the list. Type 2 characters or more. The results show while you type.
 
-The search runs across:
-
-- **File names** — including the extension.
-- **Descriptions** — the free-text field on the Info panel.
-- **File contents** — extracted text from the file body. PDFs, documents, spreadsheets, and many other formats have their text indexed when uploaded, so searching for a word inside a document finds the file.
-
-Folders are searched by name only.
+Search looks at the names of files and folders, not at the text in them. It finds words that start with the text that you type.
 
 ## Where search looks
 
-The search scope is your current Drive view:
+Search looks at all files and folders that you can open, also the shared ones, from every section of Drive. Items in the [trash](help://drive:trash) are not in the results. A file that is attached to a document of another app is not there.
 
-- In **My Files** — searches everything you can access, including files shared with you.
-- In **Shared with me**, **Recent**, **Starred**, **Trash** — searches only within that section.
-
-The placeholder text in the search box reflects the current scope (e.g. "Search in Files").
-
-## Indexing latency
-
-Names and descriptions are searchable immediately. **Content** is indexed asynchronously on the server — for a freshly-uploaded large file, the content might not be searchable for a few seconds while extraction runs. Plain-text files index almost instantly; PDFs and complex documents take longer.
-
-If you uploaded a file and can't find a word you know is in it, give it a moment and search again.
-
-## Quoting and special characters
-
-Multi-word searches treat each word as a separate term — all terms must match. To search for an exact phrase, wrap it in double quotes: `"quarterly revenue"`.
-
-Special characters (`:`, `*`, `^`, `{`, `}`, `(`, `)`, `[`, `]`, `~`, `-`) are stripped from the query, so `q1-report` is treated the same as `q1 report`.
-
-## Searching from anywhere
-
-Drive results also appear in the app-wide search palette. Press `/` from any package to open it; it starts scoped to the package you're in, so from Drive it searches your files right away. From elsewhere, type `drive:` to add a chip that limits results to Drive, or press ⌫ on an empty box to search every package at once. Choosing a Drive result opens that file's preview. See [Searching across packages](help://core:search).
+The results show 200 items at most. Type more to get fewer.
 
 ## Clearing the search
 
-Empty the search box (or click the **×** that appears while typing) to return to the regular folder view.
+Empty the box, or click its **×**. The box also empties when you open a folder or a section in the sidebar.
 
 ## See also
 

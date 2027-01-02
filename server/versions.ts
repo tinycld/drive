@@ -1,6 +1,7 @@
 // The versions of a file, for server code of drive and of its peers (`@tinycld/drive/server/versions`). It is a pure
 // module: from `ferrobase:server` it imports only types. It checks no access: the caller does that before.
 import type { Db, ReadDb, Tx } from 'ferrobase:server'
+import { mimeOf } from '@tinycld/drive/shared/mime'
 import type { VersionEditor } from '@tinycld/drive/shared/retention'
 import { copyStoredFiles, type Files } from './copy-file'
 
@@ -8,7 +9,7 @@ export type { VersionEditor }
 
 const ATTEMPTS = 3
 
-const ITEM_FIELDS = ['owner', 'file'] as const
+const ITEM_FIELDS = ['name', 'owner', 'file'] as const
 
 /** `db` needs full authority. */
 export interface VersionServer {
@@ -30,6 +31,7 @@ export interface VersionInput {
 
 export interface VersionItem {
     id: string
+    name: string
     owner: string
     file: string | null
 }
@@ -45,7 +47,7 @@ export type NotCopied = 'no_item' | 'too_large' | 'changed'
 
 async function readItem(db: ReadDb, id: string): Promise<VersionItem | null> {
     const row = await db.get('drive/items', id, { fields: ITEM_FIELDS })
-    return row === null ? null : { id, owner: row.owner, file: row.file ?? null }
+    return row === null ? null : { id, name: row.name, owner: row.owner, file: row.file ?? null }
 }
 
 async function deleteCopies(files: Files, copies: readonly Copy[]) {
@@ -111,7 +113,7 @@ export async function addVersion(
         file: copy.id,
         state: state ?? null,
         size: copy.size,
-        mime_type: copy.type,
+        mime_type: mimeOf(item.name, copy.type),
         source,
         label: label || null,
         owner: item.owner,
