@@ -1,7 +1,6 @@
 // `POST /api/drive/export { item, to }`: the document as a PDF or an SVG of its first page, in a stored file of no
 // record. The answer has its signed address
 import { convert, files, jobs, log, type RouteContext, routes } from 'ferrobase:server'
-import { packageAccessOf } from '@tinycld/core/server/pkgaccess'
 import { tooManyRequests } from '@tinycld/core/server/rate-limit'
 import { z } from 'zod'
 import { exportFormat, isBusy, isUnreadable, readToConvert } from './documents'
@@ -57,12 +56,12 @@ async function stored(
 async function exportItem(request: Request, ctx: RouteContext) {
     const asked = await askedFor(request)
     if (!asked) return failed(400, 'invalid_request', 'Send an item and a format.')
-    // `ctx.db` reads with the rules of the caller: it gives no item that the caller may not read
+    // `ctx.db` reads with the rules of the caller: it gives no item that the caller may not read, and none to a user with
+    // the level `none` in drive
     const item = await ctx.db.get('drive/items', asked.item, {
         fields: ['name', 'mime_type', 'file'] as const,
     })
-    const level = await packageAccessOf(ctx.admin.db, ctx.user, 'drive')
-    if (!item || level === 'none') return failed(404, 'not_found', 'This file does not exist.')
+    if (!item) return failed(404, 'not_found', 'This file does not exist.')
     const from = exportFormat(item.name, item.mime_type ?? '')
     if (!item.file || !from || from === asked.to) return noExport()
 

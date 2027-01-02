@@ -113,6 +113,7 @@ CREATE TABLE "drive_share_links" (
     "expires_at" INTEGER CONSTRAINT "ck_drive_share_links_expires_at" CHECK ("expires_at" BETWEEN -8640000000000000 AND 8640000000000000),
     "is_active" INTEGER NOT NULL CONSTRAINT "ck_drive_share_links_is_active" CHECK ("is_active" IN (0, 1)),
     "item" TEXT NOT NULL REFERENCES "drive_items"("id") ON DELETE CASCADE,
+    "last_used_at" INTEGER CONSTRAINT "ck_drive_share_links_last_used_at" CHECK ("last_used_at" BETWEEN -8640000000000000 AND 8640000000000000),
     "owner" TEXT REFERENCES "users"("id") ON DELETE SET NULL,
     "role" TEXT NOT NULL CONSTRAINT "ck_drive_share_links_role" CHECK ("role" IN ('editor', 'commentor', 'viewer')),
     "token" TEXT NOT NULL,

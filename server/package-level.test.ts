@@ -267,11 +267,7 @@ const CASES: Case[] = [
     { who: 'an admin', role: 'admin', level: 'none', sees: 'all', refused: null },
 ]
 
-// A guest has no export with no row of a level, as `POST /api/drive/export` asks for a level (`server/export.ts`)
-const readsOf = ({ role, sees }: Case) => {
-    if (sees === 'nothing') return NOTHING
-    return role === 'guest' ? { ...READS, export: 404 } : READS
-}
+const readsOf = ({ sees }: Case) => (sees === 'nothing' ? NOTHING : READS)
 
 describe.each(CASES)('$who with the row $level', entry => {
     test(`sees ${entry.sees}, and all again after the row goes`, async () => {

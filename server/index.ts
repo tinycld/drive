@@ -14,6 +14,12 @@ import './dav'
 import './automation'
 import './rpc'
 import './versions-render'
+import './share/open'
+import './share/file'
+import './share/visitor'
+import './share/folder'
+import './share/guest'
+import './zip'
 // Last: the log takes each change as the hooks before it left it
 import './audit'
 

@@ -46,6 +46,12 @@ Drive then says so and changes nothing. Move fewer folders at a time, or the fol
 
 Drive's file list has no copy action. To copy a document or spreadsheet, open it in Text or Calc and choose **File → Make a copy**. The copy is independent — changes to it don't affect the original. From a terminal, `tinycld drive cp` copies any file (see [Command line](help://drive:command-line)).
 
+## Downloading a folder
+
+A folder downloads as one zip file, with its subfolders. The zip has only what you can read.
+
+One zip can have at most 2,000 files and folders, 500 MB, and folders 64 levels deep. For a larger folder, download its subfolders one by one. You can run at most 8 zip downloads at one time.
+
 ## Empty folders
 
 Empty folders are fine — they don't take any storage. Drive doesn't auto-clean empty folders.

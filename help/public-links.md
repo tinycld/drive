@@ -50,6 +50,29 @@ Opening a public link takes the recipient to a minimal viewer page at `/p/drive/
 
 Recipients can't see who else has access or any of your other files.
 
+## Commenting or editing with a code
+
+On a link with the commenter or editor role, a person with no account can sign in with a code:
+
+1. Enter your email address on the page of the link.
+2. Enter the code from the email. The code is good for 15 minutes.
+
+You then have a guest account, and the file is shared with you with the role of the link. A guest gets nothing else: not the folder that holds the file, and no other file.
+
+If you have an account of the organization, sign in with it. A code does not sign you in.
+
+When you revoke the link, or when it expires, the guest keeps the access. To end it, remove the person from the share.
+
+An open link gives its role to each person who proves an email address. While the link is open, a guest whose share is weaker than the link gets the role of the link back with a new code. This also applies when you made the share weaker or removed the person.
+
+To remove a guest for good, remove the person from the share, and also close the link or make it view-only.
+
+To lower the access of a guest for good, change the share, and also lower the role of the link.
+
+Only the owner of the file can close its link, also when the file is in a folder of another person.
+
+While the owner of a link has no access to Drive, the link does not open. It opens again when the access is back.
+
 ## Sharing a folder by link
 
 You make a link to a folder the same way as a link to a file. A folder link is always view-only.
@@ -61,15 +84,23 @@ The recipient sees a list of the folder's files and subfolders. They can:
 - Select the download button on a row to download one file.
 - Select **Download all** to download the open folder, with its subfolders, as one zip file.
 
-The link always shows the folder as it is now. A file that you add to the folder later is visible through the link. A file or subfolder in your trash is not visible.
+The link always shows the folder as it is now. A file that you add to the folder later is visible through the link. A folder link also gives the files that other people put into the folder. A file or subfolder in your trash is not visible.
 
 Each file downloaded through a folder link counts as one download. A zip also counts as one download, whatever number of files it holds.
+
+One zip can have at most 2,000 files and folders, 500 MB, and folders 64 levels deep. For a larger folder, download its subfolders one by one.
+
+One link gives at most 8 large downloads at one time, to all recipients together, and at most 4 to the recipients of one network: zips, and files above 1 MB. If you see "Too many downloads run at this time", wait until one of them ends, then try again.
 
 ## Best practices
 
 - For sensitive files, prefer [direct shares](help://drive:sharing) over public links — direct shares require a sign-in, leave an audit trail, and can't be forwarded.
 - Set an expiry for time-bound sharing (interview portfolios, draft documents).
 - If you are not sure that a link is still in use, look at **Downloads** and **Last opened** in the share dialog.
+
+## What your organization can see
+
+An owner or an admin of your organization can see everything, also files that you did not share. This gives a manager, a member or a guest no more rights.
 
 ## See also
 
