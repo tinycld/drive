@@ -1,3 +1,4 @@
+import { useDb } from '@tinycld/core/client/lib/data-context'
 import { useCallback, useRef, useState } from 'react'
 import type { ViewInstance } from 'react-native'
 import { type Dropped, readDrop } from '../lib/dropped-entries'
@@ -16,6 +17,9 @@ export function useTreeDrop(options: Options) {
     const latest = useRef(options)
     latest.current = options
     const stop = useRef<(() => void) | null>(null)
+    const db = useDb()
+    const session = useRef(db)
+    session.current = db
 
     // A ref and not an effect: the `View` can mount later than the component of the hook
     const dropRef = useCallback((view: ViewInstance | null) => {
@@ -40,9 +44,14 @@ export function useTreeDrop(options: Options) {
             if (!latest.current.isEnabled || !hasFiles(event) || !event.dataTransfer) return
             event.preventDefault()
             setIsDragging(false)
+            // The session of the drop: the next person must not see the failure of a read that they did not start
+            const dropper = session.current
             readDrop(event.dataTransfer)
                 .then(dropped => latest.current.onDrop(dropped))
-                .catch(error => showUploadFailure('The dropped files could not be read', error))
+                .catch(error => {
+                    if (dropper?.isClosed) return
+                    showUploadFailure('The dropped files could not be read', error)
+                })
         }
         const handlers = { dragenter: over, dragover: over, dragleave: leave, drop }
         const names = Object.keys(handlers) as (keyof typeof handlers)[]

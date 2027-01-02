@@ -1,50 +1,36 @@
-// Says to each drop target and list below it if the person sees it. A page stays mounted behind the next one and a
-// closed drawer stays mounted outside the screen, and a device gives their views places in the window as for any other
+// Says to each drop target and list if the person sees it. A page stays mounted behind the next one and a closed drawer
+// stays mounted outside the screen, and a device gives their views places in the window as for any other
+import { IsFocusedContext } from '@react-navigation/native'
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import { useWorkspaceStore } from '@tinycld/core/client/lib/stores/workspace-store'
-import { useIsFocused } from 'one'
-import { createContext, type ReactNode, useContext, useRef } from 'react'
+import { createContext, type ReactNode, use, useRef } from 'react'
 
 interface Layer {
     isSeen: () => boolean
     front: number
 }
 
-const DropLayer = createContext<Layer>({ isSeen: () => true, front: 0 })
+const DropLayer = createContext<Layer | null>(null)
 
-export const useDropLayer = () => useContext(DropLayer)
-
-function LayerOf({
-    isSeen,
-    front,
-    children,
-}: {
-    isSeen: boolean
-    front: number
-    children: ReactNode
-}) {
-    const latest = useRef(isSeen)
-    latest.current = isSeen
-    const layer = useRef<Layer>({ isSeen: () => latest.current, front })
-    return <DropLayer.Provider value={layer.current}>{children}</DropLayer.Provider>
-}
-
-/** A page of the list: only the one in front is seen. */
-export function PageDropLayer({ children }: { children: ReactNode }) {
-    return (
-        <LayerOf isSeen={useIsFocused()} front={0}>
-            {children}
-        </LayerOf>
-    )
+/**
+ * The layer of the caller. With none around it, it is its page, which is seen only in front. So a page needs no wrapper
+ * that it can forget. Outside all pages nothing says that it is behind.
+ */
+export function useDropLayer(): Layer {
+    const around = use(DropLayer)
+    const isBehind = use(IsFocusedContext) === false
+    const latest = useRef(isBehind)
+    latest.current = isBehind
+    const page = useRef<Layer>({ isSeen: () => !latest.current, front: 0 })
+    return around ?? page.current
 }
 
 /** The sidebar: on a phone it is a drawer, which is seen only when it is open. It is in front of its page. */
 export function SidebarDropLayer({ children }: { children: ReactNode }) {
     const isPhone = useBreakpoint() === 'mobile'
     const isOpen = useWorkspaceStore(s => s.isDrawerOpen)
-    return (
-        <LayerOf isSeen={!isPhone || isOpen} front={1}>
-            {children}
-        </LayerOf>
-    )
+    const latest = useRef(true)
+    latest.current = !isPhone || isOpen
+    const layer = useRef<Layer>({ isSeen: () => latest.current, front: 1 })
+    return <DropLayer.Provider value={layer.current}>{children}</DropLayer.Provider>
 }

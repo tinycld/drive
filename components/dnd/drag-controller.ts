@@ -1,5 +1,6 @@
-// One drag at a time, from its start to its drop. A row can leave the screen during the drag, so all the drag needs is
-// here and in the store, not in the component of the row
+// One drag at a time, from its start to its drop. All that the drag needs is here and in the store, not in the component
+// of its row. On a device the touch events still go to the view of that row, so the list keeps it (`held-type.ts`), and a
+// row that is removed all the same ends its drag (`use-row-hold.ts`)
 import { Platform, type ViewInstance } from 'react-native'
 import type { DriveItem } from '../../hooks/use-items'
 import type { ActionItem } from '../../lib/action-item'
@@ -14,6 +15,8 @@ import { measure, measureAll, targetAt, targets } from './targets'
 const DEVICE_SLOP = 10
 
 interface Start {
+    /** The row or card that holds, from `useRowHold`. */
+    owner: object
     items: ActionItem[]
     source: DriveItem
     view: Drag['view']
@@ -54,7 +57,7 @@ export function startDrag(start: Start) {
         size: null,
     }
     running = drag
-    useDragStore.getState().hold()
+    useDragStore.getState().hold(start.source.id)
     void Promise.all([measure(start.sourceView), measureAll()]).then(([rect]) => {
         if (running !== drag || !rect) return
         drag.size = {
@@ -91,6 +94,11 @@ export function cancelDrag() {
     running = null
     stopEdgeScroll()
     useDragStore.getState().set(null)
+}
+
+/** Ends the drag of this row. The drag of another row stays. */
+export function releaseDrag(owner: object) {
+    if (running?.owner === owner) cancelDrag()
 }
 
 /** True for a drag that showed: else the press is a tap. */

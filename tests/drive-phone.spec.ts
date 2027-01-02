@@ -38,3 +38,24 @@ test('the name of a card says only what it shows', async ({ page, newMember }) =
     await expect(item(page, 'said.txt')).not.toHaveAccessibleName(/\bme\b/)
     await expect(item(page, 'said.txt')).toHaveAccessibleName(/^said\.txt /)
 })
+
+test('the name of a card or a row says one time that the item is starred', async ({
+    page,
+    newMember,
+}) => {
+    const member = await newMember()
+    await loginAs(page, member.email, member.password)
+    await navigateToPackage(page, 'drive', { waitFor: heading(page, 'My Files') })
+    await chooseFiles(page, [textFile('bright.txt')])
+    const file = item(page, 'bright.txt')
+    await expect(file).not.toHaveAccessibleName(/Starred/)
+    await file.getByRole('button', { name: 'Star bright.txt' }).click()
+    const once = /^bright\.txt Starred\b(?!.*Starred)/
+    await expect(file).toHaveAccessibleName(once)
+    // The row of the table and the card of the grid of a wide window
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await expect(page.getByTestId('drive-view-grid')).toBeVisible()
+    await expect(file).toHaveAccessibleName(once)
+    await page.getByTestId('drive-view-grid').click()
+    await expect(file).toHaveAccessibleName(once)
+})

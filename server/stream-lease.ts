@@ -50,9 +50,9 @@ async function free(keys: string[], taker: string) {
     }
 }
 
-const leaseOf = (keys: string[], taker: string, link?: string): Lease => ({
+function leaseOf(keys: string[], taker: string, link?: string): Lease {
     // A download that is complete must not fail for a place that stays: it is free at the end of its time
-    async release() {
+    async function freeAll() {
         try {
             await free(keys, taker)
         } catch (error) {
@@ -62,8 +62,18 @@ const leaseOf = (keys: string[], taker: string, link?: string): Lease => ({
                 error: String(error),
             })
         }
-    },
-})
+    }
+    // One time only. A visitor who goes away while a read is on its way ends the stream twice (`cancel`, and the throw
+    // of that read). Two frees at one time both see their place as own, and the late delete can take the place that
+    // another stream has by then
+    let released: Promise<void> | undefined
+    return {
+        release() {
+            released ??= freeAll()
+            return released
+        },
+    }
+}
 
 async function hasFreeOne({ holder, atMost }: Places) {
     for (let place = 0; place < atMost; place += 1) {

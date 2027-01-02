@@ -11,7 +11,7 @@ import {
     test,
     watchSaves,
 } from '@tinycld/core/e2e-helpers'
-import { chooseFiles, heading, item, openItem, textFile } from './helpers'
+import { chooseFiles, dropPaths, heading, item, openItem, textFile } from './helpers'
 
 async function openDriveAs(page: Page, member: NewMember) {
     await loginAs(page, member.email, member.password)
@@ -98,18 +98,6 @@ test('a file larger than the storage left is refused before it uploads', async (
     ).toBeVisible()
     expect(sent).toBe(0)
 })
-
-/** Drops files and folders of the disk on the list, as a person does from the computer. */
-async function dropPaths(page: Page, paths: string[]) {
-    const box = await page.getByTestId('drive-drop-zone').filter({ visible: true }).boundingBox()
-    if (!box) throw new Error('the drop zone does not show')
-    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-    const data = { items: [], files: paths, dragOperationsMask: 1 }
-    const session = await page.context().newCDPSession(page)
-    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
-        await session.send('Input.dispatchDragEvent', { type, ...at, data })
-    }
-}
 
 test('a dropped folder keeps its tree', async ({ page, newMember }, testInfo) => {
     await openDriveAs(page, await newMember())

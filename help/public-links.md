@@ -91,7 +91,7 @@ For what a guest can do with the role, and who owns and pays for the files that 
 
 You make a link to a folder the same way as a link to a file. A folder link is always view-only.
 
-The recipient sees a list of the folder's files and subfolders. They can:
+The recipient sees a list of the folder's subfolders and files, with the folders first. They can:
 
 - Select a subfolder to open it. Select a name in the path above the list to go back up. The back button of the browser, or of the phone, also goes back one folder.
 - Select a file to preview it.

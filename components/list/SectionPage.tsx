@@ -7,7 +7,6 @@ import { useDrivePage } from '../../hooks/use-drive-page'
 import { SECTION_TITLES, type Section, sectionHref } from '../../lib/drive-hrefs'
 import { DetailsPanel } from '../details/DetailsPanel'
 import { DragLayer } from '../dnd/DragLayer'
-import { PageDropLayer } from '../dnd/drop-layer'
 import { FilePreview } from './FilePreview'
 import { ItemsBody } from './ItemsBody'
 import { ListHeader } from './ListHeader'
@@ -21,30 +20,28 @@ export function SectionPage({ section, folder }: { section: Section; folder: str
     if (page.isGone) return <GoneFolder home={page.home} />
     const shownIds = page.items.map(item => item.id)
     return (
-        <PageDropLayer>
-            <View className="min-h-0 flex-1 flex-row bg-background">
-                <View className="min-w-0 flex-1">
-                    <DocumentTitle
-                        pkg="Drive"
-                        title={section === 'files' && !folder ? undefined : page.title}
+        <View className="min-h-0 flex-1 flex-row bg-background">
+            <View className="min-w-0 flex-1">
+                <DocumentTitle
+                    pkg="Drive"
+                    title={section === 'files' && !folder ? undefined : page.title}
+                />
+                <ListHeader page={page} />
+                <TreeDropZone folder={folder} isEnabled={page.canUpload}>
+                    <UploadRows
+                        folder={folder}
+                        shownIds={shownIds}
+                        // A file goes into a folder or into My Files
+                        isVisible={section === 'files'}
                     />
-                    <ListHeader page={page} />
-                    <TreeDropZone folder={folder} isEnabled={page.canUpload}>
-                        <UploadRows
-                            folder={folder}
-                            shownIds={shownIds}
-                            // A file goes into a folder or into My Files
-                            isVisible={section === 'files'}
-                        />
-                        <ItemsBody page={page} />
-                        <SelectionBar page={page} />
-                    </TreeDropZone>
-                </View>
-                <DetailsPanel page={page} />
-                <FilePreview items={page.items} />
-                <DragLayer />
+                    <ItemsBody page={page} />
+                    <SelectionBar page={page} />
+                </TreeDropZone>
             </View>
-        </PageDropLayer>
+            <DetailsPanel page={page} />
+            <FilePreview items={page.items} />
+            <DragLayer />
+        </View>
     )
 }
 

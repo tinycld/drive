@@ -1,5 +1,6 @@
 import { useFerrobase, usePackage } from '@ferrobase/client/react'
 import { type UploadingFile, useUploadStore } from '@tinycld/core/client/file-viewer/upload-store'
+import { useDb } from '@tinycld/core/client/lib/data-context'
 import { useStorageHeadroom } from '@tinycld/core/client/lib/quota/use-storage-headroom'
 import { useFiles } from '@tinycld/core/client/lib/use-files'
 import { uploadRefusal } from '@tinycld/core/shared/lib/quota/upload-refusal'
@@ -42,6 +43,7 @@ export function useUploads(folder: string | null) {
     const items = usePackage('drive').collection(schema.items)
     const { uploadFile } = useFiles()
     const { userId } = useFerrobase()
+    const db = useDb()
     const { availableBytes, refresh } = useStorageHeadroom()
     const target: Target | null = userId ? { items, uploadFile, userId } : null
 
@@ -83,7 +85,8 @@ export function useUploads(folder: string | null) {
 
     /** One failure does not stop the others. A folder with files is made by their uploads, which also show a failure. */
     async function addTree(entries: DroppedEntry[]) {
-        if (!target) return
+        // The read of a dropped folder can end after a sign-out: no name and no failure of it may show then
+        if (!target || db?.isClosed) return
         const plan = planTree(entries)
         const folders = new Map<string, FolderJob>()
         const folderOf = (path: string | null) =>
