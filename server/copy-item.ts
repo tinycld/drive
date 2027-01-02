@@ -2,6 +2,7 @@
 import { files, type RpcContext, reject } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { type RoomDb, storageRoom } from '@tinycld/core/server/quota/storage-room'
+import type { MadeItem } from '@tinycld/drive/shared/made-item'
 import { roleOn } from './access'
 import { COPY_BYTES_AT_MOST, copyStoredFile } from './copy-file'
 import { requireFolder } from './require-folder'
@@ -50,18 +51,25 @@ export async function copyItemOf(ctx: RpcContext, { item, name, parent }: CopyIt
     const stored = await copyStoredFile(files, source.file)
     return admin.db.transaction(async tx => {
         // As the caller: the rules, the free name and the check of the folder are those of an upload
-        const { id } = await tx.as(user).create('drive/items', {
+        const made = await tx.as(user).create('drive/items', {
             name,
             is_folder: false,
             owner: user.id,
             parent,
         })
         // With full authority, because the file has no owner
-        await tx.update('drive/items', id, {
+        await tx.update('drive/items', made.id, {
             file: stored.id,
             size: stored.size,
             mime_type: source.type,
         })
-        return { item: id }
+        const answer: MadeItem = {
+            item: made.id,
+            name: made.name,
+            mimeType: source.type ?? '',
+            size: stored.size,
+            file: stored.id,
+        }
+        return answer
     })
 }

@@ -24,6 +24,8 @@ interface TrashOptions {
     treeOwned: ReadonlySet<string>
     /** The name of the owner, for one item of another person. */
     ownerName?: string
+    /** After the items are in the trash. */
+    onTrashed?: () => void
 }
 
 /** The actions of items. Only the trash can need a dialog. */
@@ -73,7 +75,8 @@ export function useItemActions() {
                         .when('settled'),
             })
         },
-        onSuccess: (_done, { items, treeOwned, ownerName }) => {
+        onSuccess: (_done, { items, treeOwned, ownerName, onTrashed }) => {
+            onTrashed?.()
             const plan = planOf(items, treeOwned)
             const isBack = plan.own.length > 0 || plan.tree.length > 0
             // The message stays after its action, and a second Undo would report a failure

@@ -12,6 +12,12 @@ import {
 import { chooseFiles, item, openDriveAs, openItem, textFile, uploadButton } from './helpers'
 import { folderRow, insert, type Op, write } from './seed'
 
+// So that the test of the readonly person can fail
+test('a person with full access has the button New', async ({ page, newMember }) => {
+    await openDriveAs(page, await newMember())
+    await expect(page.getByRole('button', { name: 'New', exact: true })).toBeVisible()
+})
+
 test('a readonly person sees no upload button', async ({ page, newMember, server }) => {
     const member = await newMember()
     await setPackageAccess(server, member.id, 'drive', 'readonly')

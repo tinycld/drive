@@ -9,10 +9,11 @@ interface Props {
     treeOwned: string[]
     ownerName?: string
     onClose: () => void
+    onTrashed?: () => void
 }
 
 /** Asks before a move to the trash that the person cannot take back. */
-export function TrashDialog({ items, treeOwned, ownerName, onClose }: Props) {
+export function TrashDialog({ items, treeOwned, ownerName, onClose, onTrashed }: Props) {
     const { trashNow, planOf } = useItemActions()
     const { lost } = planOf(items, new Set(treeOwned))
     return (
@@ -24,7 +25,7 @@ export function TrashDialog({ items, treeOwned, ownerName, onClose }: Props) {
             confirmLabel="Move to trash"
             isDestructive
             onConfirm={() => {
-                trashNow(items, { treeOwned: new Set(treeOwned), ownerName })
+                trashNow(items, { treeOwned: new Set(treeOwned), ownerName, onTrashed })
                 onClose()
             }}
         />

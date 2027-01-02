@@ -1,0 +1,58 @@
+// The documents that other packages can make: the entries of the menu "New". `drivestub` gives one kind
+
+import type { Page } from '@playwright/test'
+import { expect, setPackageAccess, test } from '@tinycld/core/e2e-helpers'
+import { chooseFiles, item, openDriveAs } from './helpers'
+
+const newMenu = (page: Page) => page.getByRole('button', { name: 'New', exact: true })
+const entry = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true })
+
+test('the New menu makes a document of a package, and its app opens it', async ({
+    page,
+    newMember,
+}) => {
+    await openDriveAs(page, await newMember())
+    await newMenu(page).click()
+    await entry(page, 'New stub').click()
+
+    await expect(page.getByText('The stub opened Untitled.stub')).toBeVisible()
+    await expect(item(page, 'Untitled.stub')).toBeVisible()
+})
+
+test('a template of a package makes a new document', async ({ page, newMember }) => {
+    await openDriveAs(page, await newMember())
+    await newMenu(page).click()
+    await expect(entry(page, 'New stub')).toBeVisible()
+    // With no template there is no entry
+    await expect(entry(page, 'New stub from template')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await chooseFiles(page, [
+        {
+            name: 'letter.tmpl.stub',
+            mimeType: 'application/x-drivestub',
+            buffer: Buffer.from('words of the template'),
+        },
+    ])
+    await expect(item(page, 'letter.tmpl.stub')).toBeVisible()
+
+    await newMenu(page).click()
+    await entry(page, 'New stub from template').click()
+    await page.getByRole('button', { name: 'Create from template: letter' }).click()
+
+    await expect(page.getByText('The stub opened letter.stub')).toBeVisible()
+    await expect(item(page, 'letter.stub')).toBeVisible()
+})
+
+test('a person with no access to a package has no entry of it', async ({
+    page,
+    newMember,
+    server,
+}) => {
+    const member = await newMember()
+    await setPackageAccess(server, member.id, 'drivestub', 'none')
+    await openDriveAs(page, member)
+
+    await newMenu(page).click()
+    await expect(entry(page, 'New folder')).toBeVisible()
+    await expect(entry(page, 'New stub')).toHaveCount(0)
+})

@@ -13,9 +13,13 @@ export default defineManifest({
     client: {
         nav: { label: 'Drive', icon: 'hard-drive', order: 12 },
         settings: [{ id: 'versions', label: 'Versions', component: 'settings/versions' }],
-        slotTypes: { itemActions: 'client/item-actions#DriveItemActions' },
+        slotTypes: {
+            itemActions: 'client/item-actions#DriveItemActions',
+            documentKinds: 'client/document-kinds#DriveDocumentKinds',
+        },
         slots: {
             'core.packageKey': 'client/package-key',
+            'core.notifyEvents': 'client/notify-events',
             'core.notificationTypes': 'client/notification-types',
             'core.previews': 'client/previews',
         },

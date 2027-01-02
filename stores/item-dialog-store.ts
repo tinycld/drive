@@ -1,9 +1,11 @@
 import { create } from '@tinycld/core/client/lib/store'
 import { resetOnUserChange } from '@tinycld/core/client/lib/store-reset'
 import type { ActionItem } from '../lib/action-item'
+import type { PeerKind } from '../lib/peer-actions'
 
 export type ItemDialog =
     | { kind: 'new-folder'; parent: string | null }
+    | { kind: 'template'; documentKind: PeerKind; parent: string | null }
     | { kind: 'rename'; item: ActionItem }
     | { kind: 'share'; item: ActionItem }
     | { kind: 'move' | 'copy' | 'restore' | 'delete'; items: ActionItem[] }

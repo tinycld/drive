@@ -8,8 +8,8 @@ import { actionsFor, resolveOpenAction } from '../lib/resolve-open-action'
 
 function useAllowedActions() {
     const actions = usePeerActionsStore(s => s.actions)
-    const allowed = usePeerActionsStore(s => s.allowed)
-    return allowedActions({ actions, allowed })
+    const levels = usePeerActionsStore(s => s.levels)
+    return allowedActions({ actions, levels })
 }
 
 /** The rows of the menu that other packages give for a file. */

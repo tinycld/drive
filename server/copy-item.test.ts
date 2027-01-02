@@ -62,8 +62,17 @@ test('a copy beside its source gets a free name', async () => {
     const owner = await member()
     const top = await folder(owner, `Box ${newId()}`)
     const source = await textFile(owner, 'note.txt', { parent: top.id })
-    const { item } = await copy(owner, source, 'note.txt', top)
-    expect(await itemOf(owner, item)).toMatchObject({ name: 'note (1).txt', parent: top.id })
+    const answer = await copy(owner, source, 'note.txt', top)
+    const made = await itemOf(owner, answer.item)
+    expect(made).toMatchObject({ name: 'note (1).txt', parent: top.id })
+    // What a client needs to open the copy at once
+    expect(answer).toEqual({
+        item: made?.id,
+        name: 'note (1).txt',
+        mimeType: 'text/plain',
+        size: made?.size,
+        file: made?.file,
+    })
 })
 
 test('a file that the caller cannot read answers as one that does not exist', async () => {

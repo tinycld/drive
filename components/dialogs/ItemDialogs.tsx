@@ -4,6 +4,7 @@ import { ChooseFolderDialog } from './ChooseFolderDialog'
 import { DeleteForeverDialog } from './DeleteForeverDialog'
 import { LeaveDialog } from './LeaveDialog'
 import { NewFolderDialog } from './NewFolderDialog'
+import { NewFromTemplateDialog } from './NewFromTemplateDialog'
 import { RenameDialog } from './RenameDialog'
 import { TrashDialog } from './TrashDialog'
 
@@ -15,6 +16,17 @@ export function ItemDialogs() {
     if (dialog === null) return null
     if (dialog.kind === 'new-folder') {
         return <NewFolderDialog key={opened} parent={dialog.parent} onClose={close} />
+    }
+    if (dialog.kind === 'template') {
+        const { documentKind, parent } = dialog
+        return (
+            <NewFromTemplateDialog
+                key={opened}
+                documentKind={documentKind}
+                parent={parent}
+                onClose={close}
+            />
+        )
     }
     if (dialog.kind === 'rename') {
         return <RenameDialog key={opened} item={dialog.item} onClose={close} />

@@ -4,15 +4,20 @@ import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { ChevronDown, ChevronRight, Folder, type LucideIcon } from 'lucide-react-native'
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import type { useChooseFolder } from '../../hooks/use-choose-folder'
 import { useChildFolders } from '../../hooks/use-folder-tree'
 import { useItemsAccess } from '../../hooks/use-items-access'
 import { useSharedItems } from '../../hooks/use-shared-items'
 
+/** The choice of a folder: null is My Files, undefined is no choice. */
+export interface FolderChoice {
+    selected: string | null | undefined
+    select: (folder: string | null) => void
+}
+
 interface TreeProps {
     /** The items that move: a folder does not go into itself */
     excluded: ReadonlySet<string>
-    chooser: ReturnType<typeof useChooseFolder>
+    chooser: FolderChoice
 }
 
 /** The folders of one level. Each level is read when its folder opens. */

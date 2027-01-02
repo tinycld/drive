@@ -2,6 +2,7 @@
 import { files, log, type RpcContext, reject, rpc } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { LABEL_CHARS } from '@tinycld/drive/shared/limits'
+import type { MadeItem } from '@tinycld/drive/shared/made-item'
 import { SHARE_ROLES, type ShareRole } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
 import { type CopyItem, copyItemOf } from './copy-item'
@@ -59,19 +60,26 @@ export const newDocument = rpc.define(
         }
         return ctx.admin.db.transaction(async tx => {
             // As the caller: the rules, and the check of the right to write the folder, are those of an upload
-            const { id } = await tx.as(ctx.user).create('drive/items', {
+            const made = await tx.as(ctx.user).create('drive/items', {
                 name,
                 is_folder: false,
                 owner: ctx.user.id,
                 parent: parent ?? null,
             })
             // With full authority, because the file has no owner
-            await tx.update('drive/items', id, {
+            await tx.update('drive/items', made.id, {
                 file: stored.id,
                 size: stored.size,
                 mime_type: stored.type,
             })
-            return { item: id }
+            const answer: MadeItem = {
+                item: made.id,
+                name: made.name,
+                mimeType: stored.type,
+                size: stored.size,
+                file: stored.id,
+            }
+            return answer
         })
     }
 )
