@@ -13,6 +13,7 @@ import { isItemName, NAME_TEXT } from '@tinycld/drive/shared/name'
 import { canWrite } from '@tinycld/drive/shared/roles'
 import { isTemplate } from '@tinycld/drive/shared/template-naming'
 import { roleOn } from './access'
+import { updateGuestsOfTree } from './guest-rows'
 import { mayChange } from './guest-share'
 import { hideLeaves, itemsOf, type ListItem, leavesOf, moveLeaves } from './leaves'
 import { freeNameOf } from './names'
@@ -556,10 +557,12 @@ hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
         }
     }
     // A write that changes no folder and no trash state has no mark to read
-    const isOfTree = changes.some(
-        ({ record, old }) =>
-            record && old && (record.parent !== old.parent || record.trashed_at !== old.trashed_at)
+    const ofTree = changes.flatMap(({ record, old }) =>
+        record && old && (record.parent !== old.parent || record.trashed_at !== old.trashed_at)
+            ? [record.id]
+            : []
     )
+    const isOfTree = ofTree.length > 0
     const done: Awaited<ReturnType<typeof takeMarks>> = isOfTree ? await takeMarks(db) : new Map()
     const write: Write = { oldParents, changed: user !== null ? { lost: 0, hidden: 0 } : null }
     for (const change of changes) {
@@ -578,6 +581,8 @@ hooks.beforeCommit('drive/items', async ({ changes, user, db }) => {
         }
     }
     await insertRights(db, added)
+    // After all rows, also those that `followNow` wrote for `drive.moveTree`
+    if (isOfTree) await updateGuestsOfTree(db, ofTree)
 })
 
 hooks.beforeCommit('drive/shares', async ({ changes, db }) => {

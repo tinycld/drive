@@ -3,6 +3,7 @@
 // the next part in it. So a job can run again, and it goes on after a stop of the server
 import { jobs, type Tx } from 'ferrobase:server'
 import { z } from 'zod'
+import { updateGuests } from './guest-rows'
 import { type Cursor, type Grant, giveRights, grantsOf, PAGE, pageBelow, placeOf } from './tree'
 
 const MARK = 'drive.mark-tree'
@@ -57,10 +58,16 @@ jobs.define<z.infer<typeof markArgs>>(MARK, async ({ payload, db }) => {
         // which has no hook, and copies the restore of one validated write
         const live = JSON.stringify(page.filter(item => !item.mark).map(item => item.id))
         const most = Math.max(PAGE - written, 0)
-        const shown = await tx.sql`UPDATE drive_access SET hidden = 0 WHERE id IN (
+        const shown = await tx.sql<{
+            user: string | null
+        }>`UPDATE drive_access SET hidden = 0 WHERE id IN (
                 SELECT id FROM drive_access WHERE hidden = 1 AND item IN (SELECT value FROM json_each(${live}))
                 LIMIT ${most}
-            ) RETURNING id`
+            ) RETURNING user`
+        await updateGuests(
+            tx,
+            shown.map(row => row.user)
+        )
         const last = page.at(-1)
         // A page with more rows than one transaction writes runs again
         const isLeft =

@@ -18,6 +18,9 @@ import { COPY_MARK, countLost, isInTrash, placeOf } from './tree'
 const DELETE = 'drive.delete-tree'
 // The rows that one transaction deletes
 const REMOVED_AT_ONCE = 100
+// The shares that one transaction deletes. One write that ends the last share of about 1,000 guests is too slow for
+// its hooks (`package-guests.ts`)
+const SHARES_REMOVED_AT_ONCE = 200
 
 type User = RpcContext['user']
 
@@ -205,6 +208,16 @@ async function deletePart(
     })
     if (versions.length > 0) {
         for (const version of versions) await tx.delete('drive/versions', version.id)
+        return true
+    }
+    // Then the shares, which the delete of an item would take all in one write
+    const shares = await tx.find('drive/shares', {
+        where: { item: { _in: ids } },
+        fields: [] as const,
+        limit: SHARES_REMOVED_AT_ONCE,
+    })
+    if (shares.length > 0) {
+        for (const share of shares) await tx.delete('drive/shares', share.id)
         return true
     }
     // An item that left the tree can still have the mark of one of these, until `drive.mark-tree` ran. The delete would
