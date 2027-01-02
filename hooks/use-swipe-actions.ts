@@ -36,7 +36,7 @@ export function useSwipeActions(item: DriveItem, page: DrivePage): SwipeAction[]
             label: isStarred ? 'Unstar' : 'Star',
             tone: 'warning',
             onPress: () => page.toggleStar(item.id),
-            isVisible: page.canWrite,
+            isVisible: page.canWrite && !page.unstarrable.has(item.id),
         },
     ]
     return all.filter(action => action.isVisible)

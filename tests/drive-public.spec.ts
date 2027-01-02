@@ -4,7 +4,6 @@ import type { Page } from '@playwright/test'
 import {
     expect,
     type NewMember,
-    setPackageAccess,
     signInOnDevice,
     type TestServer,
     test,
@@ -173,20 +172,19 @@ test('an editor is asked before the trash takes the file away', async ({
     await expect(page.getByText('The page left the file.')).toBeVisible()
 })
 
-test('a person with no right to write has no rename, no trash and no copy', async ({
+test('a person with no right to write has no rename and no trash, and can make a copy', async ({
     page,
     newMember,
     server,
 }) => {
     const [boss, member] = [await newMember(), await newMember()]
     const file = await lentFile(server, boss, member, { role: 'viewer', isInFolder: false })
-    await setPackageAccess(server, member.id, 'drive', 'readonly')
     await openDriveAs(page, member)
     await openFileOnStub(page, file)
-    // The file and its place are loaded when this button is there
-    await expect(page.getByRole('button', { name: 'Open details', exact: true })).toBeVisible()
+    // The file and the role are loaded when this button is there. A viewer can copy the file
+    await expect(page.getByRole('button', { name: 'Make a copy', exact: true })).toBeVisible()
 
-    for (const name of ['Rename document', 'Trash document', 'Make a copy']) {
+    for (const name of ['Rename document', 'Trash document']) {
         await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
     }
 })

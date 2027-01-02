@@ -24,6 +24,20 @@ import {
 } from './helpers'
 import { folderRow, insert, write } from './seed'
 
+test('"Undo" takes one moved file back', async ({ page, newMember }) => {
+    await openDriveAs(page, await newMember())
+    await makeFolder(page, 'Attic')
+    await chooseFiles(page, [textFile('lamp.txt')])
+
+    await chooseAction(page, 'lamp.txt', 'Move')
+    await chooseFolder(page, 'Attic', 'Move here')
+    await expect(page.getByText('“lamp.txt” moved.')).toBeVisible()
+    await expect(item(page, 'lamp.txt')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+
+    await expect(item(page, 'lamp.txt')).toBeVisible()
+})
+
 test('a person makes folders, renames, moves and copies', async ({ page, newMember }) => {
     const member = await newMember()
     await openDriveAs(page, member)

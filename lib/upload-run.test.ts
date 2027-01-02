@@ -23,6 +23,11 @@ function target(answer: () => unknown = write) {
 
 const picked = { file: new File([], 'a.txt'), name: 'a.txt', type: 'text/plain', size: 0 }
 
+test('a name of a device that is a path becomes one that is none', () => {
+    expect(folderJob('..', null, null).name).toBe('_')
+    expect(uploadJob({ ...picked, name: 'a/b.txt' }, null, null).name).toBe('a_b.txt')
+})
+
 test('a cancel stops the folders that are not made yet', async () => {
     const first = Promise.withResolvers<void>()
     const { names, target: to } = target(() => write(first.promise))

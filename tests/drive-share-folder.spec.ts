@@ -9,7 +9,7 @@ import {
     type TestServer,
     test,
 } from '@tinycld/core/e2e-helpers'
-import { openDriveAs } from './helpers'
+import { openDriveAs, filePreview as preview } from './helpers'
 import { folderRow, insert } from './seed'
 import { dialog, openShare } from './share-steps'
 import { copyLink, newVisitor, PICTURE, savedNames, storedFile } from './visitor'
@@ -46,7 +46,6 @@ async function shared(
 const title = (page: Page, name: string) =>
     page.getByRole('heading', { name, level: 1, exact: true })
 const row = (page: Page, name: string) => page.getByTestId(`share-item-${name}`)
-const preview = (page: Page) => page.getByTestId('file-preview-modal')
 const openFile = (page: Page, name: string) => row(page, name).getByRole('link').click()
 const revoke = async (page: Page) => {
     await openShare(page, 'Brochure')

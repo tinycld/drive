@@ -2,7 +2,7 @@ import { useTouchTarget } from '@tinycld/core/client/lib/use-touch-target'
 import { Pressable, Text, View } from 'react-native'
 import type { Crumb } from '../../hooks/use-breadcrumb'
 import type { DrivePage } from '../../hooks/use-drive-page'
-import { openSection } from '../../lib/drive-hrefs'
+import { openSection, SECTION_TITLES } from '../../lib/drive-hrefs'
 import { DropView } from '../dnd/DropView'
 
 const idsOf = (crumbs: readonly Crumb[]) => crumbs.map(crumb => crumb.id)
@@ -19,12 +19,17 @@ export function Breadcrumb({ page, isVisible }: { page: DrivePage; isVisible: bo
     ))
     return (
         <View className="flex-row flex-wrap items-center">
-            <DropView folder={{ folder: null, above: [] }}>
-                <CrumbButton name="My Files" onPress={() => openSection('files')} />
-            </DropView>
+            <RootCrumb home={page.home} />
             {crumbs}
         </View>
     )
+}
+
+/** Only My Files takes a drop: nothing moves to "Shared with me". */
+function RootCrumb({ home }: { home: DrivePage['home'] }) {
+    const button = <CrumbButton name={SECTION_TITLES[home]} onPress={() => openSection(home)} />
+    if (home === 'shared') return button
+    return <DropView folder={{ folder: null, above: [] }}>{button}</DropView>
 }
 
 function CrumbButton({ name, onPress }: { name: string; onPress: () => void }) {

@@ -119,9 +119,6 @@ const stateOf = (share: unknown) =>
         )
     )
 
-const count = (user: SignedInClient, args: Row) =>
-    user.connection.call('drive.countShared', args) as Promise<{ count: number }>
-
 describe('the delete for good of a folder with a folder of another person', () => {
     test('stops when the move of that folder does not end in time', async () => {
         const { alice, bob, folder, grant } = await large(1)
@@ -147,68 +144,22 @@ describe('the delete for good of a folder with a folder of another person', () =
     })
 })
 
-describe('the count of a write', () => {
-    const refused = { code: 'rejected' }
-
-    test('is not given for a move that the server refuses', async () => {
-        const { alice, folder, inner } = await large(10)
-        const file = await make(alice, { is_folder: false })
-        const trashed = await make(alice)
-        await update(alice, ITEMS, trashed.id, { trashed_at: Date.now() })
-        const loop = await make(alice, { parent: inner.id })
-        for (const parent of [loop, file, trashed]) {
-            const args = { item: inner.id, write: 'move', parent: parent.id }
-            await expect(count(alice, args)).rejects.toMatchObject(refused)
-        }
-        // An item below a folder in the trash does not go to the trash again
-        await update(alice, ITEMS, folder.id, { trashed_at: Date.now() })
-        const args = { item: inner.id, write: 'trash' }
-        await expect(count(alice, args)).rejects.toMatchObject(refused)
-    })
-
-    test('stops at the bound', async () => {
-        // Above both bounds
-        const { alice, inner } = await large(MOST_SHARED_IN_A_TRASH + 5)
-        const trash = { item: inner.id, write: 'trash' }
-        expect(await count(alice, trash)).toEqual({ count: { moreThan: MOST_SHARED_IN_A_TRASH } })
-        const out = { item: inner.id, write: 'move', parent: null }
-        expect(await count(alice, out)).toEqual({ count: { moreThan: MOST_SHARED_IN_A_MOVE } })
-    })
-})
-
 describe('a write of a large tree that does not end in time', () => {
-    test('a move out of a share changes nothing, and the count is there for the text', async () => {
+    test('a move out of a share changes nothing', async () => {
         const { alice, inner, grant } = await large(MOST_SHARED_IN_A_MOVE)
         const before = stateOf(grant.id)
         await expect(update(alice, ITEMS, inner.id, { parent: null })).rejects.toMatchObject({
             code: 'hook_timeout',
         })
         expect(stateOf(grant.id)).toBe(before)
-        const args = { item: inner.id, write: 'move', parent: null }
-        expect(await count(alice, args)).toEqual({ count: MOST_SHARED_IN_A_MOVE })
     })
 
-    test('a move to the trash changes nothing, and the count is there for the text', async () => {
+    test('a move to the trash changes nothing', async () => {
         const { alice, inner, grant } = await large(MOST_SHARED_IN_A_TRASH)
         const before = stateOf(grant.id)
         await expect(
             update(alice, ITEMS, inner.id, { trashed_at: Date.now() })
         ).rejects.toMatchObject({ code: 'hook_timeout' })
         expect(stateOf(grant.id)).toBe(before)
-        const args = { item: inner.id, write: 'trash' }
-        expect(await count(alice, args)).toEqual({ count: MOST_SHARED_IN_A_TRASH })
-    })
-
-    test('the count is only for a person who may do the write', async () => {
-        const { alice, bob, inner } = await large(MOST_SHARED_IN_A_MOVE)
-        const stranger = await member()
-        const noItem = { code: 'rejected', reason: 'no_such_item' }
-        const trash = { item: inner.id, write: 'trash' }
-        await expect(count(stranger, trash)).rejects.toMatchObject(noItem)
-        // Only the owner of an item takes it to the root
-        const out = { item: inner.id, write: 'move', parent: null }
-        // The refusal of the write itself
-        await expect(count(bob, out)).rejects.toMatchObject({ code: 'rejected' })
-        expect(await count(alice, out)).toEqual({ count: MOST_SHARED_IN_A_MOVE })
     })
 })

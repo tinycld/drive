@@ -5,7 +5,7 @@ export const LABEL_CHARS = 500
 // server and for the client. A row is one item times one share, or the owner of the tree.
 //
 // All `beforeCommit` hooks of a collection share 100 ms of CPU, and such a write cannot go in parts until G199 of
-// Ferrobase. At the pin that corrects G199, these constants and the function `drive.countShared` go.
+// Ferrobase. At the pin that corrects G199, these constants go.
 //
 // A number is for a series of 10 of 10 at its bound with a limit of 25 ms, a margin of 4 for a slow server. A move does
 // not always hold it, see below. Measure again before you make a number larger. Measured 2027-01-01 on a loaded Apple
@@ -33,6 +33,11 @@ export const LABEL_CHARS = 500
 export const MOST_SHARED_IN_A_MOVE = 2_000
 export const MOST_SHARED_IN_A_TRASH = 2_500
 export const MOST_SHARED_IN_A_ROLE_CHANGE = 2_000
+/**
+ * The most items that one write takes out of the trash: each one costs its hook time, and no bound counts it. Measured
+ * 10 of 10 at 25 ms, with 1 and 10 shares, for files and for folders. 25 items failed 1 to 3 of 10 series.
+ */
+export const MOST_ITEMS_IN_A_RESTORE = 10
 
 // The limits of one zip, until G159 of Ferrobase: each byte goes through JavaScript in one call. An entry is a file or a
 // folder. The number of entries is small because each opened file stays in the 16 MiB of the call until its end, so
@@ -75,17 +80,13 @@ export const SHARED_FOR_A_FOLDER = 300
 
 export type TreeWrite = 'move' | 'trash'
 
-/** How often the files are shared: a count, "more than" a bound, or not known. */
-export type SharedCount = number | { moreThan: number } | null
+/** How often the files are shared: "more than" a bound. */
+export type SharedCount = { moreThan: number }
 
 // With a comma at each thousand. The engine of server code has no locale data
 const digits = (value: number) => String(value).replace(/\B(?=(\d{3})+$)/g, ',')
 
-function times(count: SharedCount) {
-    if (count === null) return 'very many times'
-    if (typeof count === 'number') return `${digits(count)} times in total`
-    return `more than ${digits(count.moreThan)} times in total`
-}
+const times = ({ moreThan }: SharedCount) => `more than ${digits(moreThan)} times in total`
 
 // One text for one folder and for a selection. Short: a file client gets no refusal text above 200 characters
 const PARTS: Record<TreeWrite, string> = {

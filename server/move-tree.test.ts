@@ -208,6 +208,85 @@ describe('the same call again', () => {
         expect(state()).toBe(before)
     })
 
+    // An undo: what another write moved since stays there
+    test('of a move with `from` writes only the items that are still in that folder', async () => {
+        const { alice, folder, one, two } = await shared()
+        const done = await make(alice)
+        await move(alice, [one, two], done)
+        await move(alice, [two], null)
+
+        const args = { items: [one.id, two.id], write: 'move', parent: folder.id, from: done.id }
+        await expect(alice.connection.call('drive.moveTree', args)).resolves.toEqual({
+            written: 1,
+            elsewhere: 1,
+        })
+        // One that is back already is not somewhere else
+        await expect(alice.connection.call('drive.moveTree', args)).resolves.toEqual({
+            written: 0,
+            elsewhere: 1,
+        })
+        const parents = rows(
+            `SELECT id, parent FROM drive_items WHERE id IN ('${one.id}', '${two.id}')`
+        )
+        expect(parents.find(row => row.id === one.id)?.parent).toBe(folder.id)
+        expect(parents.find(row => row.id === two.id)?.parent).toBeFalsy()
+    })
+
+    // Else the answer says to a person who lost the access in which folder the item is
+    test('with `from` gives one answer for an item that the person cannot read', async () => {
+        const { alice, bob, folder, one, two } = await shared()
+        const dest = await make(alice)
+        await share(alice, dest, bob)
+        const theirs = await make(alice)
+        await server.jobs.idle()
+        await share(alice, two, bob)
+        await server.jobs.idle()
+        const ask = (items: { id: string }[], from: { id: string }) =>
+            bob.connection.call('drive.moveTree', {
+                items: items.map(item => item.id),
+                write: 'move',
+                parent: dest.id,
+                from: from.id,
+            })
+        const [ofFolder] = rows(
+            `SELECT id FROM drive_shares WHERE item = '${folder.id}' AND user = '${bob.id}'`
+        )
+        await alice.connection.write([
+            { op: 'delete', collection: 'drive/shares', id: String(ofFolder?.id) },
+        ])
+        await server.jobs.idle()
+
+        const before = state()
+        const nothing = { written: 0, elsewhere: 0 }
+        await expect(ask([one], folder)).resolves.toEqual(nothing)
+        await expect(ask([one], theirs)).resolves.toEqual(nothing)
+        await expect(ask([one, { id: newId() }], theirs)).resolves.toEqual(nothing)
+        expect(state()).toBe(before)
+        // The others of the list move: Bob still has the share of `two`
+        const parentOfTwo = () => rows(`SELECT parent FROM drive_items WHERE id = '${two.id}'`)
+        expect(parentOfTwo()).toEqual([{ parent: folder.id }])
+        await expect(ask([one, two], folder)).resolves.toEqual({ written: 1, elsewhere: 0 })
+        expect(parentOfTwo()).toEqual([{ parent: dest.id }])
+    })
+
+    // The right comes before the folder, so the answer does not say where the item is
+    test('with `from` refuses a reader in each folder', async () => {
+        const { alice, bob, one, two } = await shared()
+        const doc = await make(alice)
+        await share(alice, doc, bob, 'viewer')
+        await server.jobs.idle()
+        for (const from of [one, two, null]) {
+            await expect(
+                bob.connection.call('drive.moveTree', {
+                    items: [doc.id],
+                    write: 'move',
+                    parent: one.id,
+                    from: from?.id ?? null,
+                })
+            ).rejects.toMatchObject({ reason: 'no_such_item' })
+        }
+    })
+
     // The trash hides the item from an editor, who still gets no error
     test('of a move to the trash writes nothing, also for an editor', async () => {
         const { alice, bob, one } = await shared()

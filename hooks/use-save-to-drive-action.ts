@@ -2,13 +2,14 @@
 
 import type { FilePreviewSource, PreviewAction } from '@tinycld/core/client/file-viewer/types'
 import { useDb } from '@tinycld/core/client/lib/data-context'
-import { usePkgAccess } from '@tinycld/core/client/lib/use-pkg-access'
 import { Save } from 'lucide-react-native'
+import { useDriveLevel } from './use-drive-rights'
 
 export function useSaveToDriveAction(): PreviewAction {
     // `useFerrobase` throws on a public page
     const userId = useDb()?.userId
-    const canWrite = usePkgAccess('drive') === 'full'
+    // A guest saves into a folder with an editor share: the dialog shows only those
+    const { canChange: canWrite } = useDriveLevel()
     return {
         id: 'drive.save',
         icon: Save,

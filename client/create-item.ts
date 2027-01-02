@@ -7,6 +7,7 @@ import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { useFiles } from '@tinycld/core/client/lib/use-files'
 import type { Rpc } from '../ferrobase-rpc'
 import schema from '../schema'
+import { safeName } from '../shared/name'
 
 export interface NewDocument {
     /** The stored type, of a kind that a package gave to the server */
@@ -50,7 +51,7 @@ export function useCreateFile() {
             await items
                 .insert({
                     id: item,
-                    name: name ?? file.name,
+                    name: safeName(name ?? file.name),
                     parent: parent ?? null,
                     is_folder: false,
                     file: stored.id,

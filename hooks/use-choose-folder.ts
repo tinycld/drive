@@ -2,6 +2,7 @@ import { useFerrobase } from '@ferrobase/client/react'
 import { useState } from 'react'
 import type { ActionItem } from '../lib/action-item'
 import { movableIds } from '../lib/dnd'
+import { useDriveLevel } from './use-drive-rights'
 import { usePlaceItem } from './use-place-item'
 
 /** The folder that the user chose: null is My Files, undefined is no choice. */
@@ -12,7 +13,9 @@ export function useChooseFolder(
 ) {
     const { userId } = useFerrobase()
     const place = usePlaceItem()
-    const isOwn = items.every(item => item.ownerId === userId)
+    // A guest has no My Files, also for an item that has them as owner for a moment
+    const { isGuest } = useDriveLevel()
+    const isOwn = !isGuest && items.every(item => item.ownerId === userId)
     const [selected, select] = useState<string | null | undefined>(() => {
         // A copy is the user's own item, so My Files can always take it
         const [first, ...more] = items

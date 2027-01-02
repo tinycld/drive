@@ -63,7 +63,7 @@ export function ItemRow({ item, page, columns }: ItemRowProps) {
                     style={{ width: ACTIONS_WIDTH }}
                 >
                     <StarButton
-                        isVisible={page.canWrite && !page.isTrash}
+                        isVisible={page.canWrite && !page.isTrash && !page.unstarrable.has(item.id)}
                         name={item.name}
                         isStarred={page.marks.stateByItem.get(item.id)?.is_starred ?? false}
                         onPress={() => page.toggleStar(item.id)}

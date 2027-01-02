@@ -59,6 +59,8 @@ The owner of the top folder sees everything in it, also the files that other peo
 
 A guest is a person with a guest account. A guest gets only what people share with that account.
 
+For a guest, Drive opens at **Shared with me**, and there is no **Trash**. A guest who has files from an earlier time as a member also has **My Files**, and Drive opens there.
+
 - With **Viewer** or **Commentor**, the guest opens and downloads. The guest cannot change a file.
 - With **Editor**, the guest also edits, renames, moves within the shared folders and moves to the trash. In a shared folder, the guest can add files and folders, also with a [file client](help://drive:webdav).
 

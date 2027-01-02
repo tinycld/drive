@@ -3,6 +3,7 @@ import { files, type RpcContext, reject } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { type RoomDb, storageRoom } from '@tinycld/core/server/quota/storage-room'
 import type { MadeItem } from '@tinycld/drive/shared/made-item'
+import { safeName } from '@tinycld/drive/shared/name'
 import { roleOn } from './access'
 import { COPY_BYTES_AT_MOST, copyStoredFile } from './copy-file'
 import { requireFolder } from './require-folder'
@@ -52,7 +53,7 @@ export async function copyItemOf(ctx: RpcContext, { item, name, parent }: CopyIt
     return admin.db.transaction(async tx => {
         // As the caller: the rules, the free name and the check of the folder are those of an upload
         const made = await tx.as(user).create('drive/items', {
-            name,
+            name: safeName(name),
             is_folder: false,
             owner: user.id,
             parent,

@@ -244,22 +244,3 @@ test('the roll back of `dav` does not reach the rows of a disabled user', async 
     await walksDone()
     expect(count(marked, gone)).toBe(4)
 }, 120_000)
-
-// The harness of the tests does not give the log of its server
-test('the count of the shared rows of a write is in the log of the server', async () => {
-    await stop()
-    const user = await signIn(await start())
-    const folder = item({ is_folder: true, name: 'private name' })
-    await insert(user, ITEMS, folder)
-    const other = newId()
-    createUser(other, 'c@example.test')
-    await insert(user, SHARES, { id: newId(), item: folder.id, user: other, role: 'editor' })
-    const args = { item: folder.id, write: 'trash' }
-    expect(await user.connection.call('drive.countShared', args)).toEqual({ count: 1 })
-    const logged = () => lines.filter(line => line.includes('were counted'))
-    await untilPasses(() => expect(logged()).toHaveLength(1))
-    const [line] = logged()
-    expect(line).toContain('WARN')
-    expect(line).toContain(folder.id)
-    expect(line).not.toContain('private name')
-}, 60_000)

@@ -48,7 +48,7 @@ export function ItemCard({ item, page }: { item: DriveItem; page: DrivePage }) {
                 </View>
                 <View {...GRID_CELL} className="flex-row items-center gap-3">
                     <StarButton
-                        isVisible={page.canWrite && !page.isTrash}
+                        isVisible={page.canWrite && !page.isTrash && !page.unstarrable.has(item.id)}
                         name={item.name}
                         isStarred={page.marks.stateByItem.get(item.id)?.is_starred ?? false}
                         onPress={() => page.toggleStar(item.id)}

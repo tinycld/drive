@@ -38,7 +38,7 @@ For a guest with no row of a level the share is the grant. The slot `core.guestS
 - A client trashes and restores with a write of `trashed_at`. The owner of the top folder does not see a trashed item of another person, and restores it with `drive.restore`.
 - `drive.deleteForever` starts the job `drive.delete-tree`.
 - A move, a move to the trash and a new role of a share are refused above their bound of rows of `drive/access` (`shared/limits.ts`), until G199 of Ferrobase. A row is one file times one share: 1,000 files with 2 shares are 2,000 rows.
-- Within that bound, such a write can end in `hook_timeout`. A screen then calls `drive.countShared` and shows `treeTimeoutText` (`lib/tree-write-timeout.ts`).
+- Within that bound, such a write can end in `hook_timeout`. A screen then calls `drive.moveTree`, which does the rows in its own transaction, with parts for a large selection.
 - Each walk down names the index with `INDEXED BY` (G215).
 - `migrations/0001_init.sql` changed in place (`drive_shares.spread_at`).
 

@@ -59,7 +59,7 @@ function ListedRows({ item, page }: Props) {
                 onSelect={() => openDialog({ kind: 'share', item })}
             />
             <StarRow
-                isVisible={rights.canWrite}
+                isVisible={rights.canStar}
                 isStarred={isStarred}
                 onSelect={() => page.toggleStar(item.id)}
             />
@@ -73,7 +73,7 @@ function ListedRows({ item, page }: Props) {
                 onSelect={() => uploadVersion(item.id)}
             />
             <CopyRows
-                isVisible={rights.canWrite && !item.isFolder}
+                isVisible={rights.canMake && !item.isFolder}
                 onCopy={() =>
                     copy({
                         items: [item],
@@ -188,10 +188,10 @@ function TrashRows({ item }: { item: DriveItem }) {
     const actions = useItemActions()
     const openDialog = useItemDialogStore(s => s.open)
     const isFolderGone = useTrashedFolder(item.parent || null)
-    if (!rights.canWrite) return <InfoRow itemId={item.id} />
+    if (!rights.canMake) return <InfoRow itemId={item.id} />
     const restore = () => {
         if (isFolderGone) openDialog({ kind: 'restore', items: [item] })
-        else actions.restore([item.id])
+        else actions.restore([item])
     }
     return (
         <>

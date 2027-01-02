@@ -19,7 +19,7 @@ import {
 } from '@tinycld/core/server-test-helpers'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import schema from '../schema'
-import { hiddenFaults } from '../tests/hidden-rows'
+import { forceName, hiddenFaults } from '../tests/hidden-rows'
 
 const ITEMS = 'drive/items'
 const SHARES = 'drive/shares'
@@ -632,5 +632,40 @@ describe('the indexes', () => {
             fields: ['user', 'last_viewed_at'],
             unique: false,
         })
+    })
+})
+
+describe('the name of an item', () => {
+    const noPath = refused('bad_name')
+
+    test.each(['a/b', '.', '..'])('"%s" is no name of a new item or of a rename', async name => {
+        const owner = await member()
+        await expect(make(owner, { name })).rejects.toMatchObject(noPath)
+        await expect(makeFolder(owner, { name })).rejects.toMatchObject(noPath)
+        const file = await make(owner)
+        await expect(update(owner, ITEMS, file.id, { name })).rejects.toMatchObject(noPath)
+    })
+
+    test('other dots are a name', async () => {
+        const owner = await member()
+        for (const name of ['...', '.hidden', 'a..b']) {
+            expect((await make(owner, { name })).name).toBe(name)
+        }
+    })
+
+    test('an old item with such a name can move, go to the trash, come back and be shared', async () => {
+        const [owner, person] = [await member(), await member()]
+        const folder = await makeFolder(owner)
+        const old = await make(owner)
+        forceName(temporary, old.id, 'plans 3/4')
+
+        await update(owner, ITEMS, old.id, { parent: folder.id })
+        await update(owner, ITEMS, old.id, { trashed_at: Date.now() })
+        await update(owner, ITEMS, old.id, { trashed_at: null })
+        await update(owner, ITEMS, old.id, { description: 'Kept' })
+        await share(owner, old, person)
+
+        const now = (await rows(owner, ITEMS)).find(row => row.id === old.id)
+        expect(now).toMatchObject({ name: 'plans 3/4', parent: folder.id, description: 'Kept' })
     })
 })

@@ -58,6 +58,14 @@ test('a copy has the content, the caller as its owner and no share', async () =>
     expect(await itemOf(owner, item)).toBeUndefined()
 })
 
+test('a copy with a name that is a path gets a name that is none', async () => {
+    const owner = await member()
+    const source = await textFile(owner, name())
+    const first = await copy(owner, source, 'a/b.txt')
+    const second = await copy(owner, source, '..')
+    expect([first.name, second.name]).toEqual(['a_b.txt', '_'])
+})
+
 test('a copy beside its source gets a free name', async () => {
     const owner = await member()
     const top = await folder(owner, `Box ${newId()}`)

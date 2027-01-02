@@ -626,6 +626,8 @@ describe('the kinds of documents of a peer', () => {
         expect(await textOfFile(owner, made.file)).toBe('# Plan')
         const top = await callAs(owner, 'drive.newDocument', { type: TYPE, name: 'Top' })
         expect((await itemNow(owner, { id: String(top.item) })).parent).toBeFalsy()
+        const pathName = { type: TYPE, name: 'In/out' }
+        expect((await callAs(owner, 'drive.newDocument', pathName)).name).toBe('In_out')
     })
 
     test('a kind gives the words of its document', async () => {

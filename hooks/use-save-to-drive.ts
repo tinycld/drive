@@ -9,6 +9,7 @@ import { notify } from '@tinycld/core/client/lib/notify'
 import { useFiles } from '@tinycld/core/client/lib/use-files'
 import { useEffect, useRef, useState } from 'react'
 import schema from '../schema'
+import { safeName } from '../shared/name'
 
 /** The save of the file of a preview into a folder of drive, with its progress and its cancel. */
 export function useSaveToDrive(file: FilePreviewSource, onSaved: () => void) {
@@ -41,7 +42,7 @@ export function useSaveToDrive(file: FilePreviewSource, onSaved: () => void) {
                 await items
                     .insert({
                         id: newId(),
-                        name: file.displayName,
+                        name: safeName(file.displayName),
                         parent,
                         is_folder: false,
                         file: stored.id,

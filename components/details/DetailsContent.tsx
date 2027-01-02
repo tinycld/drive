@@ -114,7 +114,7 @@ function Location({ folder }: { folder: string | null }) {
 }
 
 function Access({ item, page }: Props) {
-    const isOwn = item.ownerId === page.userId
+    const isOwn = !page.isGuest && item.ownerId === page.userId
     const initial = isOwn ? 'Y' : (item.owner?.name ?? '').charAt(0)
     const ofOwn = page.marks.shared.has(item.id) ? 'Shared with others' : 'Private to you'
     const text = isOwn ? ofOwn : `Shared by ${item.owner?.name ?? 'another person'}`

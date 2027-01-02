@@ -37,13 +37,18 @@ export function useDrivePage(section: Section, folder: string | null) {
     const items = sortRows(isSearching ? found.rows : listed.items, sort)
     const marks = useRowMarks(items.map(item => item.id))
     const mutations = useItemMutations(marks)
-    const others = items.filter(item => item.ownerId !== userId).map(item => item.id)
+    // For a guest only a share gives a right, also on an item that has them as owner for a moment
+    const others = items
+        .filter(item => rights.isGuest || item.ownerId !== userId)
+        .map(item => item.id)
     const access = useItemsAccess(others)
 
     return {
         /** The items of other people that the user cannot change. */
         fixed: new Set(others.filter(id => !access.writable.has(id))),
         treeOwned: access.treeOwned,
+        /** The items that a guest cannot star: no share reaches them */
+        unstarrable: new Set(rights.isGuest ? others.filter(id => !access.shared.has(id)) : []),
         section,
         folder,
         isTrash,
@@ -63,8 +68,11 @@ export function useDrivePage(section: Section, folder: string | null) {
         isLoading: isSearching ? found.isLoading : listed.isLoading,
         isError: isSearching ? found.isError : listed.isError,
         notice: noticeOf(isSearching, isSearching ? found : listed),
-        emptyText: emptyTextOf(section, isSearching ? typed : null),
-        canWrite: rights.canWrite,
+        emptyText: emptyTextOf(section, isSearching ? typed : null, rights.isGuest),
+        canWrite: rights.canChange,
+        isGuest: rights.isGuest,
+        /** The section above a folder. A guest has My Files above an own tree from a time as a member */
+        home: rights.isGuest && path.crumbs[0]?.ownerId === userId ? 'files' : rights.home,
         isRightKnown: rights.isKnown,
         /** A file goes into a folder or into My Files, so the other lists have no upload. */
         canUpload: rights.canWriteFolder && section === 'files' && !path.isGone,
@@ -97,7 +105,8 @@ function noticeOf(isSearching: boolean, cuts: Cuts) {
     return isStraysCut ? 'Not all your files from folders that you cannot open show here.' : null
 }
 
-function emptyTextOf(section: Section, searched: string | null) {
+function emptyTextOf(section: Section, searched: string | null, isGuest: boolean) {
     if (searched !== null) return `No results for "${searched}"`
+    if (isGuest && section === 'shared') return 'Nothing is shared with you yet'
     return section === 'trash' ? 'Trash is empty' : 'No files in this location'
 }

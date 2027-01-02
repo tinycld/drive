@@ -11,7 +11,7 @@ import {
     signInOnDevice,
     test,
 } from '@tinycld/core/e2e-helpers'
-import { chooseFiles, heading, item, openDriveAs, openItem, textFile } from './helpers'
+import { chooseFiles, filePreview, heading, item, openDriveAs, openItem, textFile } from './helpers'
 import { folderRow, insert } from './seed'
 
 const STUB = '/a/drivestub'
@@ -124,7 +124,7 @@ test('a file of drive has no such button', async ({ page, newMember }) => {
     await chooseFiles(page, [textFile('own.txt')])
     await item(page, 'own.txt').dblclick()
     // The actions of the packages are there when one of drive is
-    const preview = page.getByTestId('file-preview-modal')
+    const preview = filePreview(page)
     await expect(preview.getByRole('button', { name: 'Export to PDF' })).toBeVisible()
     await expect(saveButton(page)).toHaveCount(0)
 })

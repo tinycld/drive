@@ -23,6 +23,7 @@ import {
 } from 'lucide-react-native'
 import { useNewDocumentCall } from '../client/create-item'
 import { useDriveRights } from '../hooks/use-drive-rights'
+import { useHasOwnFiles } from '../hooks/use-has-own-files'
 import { useOpenMade } from '../hooks/use-open-made'
 import { openSection, SECTION_TITLES, type Section, sectionHref } from '../lib/drive-hrefs'
 import type { PeerKind } from '../lib/peer-actions'
@@ -44,21 +45,17 @@ function useShownFolder() {
 
 export function DriveSidebar() {
     const folder = useShownFolder()
-    const { canWriteFolder } = useDriveRights(folder)
+    const { canWriteFolder, isGuest } = useDriveRights(folder)
+    const { hasOwnFiles } = useHasOwnFiles(isGuest)
     return (
         <SidebarNav>
             <NewMenu folder={folder} isVisible={canWriteFolder} />
-            <DropView folder={{ folder: null, above: [] }}>
-                <SectionItem section="files" icon={HardDrive} />
-            </DropView>
-            <FolderTree parent={null} depth={0} />
-            <SidebarDivider />
+            <OwnFiles isVisible={!isGuest || hasOwnFiles} />
             <SectionItem section="shared" icon={UserPlus} />
             <SectionItem section="recent" icon={Clock} />
             <SectionItem section="starred" icon={Star} />
             <SidebarDivider />
-            <SectionItem section="trash" icon={Trash2} />
-            <SidebarDivider />
+            <OwnTrash isVisible={!isGuest} />
             <SidebarItem
                 label="Connect a device"
                 icon={Laptop}
@@ -73,6 +70,30 @@ export function DriveSidebar() {
             />
             <DriveStorageLine />
         </SidebarNav>
+    )
+}
+
+// A guest makes no files of their own, and what a guest trashes goes to the trash of the owner of the folder
+function OwnFiles({ isVisible }: { isVisible: boolean }) {
+    if (!isVisible) return null
+    return (
+        <>
+            <DropView folder={{ folder: null, above: [] }}>
+                <SectionItem section="files" icon={HardDrive} />
+            </DropView>
+            <FolderTree parent={null} depth={0} />
+            <SidebarDivider />
+        </>
+    )
+}
+
+function OwnTrash({ isVisible }: { isVisible: boolean }) {
+    if (!isVisible) return null
+    return (
+        <>
+            <SectionItem section="trash" icon={Trash2} />
+            <SidebarDivider />
+        </>
     )
 }
 

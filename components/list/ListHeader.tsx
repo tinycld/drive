@@ -84,7 +84,7 @@ function OpenSidebarButton({ isVisible }: { isVisible: boolean }) {
 function UpButton({ page, isVisible }: { page: DrivePage; isVisible: boolean }) {
     const color = useThemeColor('foreground')
     const above = page.crumbs.at(-2)
-    const goUp = useNavigateBack(() => (above ? folderHref(above.id) : sectionHref('files')))
+    const goUp = useNavigateBack(() => (above ? folderHref(above.id) : sectionHref(page.home)))
     if (!isVisible) return null
     return (
         <Button variant="ghost" size="icon" accessibilityLabel="Go up" onPress={goUp}>

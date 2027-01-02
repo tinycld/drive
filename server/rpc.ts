@@ -3,10 +3,10 @@ import { files, log, type RpcContext, reject, rpc } from 'ferrobase:server'
 import { requirePackageWrite } from '@tinycld/core/server/pkgaccess'
 import { LABEL_CHARS } from '@tinycld/drive/shared/limits'
 import type { MadeItem } from '@tinycld/drive/shared/made-item'
+import { safeName } from '@tinycld/drive/shared/name'
 import { SHARE_ROLES, type ShareRole } from '@tinycld/drive/shared/roles'
 import { z } from 'zod'
 import { type CopyItem, copyItemOf } from './copy-item'
-import { type CountShared, countShared } from './count-shared'
 import { documentKindOf } from './document-kinds'
 import { mayChange } from './guest-share'
 import { inviteTo } from './invite'
@@ -51,7 +51,8 @@ async function blankOf(type: string, name: string) {
 export const newDocument = rpc.define(
     'drive.newDocument',
     async (args: { type: string; name: string; parent?: string }, ctx) => {
-        const { type, name, parent } = parsed(newArgs, args)
+        const { type, parent, ...given } = parsed(newArgs, args)
+        const name = safeName(given.name)
         // A guest makes a document in a folder with an editor share, and never in the root
         await requirePackageWrite({ db: ctx.admin.db, reject }, ctx.user, 'drive', () =>
             mayChange(ctx.admin.db, ctx.user.id, parent)
@@ -172,18 +173,6 @@ export const changeShareLink = rpc.define('drive.changeLink', async (args: LinkC
     changeLink(ctx, parsed(changeLinkArgs, args))
 )
 
-const countArgs = z.object({
-    item: id,
-    write: z.enum(['move', 'trash']),
-    parent: id.nullable().optional(),
-})
-
-export const countSharedRows = rpc.define(
-    'drive.countShared',
-    async (args: CountShared, ctx) => countShared(ctx.admin.db, ctx.user, parsed(countArgs, args)),
-    { scope: 'read' }
-)
-
 /** Only the ids of own items, so the caller learns nothing of another person. With full authority, see `stray.ts`. */
 export const strayItems = rpc.define(
     'drive.strayItems',
@@ -197,6 +186,7 @@ const treeArgs = z.object({
     items: z.array(id).min(1),
     write: z.enum(['move', 'trash']),
     parent: id.nullable().optional(),
+    from: id.nullable().optional(),
 })
 
 export const moveTree = rpc.define('drive.moveTree', async (args: TreeArgs, ctx) =>

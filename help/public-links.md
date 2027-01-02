@@ -65,9 +65,9 @@ On a link with the commenter or editor role, a person with no account can sign i
 1. Enter your email address on the page of the link.
 2. Enter the code from the email. The code is good for 15 minutes. With no email, select **Send a new code**.
 
-For some file types, the page of the link only shows the file. After you sign in, select **Open in Drive** to work with it. To end your session on the device, select **Sign out**.
-
 You then have a guest account, and the file is shared with you with the role of the link. A guest gets nothing else: not the folder that holds the file, and no other file. A guest who signed in with a code cannot set or change a password, and cannot register a phone for push notifications.
+
+For some file types, the page of the link only shows the file. After you sign in, select **Open in Drive** to work with it. To end your session on the device, select **Sign out**.
 
 If you have an account of the organization, sign in with it. A code does not sign you in. Then open the link again.
 

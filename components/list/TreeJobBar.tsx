@@ -1,6 +1,6 @@
 import { useThemeColor } from '@tinycld/core/client/lib/use-app-theme'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import { progressText } from '../../lib/tree-texts'
+import { progressText, waitingText } from '../../lib/tree-texts'
 import { type TreeJob, useTreeJobStore } from '../../stores/tree-job-store'
 
 /** Below each page of drive: a large move stays in view after the person left its folder. */
@@ -9,6 +9,9 @@ export function TreeJobBar() {
     const rows = jobs.map(job => <JobRow key={job.id} job={job} />)
     return <>{rows}</>
 }
+
+const textOf = (job: TreeJob) =>
+    job.isWaiting ? waitingText(job.total) : progressText(job.verb, job.done, job.total)
 
 function JobRow({ job }: { job: TreeJob }) {
     const color = useThemeColor('primary')
@@ -19,9 +22,7 @@ function JobRow({ job }: { job: TreeJob }) {
             className="flex-row items-center gap-2 border-t border-border bg-background px-4 py-2.5"
         >
             <ActivityIndicator size="small" color={color} />
-            <Text className="flex-1 text-[13px] text-foreground">
-                {progressText(job.verb, job.done, job.total)}
-            </Text>
+            <Text className="flex-1 text-[13px] text-foreground">{textOf(job)}</Text>
             <Pressable
                 accessibilityRole="button"
                 disabled={job.isStopping}

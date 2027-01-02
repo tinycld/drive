@@ -41,6 +41,21 @@ function read(temporary: string, sql: string) {
     }
 }
 
+/**
+ * Gives an item a name that no write can give now, as an item of the old app can have. It writes the database of the
+ * test server, past all hooks.
+ */
+export function forceName(temporary: string, id: string, name: string) {
+    const [path] = globSync('*/db/data.sqlite', { cwd: temporary })
+    const db = new DatabaseSync(join(temporary, String(path)))
+    try {
+        db.exec('PRAGMA busy_timeout = 20000')
+        db.prepare('UPDATE drive_items SET name = ? WHERE id = ?').run(name, id)
+    } finally {
+        db.close()
+    }
+}
+
 /** At most 10 items with a wrong row, from the database of the server below `temporary`. */
 export function hiddenFaults(temporary: string) {
     return read(temporary, FAULTS)

@@ -62,7 +62,7 @@ export function useSelectionActions(page: DrivePage, { items }: Selection) {
     const restore = () => {
         // One folder for all: a part of the items cannot go back where it was
         if (isFolderGone) open({ kind: 'restore', items })
-        else actions.restore(ids)
+        else actions.restore(items)
     }
     const makeCopies = () => {
         // Only the folder of the page is sure to take the copy. My Files takes each one
@@ -92,7 +92,7 @@ export function useSelectionActions(page: DrivePage, { items }: Selection) {
             name: 'star',
             label: isStarred ? 'Remove star' : 'Add star',
             icon: isStarred ? StarOff : Star,
-            isAllowed: isListed && rights.canWrite,
+            isAllowed: isListed && rights.canStar,
             run: () => page.setStar(ids, !isStarred),
         },
         {
@@ -113,14 +113,14 @@ export function useSelectionActions(page: DrivePage, { items }: Selection) {
             name: 'copy',
             label: 'Make a copy',
             icon: CopyPlus,
-            isAllowed: isListed && rights.canWrite && onlyFiles,
+            isAllowed: isListed && rights.canMake && onlyFiles,
             run: makeCopies,
         },
         {
             name: 'copyTo',
             label: 'Copy to folder',
             icon: Copy,
-            isAllowed: isListed && rights.canWrite && onlyFiles,
+            isAllowed: isListed && rights.canMake && onlyFiles,
             run: () => open({ kind: 'copy', items }),
         },
         {
@@ -142,14 +142,14 @@ export function useSelectionActions(page: DrivePage, { items }: Selection) {
             name: 'restore',
             label: isFolderGone ? 'Restore to...' : 'Restore',
             icon: RotateCcw,
-            isAllowed: page.isTrash && rights.canWrite,
+            isAllowed: page.isTrash && rights.canMake,
             run: restore,
         },
         {
             name: 'delete',
             label: 'Delete permanently',
             icon: Trash2,
-            isAllowed: page.isTrash && rights.canWrite,
+            isAllowed: page.isTrash && rights.canMake,
             run: () => open({ kind: 'delete', items }),
         },
     ]

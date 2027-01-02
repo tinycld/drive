@@ -3,9 +3,11 @@ import { and, eq, inArray } from '@tanstack/db'
 import { useLiveQuery } from '@tanstack/react-db'
 import { log } from '@tinycld/core/client/lib/logger'
 import { accessChunks } from '../lib/access-chunks'
+import { rightsOfGrants } from '../lib/grant-rights'
 import { inAny } from '../lib/in-any'
 import { reloadCrashed } from '../lib/reload-crashed'
 import schema from '../schema'
+import { useDriveLevel } from './use-drive-rights'
 
 function useAccessOf(ids: string[]) {
     const access = usePackage('drive').collection(schema.access)
@@ -17,7 +19,6 @@ function useAccessOf(ids: string[]) {
                 : q.from({ grant: access }).where(({ grant }) =>
                       and(
                           inAny(ids, some => inArray(grant.item, some)),
-                          eq(grant.can_write, true),
                           eq(grant.hidden, false)
                       )
                   ),
@@ -29,6 +30,7 @@ function useAccessOf(ids: string[]) {
  * reads only the own rows of `drive/access` and those of the own groups.
  */
 export function useItemsAccess(ids: readonly string[]) {
+    const { isGuest } = useDriveLevel()
     const access = usePackage('drive').collection(schema.access)
     // Sorted, so that another order of the same ids keeps the queries
     const { chunks, isCut } = accessChunks([...ids].sort())
@@ -48,9 +50,7 @@ export function useItemsAccess(ids: readonly string[]) {
     return {
         isError: parts.some(part => part.isLoadingError || part.isCrashed),
         retry,
-        writable: new Set(grants.map(grant => grant.item)),
-        /** Items of other people in a tree of the user. */
-        treeOwned: new Set(grants.filter(grant => grant.role === 'owner').map(grant => grant.item)),
+        ...rightsOfGrants(grants, isGuest),
         isReady: parts.every((part, number) => (chunks[number]?.length ?? 0) === 0 || part.isReady),
         isCut,
     }

@@ -1,7 +1,7 @@
 // The links of an item, as its owner handles them, and the page that a visitor of the link of one file gets. The editor
 // of `drivestub` shows on the link of its documents
 import { expect, loginAs, PHONE, signInOnDevice, test } from '@tinycld/core/e2e-helpers'
-import { chooseFiles, item, openDriveAs, textFile } from './helpers'
+import { chooseFiles, filePreview, item, openDriveAs, textFile } from './helpers'
 import { folderRow, insert } from './seed'
 import { chooseRole, dialog, done, openShare, personRow } from './share-steps'
 import { copyLink, newVisitor, savedNames, storedFile } from './visitor'
@@ -243,7 +243,7 @@ test('a member with an own right lands in the app, and a member with none stays 
     await loginAs(own.page, member.email, member.password)
     // full load: a person opens the address of the link
     await own.page.goto(url)
-    await expect(own.page.getByTestId('file-preview-modal')).toContainText('team.txt')
+    await expect(filePreview(own.page)).toContainText('team.txt')
     await expect(own.page).toHaveURL(/\/drive\/shared\?.*preview=1/)
     await own.close()
 })
