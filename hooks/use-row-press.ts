@@ -8,8 +8,8 @@ import { openFile } from '../lib/open-file'
 import { clickAction, type Modifiers, pressDownAction } from '../lib/selection-gesture'
 import { useDetailsStore } from '../stores/details-store'
 import { selectedOf, useSelectionStore } from '../stores/selection-store'
-import type { DrivePage } from './use-drive-page'
 import type { DriveItem } from './use-items'
+import type { RowList } from './use-row-list'
 import { listKeyOf } from './use-selection'
 
 const isSecondClick = createClicks()
@@ -36,20 +36,20 @@ function keyOf(event: GestureResponderEvent | undefined) {
  * A press of a row or a card. In a wide window one click selects and a double click opens. A phone opens with one press,
  * and has no selection by press.
  */
-export function useRowPress(item: DriveItem, page: DrivePage) {
+export function useRowPress(item: DriveItem, list: RowList) {
     const isPhone = useBreakpoint() === 'mobile'
     const db = useDb()
-    const listKey = listKeyOf(page)
+    const listKey = listKeyOf(list)
     const isSelected = useSelectionStore(s => selectedOf(s, listKey).includes(item.id))
     const isFocused = useSelectionStore(s => s.listKey === listKey && s.focus === item.id)
-    const opensFolder = item.isFolder && !page.isTrash
+    const opensFolder = item.isFolder && !list.isTrash
     const showDetails = () => {
-        if (page.hasSidePanel) useDetailsStore.getState().show(item.id)
+        if (list.hasSidePanel) useDetailsStore.getState().show(item.id)
     }
     const open = () => {
-        if (opensFolder) page.open(item.id)
+        if (opensFolder) list.open(item.id)
         // A file in the trash does not open, and one with no content has nothing to show
-        else if (page.isTrash || !item.file) showDetails()
+        else if (list.isTrash || !item.file) showDetails()
         else openFile(item, db)
     }
 
@@ -65,7 +65,7 @@ export function useRowPress(item: DriveItem, page: DrivePage) {
         if (action === 'toggle') store.toggle(listKey, item.id)
         if (action === 'single') store.select(listKey, item.id)
         if (action === 'range') {
-            const order = page.items.map(row => row.id)
+            const order = list.items().map(row => row.id)
             store.range(listKey, order, item.id)
         }
     }

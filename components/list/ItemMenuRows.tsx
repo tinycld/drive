@@ -14,12 +14,12 @@ import {
     Upload,
     UserPlus,
 } from 'lucide-react-native'
-import type { DrivePage } from '../../hooks/use-drive-page'
 import { useItemRights } from '../../hooks/use-drive-rights'
 import { useItemActions } from '../../hooks/use-item-actions'
 import type { DriveItem } from '../../hooks/use-items'
 import { usePerson } from '../../hooks/use-person'
 import { usePlaceItem } from '../../hooks/use-place-item'
+import type { RowList } from '../../hooks/use-row-list'
 import { useTrashedFolder } from '../../hooks/use-trashed-folder'
 import { useUploadVersion } from '../../hooks/use-upload-version'
 import { useItemDialogStore } from '../../stores/item-dialog-store'
@@ -29,26 +29,26 @@ import { InfoRow } from './InfoRow'
 
 interface Props {
     item: DriveItem
-    page: DrivePage
+    list: RowList
+    isStarred: boolean
 }
 
 /** The rows of the menu of an item. It mounts when the menu opens. */
-export function ItemMenuRows({ item, page }: Props) {
-    if (page.isTrash) return <TrashRows item={item} />
-    return <ListedRows item={item} page={page} />
+export function ItemMenuRows(props: Props) {
+    if (props.list.isTrash) return <TrashRows item={props.item} />
+    return <ListedRows {...props} />
 }
 
-function ListedRows({ item, page }: Props) {
+function ListedRows({ item, list, isStarred }: Props) {
     const rights = useItemRights(item)
     const actions = useItemActions()
     const { copy } = usePlaceItem()
     const openDialog = useItemDialogStore(s => s.open)
-    const isStarred = page.marks.stateByItem.get(item.id)?.is_starred ?? false
     const owner = usePerson(item.ownerId)
     const uploadVersion = useUploadVersion()
     return (
         <>
-            <OpenRow isVisible={item.isFolder} onSelect={() => page.open(item.id)} />
+            <OpenRow isVisible={item.isFolder} onSelect={() => list.open(item.id)} />
             <FileRows item={item} />
             <Menu.Item label="Download" icon={Download} onSelect={() => actions.download(item)} />
             <ExportRows item={item} onExport={actions.exportTo} />
@@ -61,7 +61,7 @@ function ListedRows({ item, page }: Props) {
             <StarRow
                 isVisible={rights.canStar}
                 isStarred={isStarred}
-                onSelect={() => page.toggleStar(item.id)}
+                onSelect={() => list.toggleStar(item.id)}
             />
             <EditRows
                 isVisible={rights.canEdit}
