@@ -12,6 +12,7 @@ export const DOCUMENT_FORMATS: Readonly<Record<string, string>> = {
     'application/epub+zip': 'epub',
     'application/pdf': 'pdf',
     'text/html': 'html',
+    'application/xhtml+xml': 'xhtml',
 }
 
 /** A type that `convert` can lay out on pages, and that needs no conversion for its words. */
@@ -22,5 +23,4 @@ export const TEXT_FORMATS: Readonly<Record<string, string>> = {
     'text/csv': 'csv',
     'application/csv': 'csv',
     'text/tab-separated-values': 'tsv',
-    'application/xhtml+xml': 'xhtml',
 }

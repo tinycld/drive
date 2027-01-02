@@ -121,7 +121,6 @@ describe('an export', () => {
             expect(status).toBe(200)
             const text = await (await fetch(new URL(String(answered.url), server.url))).text()
             expect(text.startsWith(to === 'pdf' ? '%PDF' : '<?xml')).toBe(true)
-            // Not the markup of the file, and not an empty page
             // The words, not the markup of the file and not an empty page. An SVG names each letter
             if (to === 'svg') expect(lettersOf(text)).toContain('fish')
         }
