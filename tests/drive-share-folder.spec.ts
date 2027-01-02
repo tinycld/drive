@@ -205,9 +205,20 @@ test('the next page of a folder, and the address of a file on it', async ({
 
     // full load: a visitor opens an address of a file that the folder does not have
     await guest.goto(`${visitor.url}?file=nothing`)
-    await expect(preview(guest).getByRole('alert')).toHaveText(
-        'This file is not in the folder any more.'
-    )
+    const why = preview(guest).getByRole('alert')
+    await expect(why).toHaveText('This file is not in the folder any more.')
+
+    // The list is read again at the return of the visitor, and fails
+    await guest.unroute('**/api/drive/share/children**')
+    await guest.route('**/api/drive/share/children**', route => route.abort())
+    await guest.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+    await expect(why).toHaveText('The server could not be reached.')
+    await guest.unroute('**/api/drive/share/children**')
+    // The press reads the list again: with no next page, "load more" would ask nothing
+    const read = guest.waitForRequest('**/api/drive/share/children**')
+    await preview(guest).getByRole('button', { name: 'Try again' }).click()
+    await read
+    await expect(why).toHaveText('This file is not in the folder any more.')
     await visitor.close()
 })
 

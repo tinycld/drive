@@ -17,6 +17,7 @@ import { tooManyStreams } from '../stream-lease'
 import { countLinkDownload } from './count'
 import { hasNoPlace } from './file'
 import { findFileIn, findLinkIn, type ShareDb } from './find'
+import { sendsCodes } from './guest'
 import { bodyOf, notFound, SCOPE, serverOf, withSession } from './session'
 
 const LAST_USE_MS = 60_000
@@ -96,9 +97,11 @@ routes.get(
             if (!address || !item.file) return notFound()
             // The viewer of the page only sees a GET that failed, so the answer says why it would
             const isBusy = await hasNoPlace(link, ctx.client, item.size ?? 0)
+            const hasNoCode = !(await sendsCodes(db, link))
             return Response.json({
                 ...shown,
                 ...(isBusy && { isBusy }),
+                ...(hasNoCode && { hasNoCode }),
                 size: item.size,
                 fileUrl: address.url,
                 fileUrlEndsAt: address.endsAt,

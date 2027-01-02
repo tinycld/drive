@@ -19,6 +19,7 @@ import {
     type SharedDocument,
     type ShareRequest,
 } from '../../lib/share-api'
+import { forUser } from '../../lib/share-texts'
 import { BusyPreview } from './BusyPreview'
 import { SharedEditor } from './SharedEditor'
 import { ShareLoading } from './ShareMessage'
@@ -51,7 +52,7 @@ function FilePage(props: SharedFileProps & { previews: Previews }) {
         return publicShareMetadataSchema.parse(read)
     }
     const fetchDownloadUrl = async () =>
-        (await readShared(request, 'download', fileUrlSchema, {})).fileUrl
+        (await forUser(readShared(request, 'download', fileUrlSchema, {}))).fileUrl
     const renderEditor =
         editor &&
         ((metadata: PublicShareMetadata) => (
@@ -68,7 +69,12 @@ function FilePage(props: SharedFileProps & { previews: Previews }) {
                 fetchDownloadUrl={fetchDownloadUrl}
                 renderPreview={renderEditor ?? renderBusy}
             />
-            <SignInBar token={token} link={link} />
+            <SignInBar
+                token={token}
+                link={link}
+                hasEditor={Boolean(editor)}
+                hasNoCode={Boolean(first.hasNoCode)}
+            />
         </View>
     )
 }

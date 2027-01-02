@@ -652,6 +652,9 @@ describe('a guest by code', () => {
             body: { error: { code: 'no_sign_in' } },
         })
         expect(await mailsTo(email)).toEqual([])
+        // The page then offers no sign-in
+        const document = await (await open(token)).document()
+        expect(await document.json()).toMatchObject({ hasNoCode: true })
     })
 
     // Ferrobase stops at 5 code mails of one address in 15 minutes. The limit of core is 10 requests a minute, so the

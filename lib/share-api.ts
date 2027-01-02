@@ -22,6 +22,8 @@ export const documentSchema = z.object({
     fileUrlEndsAt: z.number().optional(),
     // A large file with no free place of its link: its preview cannot load now
     isBusy: z.boolean().optional(),
+    // The link of a demo: the page offers no sign-in by code
+    hasNoCode: z.boolean().optional(),
 })
 
 const itemSchema = z.object({

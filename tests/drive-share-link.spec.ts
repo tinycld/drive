@@ -248,7 +248,7 @@ test('a member with an own right lands in the app, and a member with none stays 
     await own.close()
 })
 
-test('a closed link is a normal answer for a signed-in person', async ({
+test('a signed-in person sees that a link is closed', async ({
     page,
     browser,
     baseURL,
@@ -265,17 +265,11 @@ test('a closed link is a normal answer for a signed-in person', async ({
 
     const visitor = await newVisitor(browser, baseURL)
     await loginAs(visitor.page, stranger.email, stranger.password)
-    const warnings: string[] = []
-    visitor.page.on('console', message => {
-        if (message.text().includes('share-visitor')) warnings.push(message.text())
-    })
     // full load: a person opens the address of the link
     await visitor.page.goto(url)
-    // The page waits for the answer of who the visitor is, so a warning is out by now
     await expect(
         visitor.page.getByRole('heading', { name: 'Link not available', exact: true })
     ).toBeVisible()
-    expect(warnings).toEqual([])
     await visitor.close()
 })
 

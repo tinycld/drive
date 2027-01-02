@@ -26,6 +26,10 @@ const notice = (page: Page) => page.getByRole('heading', { name: /^You are signe
 
 async function askCode(page: Page, email: string) {
     await signInButton(page).click()
+    await sendAddress(page, email)
+}
+
+async function sendAddress(page: Page, email: string) {
     await form(page).getByRole('textbox', { name: 'Email' }).fill(email)
     await form(page).getByRole('button', { name: 'Send code', exact: true }).click()
     await expect(codeHeading(page, email)).toBeFocused()
@@ -184,6 +188,100 @@ test('a refusal of the sign-in has its text, and keeps the code', async ({
         form(guest).getByText('This link is not open now. Ask the person who sent it.')
     ).toBeVisible()
     await expect(codeStep(guest)).toHaveValue('123456')
+    await visitor.close()
+})
+
+test('a new code goes to the same address, and another address begins fresh', async ({
+    page,
+    browser,
+    baseURL,
+    newMember,
+    server,
+}) => {
+    const boss = await newMember()
+    const asBoss = await signInOnDevice(server, boss)
+    await storedFile(asBoss, { name: 'news.stub', mimeType: STUB, content: 'news', owner: boss.id })
+    await openDriveAs(page, boss)
+    const url = await copyLink(page, 'news.stub', 'Commentor')
+
+    const visitor = await newVisitor(browser, baseURL)
+    const guest = visitor.page
+    // full load: a visitor opens the address of the link
+    await guest.goto(url)
+    const address = addressOf('again')
+    await askCode(guest, address)
+    const first = await codeFor(server, address)
+    await sendCode(guest, first === '000000' ? '000001' : '000000', 'Ada')
+    const wrong = form(guest).getByText('This code is not valid or has ended. Ask for a new one.')
+    await expect(wrong).toBeVisible()
+
+    const another = form(guest).getByRole('button', { name: 'Send a new code', exact: true })
+    await another.click()
+    await expect.poll(async () => (await server.mail({ to: address, kind: 'app' })).length).toBe(2)
+    await expect(codeHeading(guest, address)).toBeFocused()
+    await expect(codeStep(guest)).toHaveValue('')
+    await expect(wrong).toHaveCount(0)
+    await expect(form(guest).getByRole('textbox', { name: 'Your name' })).toHaveValue('Ada')
+
+    const limit = 'Too many codes or tries. Wait 15 minutes and try again.'
+    await guest.route('**/api/drive/share/code', route =>
+        route.fulfill({
+            status: 429,
+            json: { error: { code: 'too_many_requests', message: limit } },
+        })
+    )
+    await another.click()
+    await expect(form(guest).getByText(limit)).toBeVisible()
+    await guest.unroute('**/api/drive/share/code')
+
+    await codeStep(guest).fill('000000')
+    await form(guest).getByRole('button', { name: 'Use another address' }).click()
+    await sendAddress(guest, addressOf('other'))
+    await expect(codeStep(guest)).toHaveValue('')
+    await expect(form(guest).getByText(limit)).toHaveCount(0)
+    await visitor.close()
+})
+
+test('a guest of a file with no editor opens it in Drive, and can sign out', async ({
+    page,
+    browser,
+    baseURL,
+    newMember,
+    server,
+}) => {
+    const boss = await newMember()
+    const asBoss = await signInOnDevice(server, boss)
+    await storedFile(asBoss, {
+        name: 'list.txt',
+        mimeType: 'text/plain',
+        content: 'milk',
+        owner: boss.id,
+    })
+    await openDriveAs(page, boss)
+    const url = await copyLink(page, 'list.txt', 'Editor')
+
+    const visitor = await newVisitor(browser, baseURL)
+    const guest = visitor.page
+    // full load: a visitor opens the address of the link
+    await guest.goto(url)
+    await expect(
+        guest.getByText('You can open this file in Drive after you sign in.')
+    ).toBeVisible()
+    const address = addressOf('lou')
+    await askCode(guest, address)
+    await sendCode(guest, await codeFor(server, address))
+    await expect(notice(guest)).toHaveText(/You can open this file in Drive\.$/)
+
+    await guest.reload()
+    await expect(notice(guest)).toHaveText(/You can open this file in Drive\.$/)
+    await expect(guest.getByRole('link', { name: 'Open in Drive' })).toHaveAttribute(
+        'href',
+        /\/drive.*file=/
+    )
+    await guest.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await expect(guest.getByRole('heading', { name: 'You are signed out.' })).toBeFocused()
+    await expect(signInButton(guest)).toBeVisible()
+    await expect(notice(guest)).toHaveCount(0)
     await visitor.close()
 })
 

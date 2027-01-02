@@ -23,8 +23,8 @@ routes.post('/share/visitor', (request, ctx) => {
         // The own right, without the link
         const role = await roleOn(db, user, link.target)
         const kind = shareVisitorKind(user, role)
-        if (kind !== 'member') return Response.json({ kind, role })
-        // The page goes to the item in the app
+        if (kind === 'visitor' || !role) return Response.json({ kind, role })
+        // The page goes to the item in the app, or gives a guest the way there
         const item = await db.get('drive/items', link.target, { fields: ['is_folder'] as const })
         return Response.json({ kind, role, item: link.target, isFolder: Boolean(item?.is_folder) })
     })

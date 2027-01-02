@@ -5,7 +5,6 @@ import { downloadFromUrl } from '@tinycld/core/client/file-viewer/download'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { getResolvedAddress } from '@tinycld/core/client/lib/server-address'
 import { batchShareAddresses } from '@tinycld/core/client/lib/share-addresses'
-import { UserError } from '@tinycld/core/client/lib/user-error'
 import { useState } from 'react'
 import {
     addressesSchema,
@@ -16,6 +15,7 @@ import {
     type ShareRequest,
     zipUrlSchema,
 } from '../lib/share-api'
+import { forUser, RefusedWithText } from '../lib/share-texts'
 
 /** The server gives a path, because it does not know the address that this client uses. */
 export const fullUrl = (path: string) => `${getResolvedAddress() ?? ''}${path}`
@@ -28,10 +28,10 @@ export function useSharedDownloads(request: ShareRequest, onRefused: () => void)
             if (!(error instanceof PublicShareError)) throw error
             // The page then shows what happened
             onRefused()
-            throw new UserError('This link does not open it any more.')
+            throw new RefusedWithText('This link does not open it any more.')
         }
     }
-    const address = async (answer: () => Promise<string>) => fullUrl(await asked(answer))
+    const address = async (answer: () => Promise<string>) => fullUrl(await forUser(asked(answer)))
     const addressesOf = (records: string[], isPreview?: boolean) =>
         asked(() => readShared(request, 'addresses', addressesSchema, { records, isPreview }))
 
@@ -45,7 +45,7 @@ export function useSharedDownloads(request: ShareRequest, onRefused: () => void)
     // The first address of a preview. Not in the batch, which tells no reason of a failure
     const open = async (record: string) => {
         const [url] = await addressesOf([record], true)
-        if (!url) throw new UserError('This file is not in the folder any more.')
+        if (!url) throw new RefusedWithText('This file is not in the folder any more.')
         return fullUrl(url)
     }
 

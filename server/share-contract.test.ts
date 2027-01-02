@@ -286,11 +286,11 @@ describe('a visitor', () => {
             user.fetch(`${SHARE}/visitor`, { method: 'POST', body: JSON.stringify({ token: of }) })
         const answerOf = async (user: SignedInClient) => (await ask(user)).json()
 
-        // A member goes to the app, so the page needs the item
+        // A person with an own right can go to the item in the app, so the page needs it
         const item = { item: file.id, isFolder: false }
         expect(await answerOf(alice)).toEqual({ kind: 'member', role: 'owner', ...item })
         expect(await answerOf(bob)).toEqual({ kind: 'member', role: 'editor', ...item })
-        expect(await answerOf(guest)).toEqual({ kind: 'guest', role: 'viewer' })
+        expect(await answerOf(guest)).toEqual({ kind: 'guest', role: 'viewer', ...item })
         expect(await answerOf(stranger)).toEqual({ kind: 'visitor', role: null })
         expect((await ask(alice, 'a'.repeat(64))).status).toBe(404)
         const anonymous = await visitor()(`${SHARE}/visitor`, {

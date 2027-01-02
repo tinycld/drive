@@ -1,9 +1,18 @@
 import { FerrobaseError } from '@ferrobase/client'
 import { PublicShareError } from '@tinycld/core/client/components/public-share/types'
+import { errorToString } from '@tinycld/core/client/lib/errors'
 import { QueryRefusal } from '@tinycld/core/client/lib/query-errors'
+import { UserError } from '@tinycld/core/client/lib/user-error'
 import { describe, expect, test } from 'vitest'
 import { ZIP_BYTES_AT_MOST } from '../shared/limits'
-import { refusalTexts, timedRefusal, zipBoundText } from './share-texts'
+import {
+    forUser,
+    RefusedWithText,
+    refusalText,
+    refusalTexts,
+    timedRefusal,
+    zipBoundText,
+} from './share-texts'
 
 const refusal = (status: number) => new PublicShareError(status, `refused: ${status}`)
 
@@ -30,7 +39,8 @@ describe('the texts of a refused link', () => {
     test('too many requests say when to try again', async () => {
         const limit = new FerrobaseError('too_many_requests', 'Too many requests. Try again later.')
         const error = await timedRefusal(Promise.reject(limit)).catch((caught: unknown) => caught)
-        expect(error).toMatchObject({ code: 'too_many_requests' })
+        // A refusal, so the log of queries has no error for it
+        expect(error).toBeInstanceOf(QueryRefusal)
         expect(refusalTexts(error)).toEqual({
             title: 'Could not open this link',
             text: 'Too many requests. Wait one minute and try again.',
@@ -47,7 +57,21 @@ describe('the texts of a refused link', () => {
     test('a refusal that names its time keeps its text', async () => {
         const text = 'Too many codes or tries. Wait 15 minutes and try again.'
         const limit = new FerrobaseError('too_many_requests', text)
-        await expect(timedRefusal(Promise.reject(limit))).rejects.toThrow(text)
+        const error = await timedRefusal(Promise.reject(limit)).catch((caught: unknown) => caught)
+        expect(error).toBeInstanceOf(QueryRefusal)
+        expect(refusalText(error, 'fallback')).toBe(text)
+    })
+
+    // A form and a download show only the text of a `UserError`
+    test('a refusal with a text, as an error for the user', async () => {
+        const gone = Promise.reject(new RefusedWithText('This file is not there.'))
+        const error = await forUser(gone).catch((caught: unknown) => caught)
+        expect(error).toBeInstanceOf(UserError)
+        expect(errorToString(error)).toBe('This file is not there.')
+    })
+
+    test('another error has the text of the app', () => {
+        expect(refusalText(new Error('x'), 'fallback')).toBe('fallback')
     })
 
     test('another error passes as it is', async () => {

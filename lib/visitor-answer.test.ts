@@ -13,9 +13,9 @@ describe('who the visitor of a link is', () => {
         })
     })
 
-    // The page says that the link is closed. It is no failure to report
-    test('a link that is closed or not there gives no own right', async () => {
-        for (const status of [404, 410]) {
+    // The page says that the link is closed. It is no failure to report: core writes a warning for a throw, and only then
+    test('a closed link, a missing one and too many requests give no own right, with no throw', async () => {
+        for (const status of [404, 410, 429]) {
             expect(await visitorAnswer(answer(status), () => '')).toEqual({
                 kind: 'visitor',
                 role: null,

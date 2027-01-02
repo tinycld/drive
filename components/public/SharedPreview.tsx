@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { PreviewModal } from '@tinycld/core/client/file-viewer/PreviewModal'
-import { errorToString } from '@tinycld/core/client/lib/errors'
 import { openPage } from '@tinycld/core/client/lib/open-page'
 import { useNavigateBack } from '@tinycld/core/client/lib/use-navigate-back'
 import { useEffect } from 'react'
@@ -8,9 +7,8 @@ import type { SharedDownloads } from '../../hooks/use-shared-downloads'
 import type { SharedList } from '../../hooks/use-shared-folder'
 import type { SharedItem } from '../../lib/share-api'
 import { sharePageHref } from '../../lib/share-routing'
+import { NO_ANSWER, refusalText } from '../../lib/share-texts'
 import { PreviewProblem } from './PreviewProblem'
-
-const NO_ANSWER = 'The server could not answer. Try again in a moment.'
 
 interface PreviewProps {
     token: string
@@ -50,21 +48,21 @@ export function SharedPreview({ token, asked, file, list, downloads }: PreviewPr
 
 /** The file of the address is not in the pages that are there: the next ones are asked for, until none is left. */
 function NotInPages({ list, onClose }: { list: SharedList; onClose: () => void }) {
-    const { hasMore, isLoadingMore, isOfAnotherFolder, loadMore, error } = list
+    const { hasMore, isLoadingMore, isOfAnotherFolder, loadMore, reload, error } = list
     // An effect: the address names a file, and no press asks for its page
     useEffect(() => {
         if (hasMore && !isLoadingMore && !error) loadMore()
     }, [hasMore, isLoadingMore, error, loadMore])
     if (isOfAnotherFolder || (hasMore && !error)) return null
-    const text = error
-        ? errorToString(error, NO_ANSWER)
-        : 'This file is not in the folder any more.'
+    const text = error ? refusalText(error, NO_ANSWER) : 'This file is not in the folder any more.'
+    // With no next page, "load more" asks nothing: the list is then read again
+    const again = hasMore ? loadMore : reload
     return (
         <PreviewProblem
             title="File"
             text={text}
             onClose={onClose}
-            onRetry={error ? loadMore : undefined}
+            onRetry={error ? again : undefined}
         />
     )
 }
@@ -93,7 +91,7 @@ function OneFile({ token, item, downloads, onClose, onPrevious, onNext }: OneFil
         return (
             <PreviewProblem
                 title={item.name}
-                text={errorToString(address.error, NO_ANSWER)}
+                text={refusalText(address.error, NO_ANSWER)}
                 onClose={onClose}
                 onRetry={() => void address.refetch()}
             />

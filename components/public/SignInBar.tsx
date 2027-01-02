@@ -1,56 +1,32 @@
-// Below the file of a commentor or editor link: the offer of the sign-in by code, and its result
+// Below the file of a link: the offer of the sign-in by code, and the line of a signed-in guest
 
-import { useQueryClient } from '@tanstack/react-query'
 import { ContentHeading } from '@tinycld/core/client/components/ContentHeading'
-import { useShareSession } from '@tinycld/core/client/lib/share-session'
+import { PressableLink } from '@tinycld/core/client/components/PressableLink'
 import { useSafeAreaPadding } from '@tinycld/core/client/lib/use-safe-area'
 import { Button, ButtonText } from '@tinycld/core/client/ui/button'
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { accountOf, type LinkVisitor } from '../../hooks/use-link-visitor'
-import { SHARE_API } from '../../lib/share-api'
-import { type CodeRole, offeredRole, offerText, signedInText } from '../../lib/share-sign-in'
+import { useSignInBar } from '../../hooks/use-sign-in-bar'
 import { SignInDialog } from './SignInDialog'
 
-interface SignInBarProps {
-    token: string
-    link: LinkVisitor
-}
-
-export function SignInBar({ token, link }: SignInBarProps) {
-    const { session, request, signInByLink } = useShareSession({
-        address: `${SHARE_API}/open`,
-        token,
-    })
-    const [isOpen, setOpen] = useState(false)
-    const queryClient = useQueryClient()
-    const account = accountOf(link)
-    const ownRole = 'role' in link.visitor ? link.visitor.role : null
-    const linkRole = session?.role ?? 'viewer'
-    const offered = offeredRole(linkRole, account, ownRole)
-    const signedIn = () => {
-        setOpen(false)
-        link.noteSignIn()
-    }
-    // The link can have another role, or be gone, since the page read it
-    const close = () => {
-        setOpen(false)
-        void queryClient.invalidateQueries({ queryKey: ['drive.share', token] })
-    }
-    const done = link.hasSignedIn && account?.email ? { email: account.email } : null
+export function SignInBar(props: Parameters<typeof useSignInBar>[0]) {
+    const bar = useSignInBar(props)
+    const { signOut } = bar
     return (
         <>
-            <OfferRow role={offered} isSignedIn={done !== null} onPress={() => setOpen(true)} />
+            <OfferRow text={bar.offer} isSignedOut={signOut.isSignedOut} onPress={bar.open} />
             <SignedInRow
-                text={
-                    done && signedInText(done.email, linkRole === 'editor' ? 'editor' : 'commentor')
-                }
+                text={bar.line}
+                inDrive={bar.inDrive}
+                takesFocus={bar.hasSignedIn}
+                isSigningOut={signOut.isBusy}
+                onSignOut={signOut.signOut}
             />
             <OpenDialog
-                isOpen={isOpen}
-                access={{ request, signInByLink }}
-                onClose={close}
-                onSignedIn={signedIn}
+                isOpen={bar.isOpen}
+                access={bar.access}
+                onClose={bar.close}
+                onSignedIn={bar.signedIn}
             />
         </>
     )
@@ -77,17 +53,17 @@ function Bar({ children }: { children: ReactNode }) {
 }
 
 interface OfferRowProps {
-    role: CodeRole | null
-    isSignedIn: boolean
+    text: string | null
+    isSignedOut: boolean
     onPress: () => void
 }
 
-function OfferRow({ role, isSignedIn, onPress }: OfferRowProps) {
-    // After a sign-in the other row says what the visitor has
-    if (role === null || isSignedIn) return null
+function OfferRow({ text, isSignedOut, onPress }: OfferRowProps) {
+    if (text === null) return null
     return (
         <Bar>
-            <Text className="flex-1 text-sm text-foreground">{offerText(role)}</Text>
+            <SignedOut isVisible={isSignedOut} />
+            <Text className="flex-1 text-sm text-foreground">{text}</Text>
             <Button className="min-h-11" onPress={onPress}>
                 <ButtonText>Sign in with your email</ButtonText>
             </Button>
@@ -95,14 +71,55 @@ function OfferRow({ role, isSignedIn, onPress }: OfferRowProps) {
     )
 }
 
-/** It takes the focus: the dialog is gone, and so is the button that opened it. */
-function SignedInRow({ text }: { text: string | null }) {
+/** It takes the focus: the button that had it is gone. */
+function SignedOut({ isVisible }: { isVisible: boolean }) {
+    if (!isVisible) return null
+    return (
+        <ContentHeading aria-level={2} className="w-full text-sm text-foreground">
+            You are signed out.
+        </ContentHeading>
+    )
+}
+
+interface SignedInRowProps {
+    text: string | null
+    /** The item in the app, for a file that the page only shows. */
+    inDrive: string | null
+    /** After a sign-in: the dialog is gone, and so is the button that opened it. */
+    takesFocus: boolean
+    isSigningOut: boolean
+    onSignOut: () => void
+}
+
+function SignedInRow({ text, inDrive, takesFocus, isSigningOut, onSignOut }: SignedInRowProps) {
     if (text === null) return null
     return (
         <Bar>
-            <ContentHeading aria-level={2} className="min-h-11 flex-1 text-sm text-foreground">
+            <ContentHeading
+                takesFocusOnMount={takesFocus}
+                aria-level={2}
+                className="min-h-11 flex-1 text-sm text-foreground"
+            >
                 {text}
             </ContentHeading>
+            <DriveLink href={inDrive} />
+            <Button
+                variant="outline"
+                className="min-h-11"
+                isDisabled={isSigningOut}
+                onPress={onSignOut}
+            >
+                <ButtonText>Sign out</ButtonText>
+            </Button>
         </Bar>
+    )
+}
+
+function DriveLink({ href }: { href: string | null }) {
+    if (href === null) return null
+    return (
+        <PressableLink href={href as never} className="min-h-11 justify-center">
+            <Text className="font-semibold text-link">Open in Drive</Text>
+        </PressableLink>
     )
 }

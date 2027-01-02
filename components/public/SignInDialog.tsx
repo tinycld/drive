@@ -5,7 +5,12 @@ import { Button, ButtonText } from '@tinycld/core/client/ui/button'
 import { Dialog } from '@tinycld/core/client/ui/dialog'
 import { FormErrorSummary, TextInput } from '@tinycld/core/client/ui/form'
 import { Text, View } from 'react-native'
-import { type ShareAccess, type ShareSignIn, useShareSignIn } from '../../hooks/use-share-sign-in'
+import {
+    type ShareAccess,
+    type ShareSignIn,
+    useCodeForm,
+    useShareSignIn,
+} from '../../hooks/use-share-sign-in'
 
 interface SignInDialogProps {
     access: ShareAccess
@@ -14,11 +19,11 @@ interface SignInDialogProps {
 }
 
 export function SignInDialog({ access, onClose, onSignedIn }: SignInDialogProps) {
-    const signIn = useShareSignIn(access, onSignedIn)
+    const signIn = useShareSignIn(access)
     return (
         <Dialog isOpen onClose={onClose} title="Sign in with your email">
             <EmailStep signIn={signIn} onClose={onClose} />
-            <CodeStep signIn={signIn} />
+            <CodeStep signIn={signIn} access={access} onSignedIn={onSignedIn} />
         </Dialog>
     )
 }
@@ -52,15 +57,43 @@ function EmailStep({ signIn, onClose }: { signIn: ShareSignIn; onClose: () => vo
     )
 }
 
-function CodeStep({ signIn }: { signIn: ShareSignIn }) {
-    if (signIn.sent === null) return null
-    const { control, errors, isBusy, needsAccount, submit } = signIn.code
-    const { needsSignOut, isSignedOut, signOut } = signIn.code
+interface CodeStepProps {
+    signIn: ShareSignIn
+    access: ShareAccess
+    onSignedIn: () => void
+}
+
+function CodeStep({ signIn, access, onSignedIn }: CodeStepProps) {
+    const { sent, setSent, startAgain } = signIn
+    if (sent === null) return null
+    return (
+        <CodeForm
+            key={sent.email}
+            {...access}
+            sent={sent}
+            onNewCode={setSent}
+            onDone={onSignedIn}
+            onStartAgain={startAgain}
+        />
+    )
+}
+
+type CodeFormProps = Parameters<typeof useCodeForm>[0] & { onStartAgain: () => void }
+
+function CodeForm({ onStartAgain, ...options }: CodeFormProps) {
+    const { control, errors, isBusy, needsAccount, submit, ...code } = useCodeForm(options)
+    const { needsSignOut, isSignedOut, signOut, isAskingCode, sendAgain } = code
+    const { id, email } = options.sent
     return (
         <>
             <Dialog.Body>
-                <ContentHeading aria-level={2} className="mb-3 text-sm text-muted-foreground">
-                    We sent a code to {signIn.sent.email}.
+                {/* A new code brings the focus back here */}
+                <ContentHeading
+                    step={id}
+                    aria-level={2}
+                    className="mb-3 text-sm text-muted-foreground"
+                >
+                    We sent a code to {email}.
                 </ContentHeading>
                 <FormErrorSummary errors={errors} title={null} isEnabled={Boolean(errors.root)} />
                 <AccountLink isVisible={needsAccount} />
@@ -82,9 +115,17 @@ function CodeStep({ signIn }: { signIn: ShareSignIn }) {
                     autoComplete="name"
                     onSubmitEditing={submit}
                 />
+                <Button
+                    variant="outline"
+                    className="mt-3 min-h-11 self-start"
+                    isDisabled={isAskingCode}
+                    onPress={sendAgain}
+                >
+                    <ButtonText>Send a new code</ButtonText>
+                </Button>
             </Dialog.Body>
             <Dialog.Footer>
-                <Dialog.CancelButton label="Use another address" onPress={signIn.startAgain} />
+                <Dialog.CancelButton label="Use another address" onPress={onStartAgain} />
                 <Dialog.ActionButton label="Sign in" onPress={submit} isDisabled={isBusy} />
             </Dialog.Footer>
         </>

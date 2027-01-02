@@ -10,10 +10,24 @@ export function useLinkVisitor(token: string) {
     const [signIns, setSignIns] = useState(0)
     const visitor = useShareVisitor(() => askVisitor(token), `${token} ${signIns}`)
     // The page stays while a new answer comes: it has what the visitor typed, and the focus
-    const known = useRef<ShareVisitor | null>(null)
-    if (visitor.kind !== 'loading') known.current = visitor
+    const known = useRef<Known | null>(null)
+    const user = currentSession()?.auth.user?.id ?? null
+    if (visitor.kind !== 'loading') known.current = { visitor, user }
+    // The answer about another user, such as of a sign-in in another tab, says nothing about this one
+    const last = known.current
+    const isOfAnother = last !== null && last.visitor.kind !== 'anonymous' && last.user !== user
     const noteSignIn = useCallback(() => setSignIns(count => count + 1), [])
-    return { visitor: known.current ?? visitor, hasSignedIn: signIns > 0, noteSignIn }
+    return {
+        visitor: (isOfAnother ? null : last?.visitor) ?? visitor,
+        isAsking: visitor.kind === 'loading',
+        hasSignedIn: signIns > 0,
+        noteSignIn,
+    }
+}
+
+interface Known {
+    visitor: ShareVisitor
+    user: string | null
 }
 
 export type LinkVisitor = ReturnType<typeof useLinkVisitor>

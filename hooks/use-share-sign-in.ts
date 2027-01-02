@@ -4,7 +4,6 @@
 import { PublicShareError } from '@tinycld/core/client/components/public-share/types'
 import { handleMutationErrorsWithForm } from '@tinycld/core/client/lib/errors'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
-import { currentSession, signOutOf } from '@tinycld/core/client/lib/session'
 import type { useShareSession } from '@tinycld/core/client/lib/share-session'
 import { UserError } from '@tinycld/core/client/lib/user-error'
 import { useForm, zodResolver } from '@tinycld/core/client/ui/form'
@@ -12,7 +11,8 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { readShared, SHARE_API, type ShareRequest } from '../lib/share-api'
 import { type CodeValues, codeSchema, type EmailValues, emailSchema } from '../lib/share-sign-in'
-import { refusalTexts, timedRefusal } from '../lib/share-texts'
+import { forUser, refusalTexts, timedRefusal } from '../lib/share-texts'
+import { signOutHere } from './use-sign-out'
 
 /** The routes of the link that the sign-in calls. */
 export interface ShareAccess {
@@ -27,12 +27,12 @@ interface SentCode {
 
 const codeAnswer = z.object({ id: z.string() })
 
-export function useShareSignIn({ request, signInByLink }: ShareAccess, onDone: () => void) {
+export function useShareSignIn({ request }: ShareAccess) {
     const [sent, setSent] = useState<SentCode | null>(null)
     return {
         sent,
         email: useEmailForm(request, setSent),
-        code: useCodeForm(signInByLink, sent, onDone),
+        setSent,
         startAgain: () => setSent(null),
     }
 }
@@ -45,7 +45,7 @@ const hasCode = (error: unknown, code: string) =>
 /** `answer`, with each refusal as an error that the form can show. */
 async function refused<T>(answer: Promise<T>): Promise<T> {
     try {
-        return await timedRefusal(answer)
+        return await forUser(timedRefusal(answer))
     } catch (error) {
         // The link closed or went away while the form was open
         if (error instanceof PublicShareError) throw new UserError(refusalTexts(error).text)
@@ -79,19 +79,22 @@ function useEmailForm(request: ShareRequest, onSent: (sent: SentCode) => void) {
     }
 }
 
-function useCodeForm(
-    signInByLink: ShareAccess['signInByLink'],
-    sent: SentCode | null,
+interface CodeFormOptions extends ShareAccess {
+    sent: SentCode
+    onNewCode: (sent: SentCode) => void
     onDone: () => void
-) {
+}
+
+/** The form of one address. Another address needs a new mount, so nothing of this one stays. */
+export function useCodeForm({ request, signInByLink, sent, onNewCode, onDone }: CodeFormOptions) {
     const form = useForm<CodeValues>({
         resolver: zodResolver(codeSchema),
         defaultValues: { code: '', name: '' },
     })
-    const { control, setError, getValues, handleSubmit, clearErrors, formState } = form
+    const { control, setError, getValues, handleSubmit, clearErrors, resetField, formState } = form
     const signIn = useMutation({
         mutationFn: ({ code, name }: CodeValues) => {
-            const body = { id: sent?.id ?? '', code, ...(name && { name }) }
+            const body = { id: sent.id, code, ...(name && { name }) }
             return refused(signInByLink(`${SHARE_API}/verify`, body))
         },
         onSuccess: onDone,
@@ -101,6 +104,22 @@ function useCodeForm(
     const signOut = useMutation({
         mutationFn: signOutHere,
         onSuccess: () => clearErrors('root'),
+        onError: handleMutationErrorsWithForm({ setError, getValues, rootMessage: true }),
+    })
+    const newCode = useMutation({
+        mutationFn: async () => {
+            const { id } = await refused(
+                readShared(request, 'code', codeAnswer, { email: sent.email })
+            )
+            return { id, email: sent.email }
+        },
+        onMutate: () => clearErrors(),
+        onSuccess: next => {
+            resetField('code')
+            signIn.reset()
+            signOut.reset()
+            onNewCode(next)
+        },
         onError: handleMutationErrorsWithForm({ setError, getValues, rootMessage: true }),
     })
     const submit = handleSubmit(values => {
@@ -117,16 +136,10 @@ function useCodeForm(
         needsSignOut: hasCode(signIn.error, 'already_signed_in') && !signOut.isSuccess,
         isSignedOut: signOut.isSuccess,
         signOut: () => signOut.mutate(),
+        isAskingCode: newCode.isPending,
+        sendAgain: () => {
+            if (!newCode.isPending) newCode.mutate()
+        },
         submit: () => void submit(),
-    }
-}
-
-/** A sign-in that comes before the answer of the server would stop the sign-out there, so this waits for it. */
-async function signOutHere() {
-    const session = currentSession()
-    if (session === null) return
-    const { isEnded } = await signOutOf(session.auth)
-    if (!(await isEnded)) {
-        throw new UserError('You are signed out on this device. The server did not confirm it.')
     }
 }

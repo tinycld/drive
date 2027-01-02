@@ -4,6 +4,7 @@ import { FerrobaseError } from '@ferrobase/client'
 import { PublicShareError } from '@tinycld/core/client/components/public-share/types'
 import { errorToString } from '@tinycld/core/client/lib/errors'
 import { QueryRefusal } from '@tinycld/core/client/lib/query-errors'
+import { UserError } from '@tinycld/core/client/lib/user-error'
 import { ZIP_BYTES_AT_MOST, ZIP_ENTRIES_AT_MOST, zipTooLarge } from '../shared/limits'
 
 export interface RefusalTexts {
@@ -24,9 +25,30 @@ const NOT_FOUND = {
 // link, so the page must never say that the link is gone
 export function refusalTexts(error: unknown): RefusalTexts {
     if (error instanceof PublicShareError) return error.status === 410 ? NOT_OPEN : NOT_FOUND
-    return {
-        title: 'Could not open this link',
-        text: errorToString(error, 'The server could not answer. Try again in a moment.'),
+    return { title: 'Could not open this link', text: refusalText(error, NO_ANSWER) }
+}
+
+export const NO_ANSWER = 'The server could not answer. Try again in a moment.'
+
+/**
+ * A refusal of the server with a text for the visitor, such as a file that is gone or too many requests. It is no defect,
+ * so the log of queries has no error for it. A form and a download need it as a `UserError`: see `forUser`.
+ */
+export class RefusedWithText extends QueryRefusal {
+    override name = 'RefusedWithText'
+}
+
+export function refusalText(error: unknown, fallback: string): string {
+    return error instanceof RefusedWithText ? error.message : errorToString(error, fallback)
+}
+
+/** `answer`, with a refusal as an error whose text a form or a download shows. */
+export async function forUser<T>(answer: Promise<T>): Promise<T> {
+    try {
+        return await answer
+    } catch (error) {
+        if (error instanceof RefusedWithText) throw new UserError(error.message)
+        throw error
     }
 }
 
@@ -35,17 +57,19 @@ export function refusalTexts(error: unknown): RefusalTexts {
 const NO_TIME = 'Too many requests. Try again later.'
 const IN_ONE_MINUTE = 'Too many requests. Wait one minute and try again.'
 
-/** `answer`, with the time to wait in the text of a refusal for too many requests. */
+/** `answer`, with a refusal for too many requests as one that says the time to wait. */
 export async function timedRefusal<T>(answer: Promise<T>): Promise<T> {
     try {
         return await answer
     } catch (error) {
-        // Core gives the refusal of the opening of a link as a `QueryRefusal`, and each one of it is of this limit. A
-        // `PublicShareError` is a `QueryRefusal` too
-        const isLimit = error instanceof FerrobaseError && error.message === NO_TIME
-        const isOfOpening = error instanceof QueryRefusal && !(error instanceof PublicShareError)
-        if (isLimit || isOfOpening) {
-            throw new FerrobaseError('too_many_requests', IN_ONE_MINUTE)
+        if (error instanceof FerrobaseError && error.code === 'too_many_requests') {
+            const text = error.message === NO_TIME ? IN_ONE_MINUTE : error.message
+            throw new RefusedWithText(text)
+        }
+        // Core gives the refusal of the opening of a link as a `QueryRefusal`, and each one of it is of this limit. Each
+        // other one here is a class of its own
+        if (error instanceof QueryRefusal && error.constructor === QueryRefusal) {
+            throw new RefusedWithText(IN_ONE_MINUTE)
         }
         throw error
     }
