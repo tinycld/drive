@@ -27,6 +27,23 @@ export function sharePageHref(token: string, { folder, file }: SharePlace = {}):
     return (query ? `${page}?${query}` : page) as Href
 }
 
+/**
+ * The move of a person with an own right from the page of a link into the app: the path that the page has now, and the
+ * page of the app, or null for none. A folder of the link is open at its folder in the app.
+ */
+export function memberMove(
+    token: string,
+    { folder, pathname, href }: { folder: string; pathname: string; href: string | null }
+) {
+    const link = `${packagePublicHref('drive')}/share/${token}`
+    const inPath = `${link}/folder/${folder}`
+    const isFolderLink = href?.startsWith(folderHref('')) === true
+    return {
+        from: folder && pathname === inPath ? inPath : link,
+        to: folder && isFolderLink ? folderHref(folder) : href,
+    }
+}
+
 interface OwnTarget {
     item: string
     isFolder: boolean
