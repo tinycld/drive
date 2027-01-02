@@ -22,7 +22,6 @@ import {
     insertRights,
     isInTrash,
     ownerOfRows,
-    ownerOfTree,
     type Place,
     placeOf,
     placeOfWritten,
@@ -247,9 +246,10 @@ async function keepInTree(
     item: { id: string; parent?: string | null },
     old: { owner: string; parent?: string | null; is_folder?: boolean }
 ) {
-    // An item in the root is the top of its own tree
-    const before = await ownerOfTree(db, old.parent, old.owner)
-    const after = await ownerOfTree(db, item.parent, old.owner)
+    // An item in the root is the top of its own tree. The same tree as for the rows: else a move gives rows of a tree
+    // that this check did not see
+    const before = await ownerOfRows(db, old.parent, old.owner)
+    const after = await ownerOfRows(db, item.parent, old.owner)
     if (userId !== old.owner) {
         // The root is a tree of the item owner, which only that person chooses
         if (!item.parent || after !== before) throw noFolder()

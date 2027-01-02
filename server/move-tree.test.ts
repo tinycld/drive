@@ -322,14 +322,13 @@ describe('a folder that is attached to a document', () => {
         const shared = await make(alice, { is_folder: false })
         await share(alice, shared, dave)
         const fromAbove = await make(alice, { parent: root.id, is_folder: false })
-        const ofBob = await make(bob, { parent: root.id, is_folder: false })
         await server.jobs.idle()
-        const items = { own, folder, shared, fromAbove, ofBob, inside, root, top }
+        const items = { own, folder, shared, fromAbove, inside, root, top }
         const people = { alice, bob, carol, dave }
         const names = new Map<unknown, string>(
             Object.entries({ ...items, ...people }).map(([name, { id }]) => [id, name])
         )
-        const list = [own, folder, shared, fromAbove, ofBob]
+        const list = [own, folder, shared, fromAbove]
         return { alice, target, list, all: [...list, inside], names }
     }
 
@@ -344,6 +343,65 @@ describe('a folder that is attached to a document', () => {
         await move(list.alice, list.list, list.target)
         await server.jobs.idle()
         expect(grantsOf(list.all, list.names)).toEqual(grantsOf(single.all, single.names))
+    })
+
+    const ways = [
+        [
+            'a normal write',
+            (user: SignedInClient, item: { id: string }, parent: { id: string }) =>
+                user.connection.write([
+                    { op: 'update', collection: ITEMS, id: item.id, set: { parent: parent.id } },
+                ]),
+        ],
+        [
+            'drive.moveTree',
+            (user: SignedInClient, item: { id: string }, parent: { id: string }) =>
+                move(user, [item], parent),
+        ],
+    ] as const
+
+    describe.each(ways)('by %s', (_, put) => {
+        test('does not take a folder with files of another person', async () => {
+            const { alice, carol, target } = await attachedFolder()
+            const bob = await clients.signIn('member')
+            const mine = await make(alice)
+            await share(alice, mine, bob)
+            const theirs = await make(bob, { parent: mine.id, is_folder: false })
+            await server.jobs.idle()
+            await expect(put(alice, mine, target)).rejects.toMatchObject({
+                reason: 'folder_has_others_items',
+            })
+            await server.jobs.idle()
+            expect(rightsOf(carol, mine, theirs)).toEqual([[], []])
+        })
+
+        test('takes a folder of the owner with own files', async () => {
+            const { alice, carol, target } = await attachedFolder()
+            const mine = await make(alice)
+            const below = await make(alice, { parent: mine.id, is_folder: false })
+            await server.jobs.idle()
+            await put(alice, mine, target)
+            await server.jobs.idle()
+            expect(rightsOf(carol, mine, below)).toEqual([[0], [0]])
+        })
+
+        test('lets another person move an item only inside the tree of its owner', async () => {
+            const { alice, carol, top, target } = await attachedFolder()
+            const bob = await clients.signIn('member')
+            const plain = await make(alice)
+            for (const item of [plain, target]) await share(alice, item, bob)
+            await share(carol, top, bob)
+            const outside = await make(alice, { parent: plain.id, is_folder: false })
+            const inside = await make(alice, { parent: target.id, is_folder: false })
+            const inTop = await make(alice, { parent: top.id, is_folder: false })
+            await server.jobs.idle()
+            const refused = { reason: 'no_such_folder' }
+            await expect(put(bob, outside, target)).rejects.toMatchObject(refused)
+            await expect(put(bob, inside, plain)).rejects.toMatchObject(refused)
+            // The attached folder and `top` are in the tree of Carol
+            await put(bob, inside, top)
+            await put(bob, inTop, target)
+        })
     })
 
     test('gives the row of the owner of that tree away when an item leaves it', async () => {

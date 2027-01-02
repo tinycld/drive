@@ -120,7 +120,10 @@ export async function placeOf(
 export const placeAbove = (db: Pick<Tx, 'sql'>, source: string) =>
     placeOf(db, source, { viaDocument: true })
 
-/** The owner whose row the items of the folder `parent` hold: in the root, the owner of the item. */
+/**
+ * The owner of the tree of an item in the folder `parent`, for the rows and for the checks of a move: in the root, the
+ * owner of the item.
+ */
 export async function ownerOfRows(
     db: Pick<Tx, 'sql'>,
     parent: string | null | undefined,
@@ -221,18 +224,6 @@ export async function insertRights(db: Tx, rows: readonly Row[]) {
         SELECT value ->> 'id', value ->> 'item', value ->> 'share', value ->> 'user', value ->> 'group_id',
             value ->> 'role', value ->> 'can_write', value ->> 'hidden'
         FROM json_each(${values})`
-}
-
-/**
- * The owner of the folders that hold `parent`, for the check of who may move an item where (`keepInTree`): in the root,
- * the owner of the item. The rows take `ownerOfRows`, which goes through a document.
- */
-export async function ownerOfTree(
-    db: Pick<Tx, 'sql'>,
-    parent: string | null | undefined,
-    own: string
-) {
-    return parent ? ((await placeOf(db, parent, {})).owner ?? own) : own
 }
 
 /** The owner of the tree before a move and after it. */

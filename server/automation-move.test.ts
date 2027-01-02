@@ -326,6 +326,60 @@ describe('the action that moves a file', () => {
         expect(below).toEqual(grants(single.below))
     })
 
+    /** A folder attached to a document of Carol's tree, which Alice can write. */
+    async function attachedFolder() {
+        const alice = await member()
+        const carol = await member()
+        const top = await makeFolder(carol)
+        await share(carol, top, alice)
+        const doc = await make(alice, { parent: top.id })
+        const target = await makeFolder(alice, { attached_to: doc.id })
+        return { alice, carol, top, target }
+    }
+
+    test('into an attached folder refuses a folder with files of another person', async () => {
+        const { alice, carol, target } = await attachedFolder()
+        const bob = await member()
+        const rule = await moveRule(alice, target)
+        const theirs = newId()
+        // The file of Bob, and the row of Alice as the owner of the tree, come with the folder: the rule runs at once
+        database(`CREATE TRIGGER with_file AFTER INSERT ON drive_items WHEN NEW.name = '${rule.name}'
+            BEGIN
+                INSERT INTO drive_items (id, name, is_folder, parent, owner, size)
+                    VALUES ('${theirs}', 'of Bob', 0, NEW.id, '${bob.id}', 0);
+                INSERT INTO drive_access (id, item, share, user, role, can_write, hidden)
+                    VALUES ('${newId()}', '${theirs}', NULL, '${alice.id}', 'owner', 1, 0);
+            END`)
+        const folder = await makeFolder(alice, { name: rule.name })
+        const run = await runOf(alice, rule)
+        database('DROP TRIGGER with_file')
+        expect(run).toMatchObject({
+            status: 'error',
+            message: 'This folder has files of other people. Move them out first.',
+        })
+        expect(await parentOf(folder)).toBeNull()
+        expect(
+            found(`SELECT 1 FROM drive_access WHERE item = '${theirs}' AND user = '${carol.id}'`)
+        ).toEqual([])
+    })
+
+    test('of another person moves a file into and out of an attached folder only in its tree', async () => {
+        const { alice, carol, top, target } = await attachedFolder()
+        const bob = await member()
+        const plain = await makeFolder(alice)
+        for (const item of [plain, target]) await share(alice, item, bob)
+        await share(carol, top, bob)
+        const result = async (from: { id: string }, to: { id: string }) => {
+            const rule = await moveRule(bob, to)
+            const file = await make(alice, { name: rule.name, parent: from.id })
+            const run = await runOf(bob, rule)
+            return [run?.status, await parentOf(file)]
+        }
+        expect(await result(plain, target)).toEqual(['error', plain.id])
+        expect(await result(target, plain)).toEqual(['error', target.id])
+        expect(await result(target, top)).toEqual(['ok', top.id])
+    })
+
     // The write of the action has full authority, which has no bound of its own. The action takes the rows away in its
     // transaction, so its bound is that of `drive.moveTree`
     test('refuses a move that takes more rows of rights than one write can', async () => {
