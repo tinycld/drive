@@ -1,5 +1,8 @@
+import {
+    type RowAction,
+    useRowActions as useScreenReaderActions,
+} from '@tinycld/core/client/components/use-row-actions'
 import { useState } from 'react'
-import { actionsA11y, type RowAction } from '../lib/row-access'
 import type { DriveItem } from './use-items'
 import type { RowList } from './use-row-list'
 
@@ -18,9 +21,10 @@ export function useRowActions(item: DriveItem, list: RowList, isStarred: boolean
         label: 'More actions',
         onPress: () => setMenuFor(item.id),
     }
+    const a11y = useScreenReaderActions(canStar ? [star, more] : [more])
     return {
         canStar,
-        a11y: actionsA11y(canStar ? [star, more] : [more]),
+        a11y,
         menu: {
             isOpen: menuFor === item.id,
             onOpenChange: (isOpen: boolean) => setMenuFor(isOpen ? item.id : null),
