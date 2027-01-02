@@ -1,5 +1,5 @@
 import { expect, login, loginAs, navigateToPackage, PHONE, test } from '@tinycld/core/e2e-helpers'
-import { chooseFiles, heading, item, openItem, textFile } from './helpers'
+import { chooseFiles, heading, item, openItem, textFile, uploadButton } from './helpers'
 
 test.use({ viewport: PHONE })
 
@@ -22,6 +22,8 @@ test('the button of a phone uploads a file', async ({ page, newMember }) => {
     const member = await newMember()
     await loginAs(page, member.email, member.password)
     await navigateToPackage(page, 'drive', { waitFor: heading(page, 'My Files') })
+    // A press of the test scrolls to a button that is out of the screen. A person cannot
+    await expect(uploadButton(page)).toBeInViewport({ ratio: 1 })
     await chooseFiles(page, [textFile('from-phone.txt')])
     await expect(item(page, 'from-phone.txt')).toBeVisible()
 })

@@ -1,10 +1,9 @@
+import { openPage } from '@tinycld/core/client/lib/open-page'
 import { Button, ButtonText } from '@tinycld/core/client/ui/button'
-import { useRouter } from 'one'
 import { Text, View } from 'react-native'
 import { versionHistoryHref } from '../../client/version-history-href'
 
 export function VersionsTab({ itemId, isVisible }: { itemId: string; isVisible: boolean }) {
-    const router = useRouter()
     if (!isVisible) return null
     return (
         <View className="items-start gap-2 p-4">
@@ -14,7 +13,7 @@ export function VersionsTab({ itemId, isVisible }: { itemId: string; isVisible: 
             <Button
                 variant="outline"
                 size="sm"
-                onPress={() => router.push(versionHistoryHref(itemId))}
+                onPress={() => openPage(versionHistoryHref(itemId))}
             >
                 <ButtonText>Open version history</ButtonText>
             </Button>

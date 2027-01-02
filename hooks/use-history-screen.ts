@@ -1,7 +1,8 @@
 import { useBreakpoint } from '@tinycld/core/client/components/workspace/use-breakpoint'
 import { useDb } from '@tinycld/core/client/lib/data-context'
+import { openPage } from '@tinycld/core/client/lib/open-page'
 import { appHref } from '@tinycld/core/client/lib/org-routes'
-import { useRouter } from 'one'
+import { useNavigateBack } from '@tinycld/core/client/lib/use-navigate-back'
 import { useState } from 'react'
 import { type CompareMode, comparePlan } from '../lib/compare-mode'
 import { downloadItem } from '../lib/download-item'
@@ -21,7 +22,6 @@ const NO_PICKS: Picks = { selected: null, base: null, mode: 'none' }
 export function useHistoryScreen(itemId: string) {
     const { record: item, isGone, isError, retry } = useItemRecord(itemId)
     const db = useDb()
-    const router = useRouter()
     const rights = useDriveRights(itemId)
     const history = useVersionHistory(itemId)
     const isPhone = useBreakpoint() === 'mobile'
@@ -33,11 +33,8 @@ export function useHistoryScreen(itemId: string) {
     const base = history.versions.find(row => row.id === picks.base)
     const isOpened = picked !== undefined
 
-    const toDrive = () => router.replace(appHref('drive'))
-    const leave = () => {
-        if (router.canGoBack()) router.back()
-        else toDrive()
-    }
+    const toDrive = () => openPage(appHref('drive'), { action: 'replace' })
+    const leave = useNavigateBack(() => appHref('drive'))
 
     return {
         name: item?.name ?? '',
