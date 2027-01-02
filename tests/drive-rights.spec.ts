@@ -12,6 +12,9 @@ import {
 import { chooseFiles, item, openDriveAs, openItem, textFile, uploadButton } from './helpers'
 import { folderRow, insert, type Op, write } from './seed'
 
+/** How many groups, each with its member, one write of a fixture makes. */
+const GROUPS_IN_WRITE = 25
+
 // So that the test of the readonly person can fail
 test('a person with full access has the button New', async ({ page, newMember }) => {
     await openDriveAs(page, await newMember())
@@ -91,17 +94,21 @@ test('a person of 300 groups sees the files that are shared with one of them', a
     const asBoss = await signInOnDevice(server, boss)
     const asManager = await ownerOf(server)
     const groups = Array.from({ length: 300 }, () => newUserId()).sort()
-    await write(
-        asManager,
-        ...groups.flatMap((id): Op[] => [
-            { op: 'insert', collection: 'user_groups', row: { id, name: `Crew ${id}` } },
-            {
-                op: 'insert',
-                collection: 'group_members',
-                row: { id: newUserId(), group_id: id, user: member.id },
-            },
-        ])
-    )
+    // In parts: the audit log writes an entry for each of these rows in a hook of the commit, which has 100 ms for the
+    // rows of one write
+    for (let at = 0; at < groups.length; at += GROUPS_IN_WRITE) {
+        await write(
+            asManager,
+            ...groups.slice(at, at + GROUPS_IN_WRITE).flatMap((id): Op[] => [
+                { op: 'insert', collection: 'user_groups', row: { id, name: `Crew ${id}` } },
+                {
+                    op: 'insert',
+                    collection: 'group_members',
+                    row: { id: newUserId(), group_id: id, user: member.id },
+                },
+            ])
+        )
+    }
     // The first and the last group are in different queries of the screen
     for (const [name, group] of [
         ['of the first', groups[0]],
