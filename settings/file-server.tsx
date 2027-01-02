@@ -17,21 +17,7 @@ export default function FileServerSettings() {
                         With this address, the file manager of a computer shows your Drive as a
                         network folder (WebDAV). Sign in there with your email and an app password.
                     </Text>
-                    <View className="rounded-lg border border-border bg-surface p-3">
-                        <Text
-                            testID="drive-file-server-address"
-                            selectable
-                            className="font-mono text-sm text-foreground"
-                        >
-                            {address}
-                        </Text>
-                    </View>
-                    <View className="flex-row">
-                        <Button size="sm" onPress={copy}>
-                            <ButtonIcon as={isCopied ? Check : Copy} />
-                            <ButtonText>{isCopied ? 'Copied' : 'Copy address'}</ButtonText>
-                        </Button>
-                    </View>
+                    <Address address={address} isCopied={isCopied} onCopy={copy} />
                     <View className="flex-row flex-wrap gap-4">
                         <Button
                             variant="link"
@@ -50,5 +36,41 @@ export default function FileServerSettings() {
                 </View>
             </SectionCard>
         </ScrollView>
+    )
+}
+
+interface AddressProps {
+    address: string | null
+    isCopied: boolean
+    onCopy: (address: string) => void
+}
+
+function Address({ address, isCopied, onCopy }: AddressProps) {
+    if (address === null) {
+        return (
+            <Text className="text-sm text-foreground">
+                The app does not know the address of the server, so there is no address to copy.
+                Connect the app to your server again.
+            </Text>
+        )
+    }
+    return (
+        <>
+            <View className="rounded-lg border border-border bg-surface p-3">
+                <Text
+                    testID="drive-file-server-address"
+                    selectable
+                    className="font-mono text-sm text-foreground"
+                >
+                    {address}
+                </Text>
+            </View>
+            <View className="flex-row">
+                <Button size="sm" onPress={() => onCopy(address)}>
+                    <ButtonIcon as={isCopied ? Check : Copy} />
+                    <ButtonText>{isCopied ? 'Copied' : 'Copy address'}</ButtonText>
+                </Button>
+            </View>
+        </>
     )
 }

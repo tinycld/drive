@@ -1,6 +1,7 @@
 // The versions of a file, for server code of drive and of its peers (`@tinycld/drive/server/versions`). It is a pure
 // module: from `ferrobase:server` it imports only types. It checks no access: the caller does that before.
 import type { Db, ReadDb, Tx } from 'ferrobase:server'
+import { mimeOf } from '@tinycld/drive/shared/mime'
 import type { VersionEditor } from '@tinycld/drive/shared/retention'
 import { copyStoredFiles, type Files } from './copy-file'
 
@@ -112,7 +113,7 @@ export async function addVersion(
         file: copy.id,
         state: state ?? null,
         size: copy.size,
-        mime_type: copy.type,
+        mime_type: mimeOf(item.name, copy.type),
         source,
         label: label || null,
         owner: item.owner,

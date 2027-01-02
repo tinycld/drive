@@ -10,20 +10,30 @@ The command `ferrobase remote` works with your files from a terminal. It needs t
 ## Sign in
 
 ```
-read -rs PASSWORD
-echo "$PASSWORD" | ferrobase remote login --url https://{{server-host}} --email you@example.com --password-stdin
-ferrobase remote status --json
+IFS= read -rs PASSWORD && printf '%s\n' "$PASSWORD" | ferrobase remote login --url https://{{server-host}} --email you@example.com --password-stdin; unset PASSWORD
 ```
 
-The first line waits for your account password and does not show it. With two-step verification, add `--mfa-code-stdin` and give the code on the second line of the input. The status shows your user ID. To sign out, use `ferrobase remote logout`.
+The command waits for your account password and does not show it. Type it and press Enter. The password does not go into the history of the shell.
+
+With two-step verification, use this line. Type the password, press Enter, then type the code from your app and press Enter:
+
+```
+IFS= read -rs PASSWORD && read -r CODE && printf '%s\n%s\n' "$PASSWORD" "$CODE" | ferrobase remote login --url https://{{server-host}} --email you@example.com --password-stdin --mfa-code-stdin; unset PASSWORD CODE
+```
+
+The sign-in stays for 90 days. To end it sooner, use `ferrobase remote logout`. Your user ID is in the output of:
+
+```
+ferrobase remote status --json
+```
 
 ## IDs
 
 Each command names an item by its ID. `null` as a parent is the top of My Files.
 
 ```
-ferrobase remote record list drive/items --where '{"_and":[{"parent":{"_is_null":true}},{"trashed_at":{"_is_null":true}}]}' --fields name,is_folder,size --order name
-ferrobase remote record list drive/items --where '{"parent":{"_eq":"<folder-id>"}}' --fields name
+ferrobase remote record list drive/items --where '{"_and":[{"owner":{"_eq":"<user-id>"}},{"parent":{"_is_null":true}},{"trashed_at":{"_is_null":true}},{"attached_to":{"_is_null":true}}]}' --fields name,is_folder,size --order name
+ferrobase remote record list drive/items --where '{"_and":[{"parent":{"_eq":"<folder-id>"}},{"trashed_at":{"_is_null":true}}]}' --fields name
 ferrobase remote record list drive/items --where '{"name":{"_eq":"report.pdf"}}' --all
 ferrobase remote record get drive/items <item-id>
 ```
@@ -65,10 +75,12 @@ ferrobase remote call drive.copyItem --data '{"item":"<item-id>","name":"copy.pd
 
 ```
 ferrobase remote call drive.moveTree --data '{"items":["<item-id>"],"write":"trash"}'
-ferrobase remote record list drive/items --where '{"trashed_at":{"_is_null":false}}' --fields name
+ferrobase remote record list drive/items --where '{"_and":[{"owner":{"_eq":"<user-id>"}},{"trashed_at":{"_is_null":false}},{"trashed_root":{"_is_null":true}}]}' --fields name
 ferrobase remote call drive.restore --data '{"item":"<item-id>"}'
 ferrobase remote call drive.deleteForever --data '{"item":"<item-id>"}'
 ```
+
+The list has the items that you moved to the trash, and not what is inside a folder there. When the folder of an item is in the trash too, restore that folder first.
 
 `drive.deleteForever` deletes an item in the trash for good. It asks nothing. See [Trash](help://drive:trash).
 

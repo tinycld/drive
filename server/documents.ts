@@ -1,30 +1,11 @@
 // The formats of the documents that the server can convert, and the reading of a stored file
 import { files } from 'ferrobase:server'
 // By the package name: a relative import of `shared/` from server code makes the file server code, which the app refuses
+import { DOCUMENT_FORMATS, TEXT_FORMATS } from '@tinycld/drive/shared/export-formats'
 import { mimeOf } from '@tinycld/drive/shared/mime'
 
 // A larger file has no text, no picture and no export, until G160 of Ferrobase: the bytes are in the memory of the call
 export const CONVERT_BYTES_AT_MOST = 5 * 1024 * 1024
-
-const OFFICE = 'application/vnd.openxmlformats-officedocument'
-
-const DOCUMENT_FORMATS: Readonly<Record<string, string>> = {
-    [`${OFFICE}.wordprocessingml.document`]: 'docx',
-    [`${OFFICE}.spreadsheetml.sheet`]: 'xlsx',
-    [`${OFFICE}.presentationml.presentation`]: 'pptx',
-    'application/rtf': 'rtf',
-    'text/rtf': 'rtf',
-    'application/epub+zip': 'epub',
-    'application/pdf': 'pdf',
-    'text/html': 'html',
-}
-
-// Their bytes are their words, and `convert` can lay them out on pages
-const TEXT_FORMATS: Readonly<Record<string, string>> = {
-    'text/plain': 'txt',
-    'text/markdown': 'md',
-    'text/csv': 'csv',
-}
 
 const OTHER_TEXT = ['application/json', 'application/xml', 'application/yaml']
 

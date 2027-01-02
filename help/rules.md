@@ -42,7 +42,7 @@ something being published outside your workspace. As a personal rule it means
 ## Filing things away
 
 The action **Move to folder** moves the file that started the rule into a
-folder you pick. It works only with **A file is added**. It moves with the
+folder whose ID you type. It works only with **A file is added**. It moves with the
 rights of the owner of the rule, and the same rules as a move by hand apply:
 
 - The owner of the rule must be able to edit the file and the folder.

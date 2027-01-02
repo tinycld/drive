@@ -201,6 +201,20 @@ test('a restore of a version with no type gets the type of the name of the item'
     expect(await itemRow(owner, item)).toMatchObject({ mime_type: 'text/markdown' })
 })
 
+test('the versions of an upload with no type have the type of the name of the item', async () => {
+    const owner = await member()
+    const item = await untypedMarkdown(owner)
+
+    await snapshot(owner, item, 'First')
+    await replaceWith(owner, item, await untyped(owner, '# two'))
+    const [first] = await versionsOf(owner, item)
+    await restore(owner, item, first?.id)
+
+    const types = (await versionsOf(owner, item)).map(version => version.mime_type)
+    expect(types.length).toBeGreaterThan(1)
+    expect(new Set(types)).toEqual(new Set(['text/markdown']))
+})
+
 test('a known type of the new file wins over the name of the item', async () => {
     const owner = await member()
     const item = await untypedMarkdown(owner)

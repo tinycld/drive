@@ -34,6 +34,8 @@ test('the address of the settings opens the files of the person', async ({
     await button(page, 'Copy address').click()
     await expect(button(page, 'Copied')).toBeVisible()
     expect(await clipboard(page)).toBe(addressOf(page, member.id))
+    // The words go back, so a second copy shows that it was made
+    await expect(button(page, 'Copy address')).toBeVisible()
 
     // A read, as a file client makes it
     const login = Buffer.from(`${member.email}:${member.password}`).toString('base64')
@@ -62,6 +64,14 @@ test('a phone shows the whole address and copies it', async ({ page, context, ne
     await expect(button(page, 'Copy address')).toBeInViewport({ ratio: 1 })
     await button(page, 'Copy address').click()
     await expect(button(page, 'Copied')).toBeVisible()
+})
+
+test('a guest has no setting of the file server', async ({ page, newMember }) => {
+    const guest = await newMember('guest')
+    await loginAs(page, guest.email, guest.password)
+    await openSettings(page)
+    await expect(page.getByTestId('settings-role-loading')).toHaveCount(0)
+    await expect(settingsLink(page, 'File server', 'drive')).toHaveCount(0)
 })
 
 test('a person with no access to drive gets no address', async ({ page, newMember, server }) => {
