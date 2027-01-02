@@ -2,6 +2,7 @@
 import { connect, newId, type Row } from '@ferrobase/client'
 import { createAuth, memoryStorage } from '@ferrobase/client/auth'
 import { rows, type SignedInClient, update } from '@tinycld/core/server-test-helpers'
+import { MOST_SHARED_IN_A_ROLE_CHANGE } from '@tinycld/drive/shared/limits'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import {
     adminChange,
@@ -330,6 +331,55 @@ describe('a guest by code', () => {
         await changeLink(owner, link, { role: 'commentor' })
         await signedIn(token, email)
         expect(roleNow()).toBe('editor')
+    })
+
+    /** As many attached files of `file` as one role change takes, each with the row of the share. No screen makes so many. */
+    function attachMany(owner: string, file: string, user: string) {
+        database(db => {
+            const share = db.prepare('SELECT id FROM drive_shares WHERE user = ?').get(user)
+            db.exec('BEGIN IMMEDIATE')
+            const item = db.prepare(
+                'INSERT INTO drive_items (id, name, is_folder, attached_to, owner, size) VALUES (?, ?, 0, ?, ?, 0)'
+            )
+            const right = db.prepare(
+                "INSERT INTO drive_access (id, item, share, user, role, can_write) VALUES (?, ?, ?, ?, 'viewer', 0)"
+            )
+            for (let at = 0; at < MOST_SHARED_IN_A_ROLE_CHANGE; at += 1) {
+                const id = newId()
+                item.run(id, `Attached ${id}`, file, owner)
+                right.run(newId(), id, String(share?.id), user)
+            }
+            db.exec('COMMIT')
+        })
+    }
+
+    test('a role that a share of very many files cannot take is refused with no session', async () => {
+        // Its three mails must not fill the minute of the tests below
+        await newMailMinute()
+        const { owner, file, token } = await linked('editor')
+        const email = address()
+        const guest = await signedIn(token, email)
+        const shareRow = (await rows(owner, SHARES)).find(row => row.user === guest.user.id)
+        await update(owner, SHARES, String(shareRow?.id), { role: 'viewer' })
+        attachMany(owner.id, file.id, guest.user.id)
+        const before = liveSessionsOf(guest.user.id)
+
+        expect(await signIn(token, email)).toEqual({
+            status: 409,
+            body: {
+                error: {
+                    code: 'too_many_shared_items',
+                    message:
+                        'This file has too many attached files to give you more rights. Tell the person who sent the link.',
+                },
+            },
+        })
+
+        expect(sharesOf(guest.user.id)).toMatchObject([{ role: 'viewer' }])
+        expect(liveSessionsOf(guest.user.id)).toEqual(before)
+        // A guest with no share gets one: a new share has no bound
+        const other = await signedIn(token, address())
+        expect(sharesOf(other.user.id)).toMatchObject([{ role: 'editor' }])
     })
 
     test('the close and the end of a link keep the share, and give no new one', async () => {

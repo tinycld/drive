@@ -1,6 +1,6 @@
 // A visitor of a commentor or editor link signs in with a code by email and gets the role of the link on the item, by a
 // share. The close or the end of the link does not end that share. The code, the user and the session are of Ferrobase
-import { codes, type Db, kv, log, type RouteContext, routes } from 'ferrobase:server'
+import { codes, type Db, kv, log, type RouteContext, routes, type Tx } from 'ferrobase:server'
 import { isDemoUser } from '@tinycld/core/server/demo'
 import { allowRequest, tooManyRequests } from '@tinycld/core/server/rate-limit'
 import { SHARE_LIMITS } from '@tinycld/core/server/sharing/downloads'
@@ -137,18 +137,52 @@ async function redeemed(link: CheckedShareLink, id: string, code: string) {
     }
 }
 
-/** Gives the user the role of the link on the item. A stronger share stays. */
-async function giveShare(db: Db, item: string, user: string, role: ShareRole) {
-    await db.transaction(async tx => {
-        const [share] = await tx.find('drive/shares', {
-            where: { item: { _eq: item }, user: { _eq: user } },
-            fields: ['role'] as const,
-            limit: 1,
+async function shareOf(tx: Tx, item: string, user: string) {
+    const [share] = await tx.find('drive/shares', {
+        where: { item: { _eq: item }, user: { _eq: user } },
+        fields: ['role'] as const,
+        limit: 1,
+    })
+    return share
+}
+
+// The message of the role change is for the owner of the folder
+const tooManyShared = () =>
+    failed(
+        409,
+        'too_many_shared_items',
+        'This file has too many attached files to give you more rights. Tell the person who sent the link.'
+    )
+
+const reasonOf = (error: unknown) =>
+    error instanceof Error && 'reason' in error ? error.reason : null
+
+/**
+ * Gives a weaker share of the user the role of the link. A stronger one stays. `isShared` is false when the item has no
+ * share of the user. A share of very many attached files cannot get another role: that is the answer of a refusal.
+ */
+async function raiseShare(db: Db, item: string, user: string, role: ShareRole) {
+    try {
+        const isShared = await db.transaction(async tx => {
+            const share = await shareOf(tx, item, user)
+            if (share && strongestRole([share.role, role]) !== share.role) {
+                await tx.update('drive/shares', share.id, { role })
+            }
+            return Boolean(share)
         })
-        // `created_by` is the guest: the link gave the right, and nobody gets a notice
-        if (!share) await tx.create('drive/shares', { item, user, role, created_by: user })
-        else if (strongestRole([share.role, role]) !== share.role) {
-            await tx.update('drive/shares', share.id, { role })
+        return { isShared }
+    } catch (error) {
+        if (reasonOf(error) === 'too_many_shared_items') return tooManyShared()
+        throw error
+    }
+}
+
+/** A new share has no bound. `created_by` is the guest: the link gave the right, and nobody gets a notice. */
+async function createShare(db: Db, item: string, user: string, role: ShareRole) {
+    await db.transaction(async tx => {
+        // Another sign-in of the same guest can have made it by now
+        if (!(await shareOf(tx, item, user))) {
+            await tx.create('drive/shares', { item, user, role, created_by: user })
         }
         return null
     })
@@ -192,9 +226,10 @@ async function userOf(ctx: RouteContext<true>, proven: { address: string; name?:
 }
 
 /**
- * The guest of a proven address, with the share of the link. The session starts before the share, so that a start that
- * is refused leaves no share. A share that fails is a throw: the route then answers 500, and Ferrobase ends the session.
- * So each check with an answer below 500 comes before the start.
+ * The guest of a proven address, with the share of the link. A new share comes after the start of the session, so that a
+ * start that is refused leaves no share. A share that fails there is a throw: the route then answers 500, and Ferrobase
+ * ends the session. A refusal below 500 keeps a session, so each one comes before the start: also the role of a share
+ * that is there, which the server can refuse. A start that fails after it leaves that role, which the link gives.
  * An owner, admin or member gets no share and no session here, because a code must not go around a password.
  */
 async function signInGuest(
@@ -212,9 +247,11 @@ async function signInGuest(
     if (account?.disabled !== false) return invalidCode()
     const item = await db.get('drive/items', link.target, { fields: ['owner'] as const })
     if (item === null) return notFound()
+    const raised = await raiseShare(db, link.target, user.id, role)
+    if (raised instanceof Response) return raised
     const session = await startSession(ctx, user.id)
     if (session instanceof Response) return session
-    await giveShare(db, link.target, user.id, role)
+    if (!raised.isShared) await createShare(db, link.target, user.id, role)
     return Response.json(session)
 }
 
