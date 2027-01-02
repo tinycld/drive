@@ -226,6 +226,58 @@ describe('the same call again', () => {
         expect(parents.find(row => row.id === two.id)?.parent).toBeFalsy()
     })
 
+    // Else the answer says to a person who lost the access in which folder the item is
+    test('with `from` gives one answer for an item that the person cannot read', async () => {
+        const { alice, bob, folder, one, two } = await shared()
+        const dest = await make(alice)
+        await share(alice, dest, bob)
+        const theirs = await make(alice)
+        await server.jobs.idle()
+        const direct = await share(alice, two, bob)
+        await server.jobs.idle()
+        const ask = (items: { id: string }[], from: { id: string }) =>
+            bob.connection.call('drive.moveTree', {
+                items: items.map(item => item.id),
+                write: 'move',
+                parent: dest.id,
+                from: from.id,
+            })
+        const [ofFolder] = rows(
+            `SELECT id FROM drive_shares WHERE item = '${folder.id}' AND user = '${bob.id}'`
+        )
+        await alice.connection.write([
+            { op: 'delete', collection: 'drive/shares', id: String(ofFolder?.id) },
+        ])
+        await server.jobs.idle()
+
+        const before = state()
+        await expect(ask([one], folder)).resolves.toEqual({ written: 0 })
+        await expect(ask([one], theirs)).resolves.toEqual({ written: 0 })
+        await expect(ask([one, { id: newId() }], theirs)).resolves.toEqual({ written: 0 })
+        expect(state()).toBe(before)
+        expect(direct).toBeDefined()
+        // The others of the list move
+        await expect(ask([one, two], folder)).resolves.toEqual({ written: 1 })
+    })
+
+    // The right comes before the folder, so the answer does not say where the item is
+    test('with `from` refuses a reader in each folder', async () => {
+        const { alice, bob, one, two } = await shared()
+        const doc = await make(alice)
+        await share(alice, doc, bob, 'viewer')
+        await server.jobs.idle()
+        for (const from of [one, two, null]) {
+            await expect(
+                bob.connection.call('drive.moveTree', {
+                    items: [doc.id],
+                    write: 'move',
+                    parent: one.id,
+                    from: from?.id ?? null,
+                })
+            ).rejects.toMatchObject({ reason: 'no_such_item' })
+        }
+    })
+
     // The trash hides the item from an editor, who still gets no error
     test('of a move to the trash writes nothing, also for an editor', async () => {
         const { alice, bob, one } = await shared()

@@ -17,11 +17,20 @@ export async function undoMoves<T extends { parent?: string | null }>(
         items: T[],
         parent: string | null,
         before: number
-    ) => Promise<{ left: readonly T[]; error?: unknown }>,
+    ) => Promise<{
+        left: readonly T[]
+        /** The items of a call with no answer: the server can have done it */
+        unknown?: readonly T[]
+        /** How many items the server left where they are, because they are somewhere else now */
+        elsewhere?: number
+        error?: unknown
+    }>,
     { onProgress, shouldStop }: Watch = {}
 ) {
     const groups = byOldParent(moved)
     const lost: T[] = []
+    const unknown: T[] = []
+    let elsewhere = 0
     let error: unknown = null
     let done = 0
     for (const group of groups) {
@@ -33,6 +42,8 @@ export async function undoMoves<T extends { parent?: string | null }>(
         try {
             const result = await send(group.items, group.parent, done)
             lost.push(...result.left)
+            unknown.push(...(result.unknown ?? []))
+            elsewhere += result.elsewhere ?? 0
             error ??= result.error ?? null
         } catch (failure) {
             lost.push(...group.items)
@@ -40,5 +51,5 @@ export async function undoMoves<T extends { parent?: string | null }>(
         }
         done += group.items.length
     }
-    return { lost, error }
+    return { lost, unknown, elsewhere, error }
 }

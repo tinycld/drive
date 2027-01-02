@@ -11,7 +11,7 @@ import { type ExportFormat, exportItem } from '../lib/export-item'
 import { afterEarlier } from '../lib/item-queue'
 import { trashPlan } from '../lib/trash-plan'
 import { namesOf, trashedText } from '../lib/trash-texts'
-import { partialText, someNames } from '../lib/tree-texts'
+import { partialText, undoText } from '../lib/tree-texts'
 import { offerUndo, READ_MS, UNDO_MS } from '../lib/undo-toast'
 import { undoTrash } from '../lib/undo-trash'
 import schema from '../schema'
@@ -19,7 +19,7 @@ import { useItemDialogStore } from '../stores/item-dialog-store'
 import { tracked } from '../stores/tree-job-store'
 import { useRestore } from './use-restore'
 import { useSaveItems } from './use-save-items'
-import { useTreeWrite } from './use-tree-write'
+import { queuedInClient, useTreeWrite } from './use-tree-write'
 
 const tell = useToastStore.getState
 
@@ -45,12 +45,14 @@ export function useItemActions() {
     const planOf = (items: readonly ActionItem[], treeOwned: ReadonlySet<string>) =>
         trashPlan(items, userId, treeOwned)
     const undo = useMutation({
-        mutationFn: (plan: ReturnType<typeof planOf>) =>
-            afterEarlier(
-                [...plan.own, ...plan.tree].map(item => item.id),
+        mutationFn: (plan: ReturnType<typeof planOf>) => {
+            const ids = [...plan.own, ...plan.tree].map(item => item.id)
+            return afterEarlier(
+                ids,
                 () =>
                     tracked(
                         'Restoring',
+                        ids,
                         () => db?.isClosed ?? true,
                         watch =>
                             undoTrash(
@@ -61,13 +63,21 @@ export function useItemActions() {
                                 plan,
                                 watch
                             )
-                    )
-            ),
-        onSuccess: lost => {
-            if (lost.length === 0) return
+                    ),
+                // An item of another person comes back by a call, which the client does not queue
+                plan.tree.length === 0 ? queuedInClient(ids.length) : undefined
+            )
+        },
+        onSuccess: back => {
+            if (!back || back.lost.length + back.unknown.length === 0) return
+            const named = (names: string[]) => names.map(name => ({ name }))
             tell().addToast({
                 title: 'Not all items came back',
-                body: `Still in the trash: ${someNames(lost)}.`,
+                body: undoText(
+                    'Still in the trash',
+                    { lost: named(back.lost), unknown: named(back.unknown), elsewhere: 0 },
+                    null
+                ),
                 variant: 'error',
                 duration: READ_MS,
             })
@@ -76,17 +86,22 @@ export function useItemActions() {
     const trash = useMutation({
         mutationFn: ({ items }: TrashOptions & { items: readonly ActionItem[] }) => {
             const ids = items.map(item => item.id)
-            return afterEarlier(ids, () =>
-                treeWrite({
-                    write: 'trash',
-                    verb: 'Moving to trash',
-                    items,
-                    // The server gives its own time
-                    save: () => save(ids, { trashed_at: Date.now() }),
-                })
+            return afterEarlier(
+                ids,
+                () =>
+                    treeWrite({
+                        write: 'trash',
+                        verb: 'Moving to trash',
+                        items,
+                        // The server gives its own time
+                        save: () => save(ids, { trashed_at: Date.now() }),
+                    }),
+                queuedInClient(ids.length)
             )
         },
-        onSuccess: ({ moved, left, unknown, error }, { treeOwned, ownerName, onTrashed }) => {
+        onSuccess: (result, { treeOwned, ownerName, onTrashed }) => {
+            if (!result) return
+            const { moved, left, unknown, error } = result
             if (moved.length + left.length + unknown.length === 0) return
             if (moved.length > 0) onTrashed?.()
             const plan = planOf(moved, treeOwned)

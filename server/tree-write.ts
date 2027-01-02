@@ -61,20 +61,25 @@ async function writable(tx: Tx, userId: string, ids: string[], args: TreeArgs) {
     const items: ListItem[] = []
     for (const id of ids) {
         const item = byId.get(id)
-        const isMovedSince =
-            args.from !== undefined && (!item || (item.parent || null) !== args.from)
-        // Also an item that the user cannot see now: an undo leaves it where it is
-        if (isMovedSince) continue
-        // One answer for an item that does not exist and one that the user cannot write
-        if (item === undefined) throw noItem()
+        const isUndo = args.from !== undefined
+        // An undo leaves an item that the user cannot read now where it is. It gives the same answer in each folder, so
+        // it does not say where the item is
+        if (item === undefined) {
+            if (isUndo) continue
+            // One answer for an item that does not exist and one that the user cannot write
+            throw noItem()
+        }
         // The owner of an item writes it: `requirePackageWrite` asked all else that `roleOn` asks
         const role = item.owner === userId ? 'owner' : await roleOn(tx, { id: userId }, id)
         if (role === null) {
+            if (isUndo) continue
             const isDone = args.write === 'trash' && isInTrashByItself(item)
             if (isDone && (await hadWrite(tx, userId, id))) continue
             throw noItem()
         }
         if (!canWrite(role)) throw noItem()
+        // After the right: what another write moved since stays there
+        if (isUndo && (item.parent || null) !== args.from) continue
         const isThere =
             args.write === 'move'
                 ? (item.parent || null) === (args.parent ?? null)

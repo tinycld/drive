@@ -9,10 +9,10 @@ import { useMutation } from '@tinycld/core/client/lib/mutations'
 import { useToastStore } from '@tinycld/core/client/lib/stores/toast-store'
 import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
-import { afterEarlier } from '../lib/item-queue'
+import { afterEarlier, notePlace } from '../lib/item-queue'
 import { moveRefusal } from '../lib/move-refusal'
 import { runParts } from '../lib/tree-parts'
-import { someNames } from '../lib/tree-texts'
+import { undoText } from '../lib/tree-texts'
 import { undoMoves } from '../lib/tree-undo'
 import { READ_MS } from '../lib/undo-toast'
 import { tracked } from '../stores/tree-job-store'
@@ -29,47 +29,54 @@ export function useUndoMove() {
     const db = useDb()
 
     const undo = useMutation({
-        mutationFn: ({ items, to }: Moved) =>
-            afterEarlier(
-                items.map(item => item.id),
-                () =>
-                    tracked(
-                        'Moving back',
-                        () => db?.isClosed ?? true,
-                        watch =>
-                            undoMoves(
-                                items,
-                                async (group, parent, before) => {
-                                    const run = await runParts({
-                                        items: group,
-                                        shouldStop: watch.shouldStop,
-                                        onProgress: done =>
-                                            watch.onProgress(before + done, items.length),
-                                        send: part =>
-                                            connection.call('drive.moveTree', {
-                                                items: part.map(item => item.id),
-                                                write: 'move',
-                                                parent,
-                                                from: to,
-                                            }),
-                                    })
-                                    return {
-                                        left: [...run.left, ...run.unknown],
-                                        error: run.error,
-                                    }
-                                },
-                                watch
-                            )
-                    )
-            ),
-        onSuccess: ({ lost, error }, { items }) => {
-            if (lost.length === 0) return
+        mutationFn: ({ items, to }: Moved) => {
+            const ids = items.map(item => item.id)
+            return afterEarlier(ids, () =>
+                tracked(
+                    'Moving back',
+                    ids,
+                    () => db?.isClosed ?? true,
+                    watch =>
+                        undoMoves(
+                            items,
+                            async (group, parent, before) => {
+                                // A repeated call writes nothing more, so its count says nothing
+                                const asked = new Set<string>()
+                                let elsewhere = 0
+                                const run = await runParts({
+                                    items: group,
+                                    shouldStop: watch.shouldStop,
+                                    onProgress: done =>
+                                        watch.onProgress(before + done, items.length),
+                                    send: async part => {
+                                        const moving = part.map(item => item.id)
+                                        const isRepeat = asked.has(moving.join())
+                                        asked.add(moving.join())
+                                        const { written } = await connection.call(
+                                            'drive.moveTree',
+                                            { items: moving, write: 'move', parent, from: to }
+                                        )
+                                        if (!isRepeat) elsewhere += moving.length - written
+                                    },
+                                })
+                                for (const item of run.moved) notePlace([item.id], parent)
+                                const { left, unknown, error } = run
+                                return { left, unknown, elsewhere, error }
+                            },
+                            watch
+                        )
+                )
+            )
+        },
+        onSuccess: (back, { items }) => {
+            if (!back) return
+            const { lost, unknown, elsewhere, error } = back
+            if (lost.length + unknown.length + elsewhere === 0) return
             const isOwn = items.every(item => item.ownerId === userId)
-            const names = someNames(lost.map(item => item.name))
-            const reason = error ? ` ${errorToString(moveRefusal(error, isOwn))}` : ''
+            const reason = error ? errorToString(moveRefusal(error, isOwn)) : null
             useToastStore.getState().addToast({
                 title: 'Not all items moved back',
-                body: `Not moved back: ${names}.${reason}`,
+                body: undoText('Not moved back', back, reason),
                 variant: 'error',
                 duration: READ_MS,
             })

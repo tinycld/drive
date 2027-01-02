@@ -4,14 +4,14 @@ import { errorToString } from '@tinycld/core/client/lib/errors'
 import { useMutation } from '@tinycld/core/client/lib/mutations'
 import type { Rpc } from '../ferrobase-rpc'
 import type { ActionItem } from '../lib/action-item'
-import { afterEarlier } from '../lib/item-queue'
+import { afterEarlier, notePlace, placeOf } from '../lib/item-queue'
 import { moveRefusal } from '../lib/move-refusal'
 import { namesOf } from '../lib/trash-texts'
 import { partialText } from '../lib/tree-texts'
 import { offerUndo, READ_MS, UNDO_MS } from '../lib/undo-toast'
 import { useRestore } from './use-restore'
 import { useSaveItems } from './use-save-items'
-import { useTreeWrite } from './use-tree-write'
+import { queuedInClient, useTreeWrite } from './use-tree-write'
 import { useUndoMove } from './use-undo-move'
 
 interface Place {
@@ -35,16 +35,30 @@ export function usePlaceItem() {
         mutationFn: async ({ items, parent }: Place) => {
             if (items.length === 0) return null
             const ids = items.map(item => item.id)
-            try {
-                return await afterEarlier(ids, () =>
-                    treeWrite({
+            const run = async () => {
+                // A run that waited: the earlier one can have moved the items since the person asked
+                const now = items.map(item => ({ ...item, parent: placeOf(item) }))
+                notePlace(ids, parent)
+                const stayed = (some: readonly ActionItem[]) => {
+                    for (const item of some) notePlace([item.id], item.parent || null)
+                }
+                try {
+                    const result = await treeWrite({
                         write: 'move',
                         verb: 'Moving',
-                        items,
+                        items: now,
                         parent,
                         save: () => save(ids, { parent }),
                     })
-                )
+                    stayed(result.left)
+                    return result
+                } catch (error) {
+                    stayed(now)
+                    throw error
+                }
+            }
+            try {
+                return (await afterEarlier(ids, run, queuedInClient(ids.length))) ?? null
             } catch (error) {
                 throw moveRefusal(error, isOwn(items))
             }

@@ -14,6 +14,32 @@ export function someNames(names: readonly string[]) {
     return more > 0 ? `${first} and ${number(more)} more` : first
 }
 
+interface NotBack {
+    lost: readonly { name: string }[]
+    unknown: readonly { name: string }[]
+    elsewhere: number
+}
+
+/** What an "Undo" could not take back. `head` is "Not moved back". */
+export function undoText(
+    head: string,
+    { lost, unknown, elsewhere }: NotBack,
+    reason: string | null
+) {
+    const names = (items: readonly { name: string }[]) => someNames(items.map(item => item.name))
+    const are = elsewhere === 1 ? 'item is' : 'items are'
+    return [
+        lost.length > 0 ? `${head}: ${names(lost)}.` : null,
+        unknown.length > 0 ? `It is not known for: ${names(unknown)}.` : null,
+        elsewhere > 0
+            ? `${number(elsewhere)} ${are} somewhere else now and did not move back.`
+            : null,
+        reason,
+    ]
+        .filter(Boolean)
+        .join(' ')
+}
+
 export function partialText(
     moved: number,
     left: readonly { name: string }[],

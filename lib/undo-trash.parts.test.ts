@@ -9,7 +9,7 @@ const size = MOST_ITEMS_IN_A_RESTORE
 describe('the undo of a large move to the trash', () => {
     test('writes in parts of the size of a restore, and gives the items of a part that failed', async () => {
         const sizes: number[] = []
-        const lost = await undoTrash(
+        const { lost } = await undoTrash(
             {
                 write: async ops => {
                     sizes.push(ops.length)
@@ -28,7 +28,7 @@ describe('the undo of a large move to the trash', () => {
     test('ends at "Stop", also before the items of other people', async () => {
         let isStopped = false
         const called: string[] = []
-        const lost = await undoTrash(
+        const { lost } = await undoTrash(
             {
                 write: async () => {
                     isStopped = true

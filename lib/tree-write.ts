@@ -3,7 +3,7 @@ import { UserError } from '@tinycld/core/client/lib/user-error'
 import { isSizeRefusal, type Run, type RunResult, runParts } from './tree-parts'
 
 /** More items than this go to `drive.moveTree` at once: a normal write of so many can end in no time. */
-const MOST_IN_A_WRITE = 10
+export const MOST_IN_A_WRITE = 10
 
 export const NEEDS_CONNECTION =
     'This needs a connection to the server. Nothing changed. Try again when you are online.'

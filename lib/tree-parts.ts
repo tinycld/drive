@@ -59,7 +59,7 @@ export interface RunResult<T> {
     error: unknown
 }
 
-const isAnswerLost = (error: unknown) =>
+export const isAnswerLost = (error: unknown) =>
     error instanceof Error && 'code' in error && error.code === 'unknown_outcome'
 
 /** A call that is repeated writes nothing more, so a lost answer is asked for one more time. */

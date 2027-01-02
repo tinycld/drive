@@ -16,6 +16,7 @@ import { restoreOps } from '../lib/undo-trash'
 import { MOST_ITEMS_IN_A_RESTORE } from '../shared/limits'
 import { tracked } from '../stores/tree-job-store'
 import { useSaveItems } from './use-save-items'
+import { queuedInClient } from './use-tree-write'
 
 interface Restore {
     items: readonly ActionItem[]
@@ -32,7 +33,7 @@ export function useRestore() {
     const restore = useMutation({
         mutationFn: ({ items, parent }: Restore) => {
             const ids = items.map(item => item.id)
-            return afterEarlier(ids, async () => {
+            const run = async () => {
                 if (items.length <= MOST_ITEMS_IN_A_RESTORE) {
                     const set = parent === undefined ? {} : { parent }
                     await save(ids, { trashed_at: null, ...set })
@@ -43,6 +44,7 @@ export function useRestore() {
                 }
                 return tracked(
                     'Restoring',
+                    ids,
                     () => db?.isClosed ?? true,
                     watch =>
                         runParts({
@@ -52,7 +54,8 @@ export function useRestore() {
                             send: part => connection.write(restoreOps(part, parent)),
                         })
                 )
-            })
+            }
+            return afterEarlier(ids, run, queuedInClient(ids.length))
         },
         onSuccess: result => {
             if (!result || (result.left.length === 0 && result.unknown.length === 0)) return

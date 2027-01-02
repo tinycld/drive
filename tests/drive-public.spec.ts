@@ -172,7 +172,7 @@ test('an editor is asked before the trash takes the file away', async ({
     await expect(page.getByText('The page left the file.')).toBeVisible()
 })
 
-test('a person with no right to write has no rename, no trash and no copy', async ({
+test('a person with no right to write has no rename and no trash, and can make a copy', async ({
     page,
     newMember,
     server,

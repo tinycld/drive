@@ -1,6 +1,6 @@
 import type { WriteOp } from '@ferrobase/client'
 import { MOST_ITEMS_IN_A_RESTORE } from '../shared/limits'
-import { type Run, runParts } from './tree-parts'
+import { isAnswerLost, type Run, runParts } from './tree-parts'
 
 interface Server {
     write: (ops: WriteOp[]) => Promise<void>
@@ -25,7 +25,8 @@ export const restoreOps = (items: readonly { id: string }[], parent?: string | n
     }))
 
 /**
- * Takes items back from the trash, and gives the names of those that did not come back. The own items go in parts, each
+ * Takes items back from the trash, and gives the names of those that did not come back, and of those for which the
+ * answer was lost. The own items go in parts, each
  * one write: all of it or none. It is a write by id, because the list no longer holds the rows. The trash hides an item
  * of another person from the owner of the tree, so only a call for each one takes it back.
  */
@@ -40,7 +41,8 @@ export async function undoTrash(
         size: MOST_ITEMS_IN_A_RESTORE,
         send: part => server.write(restoreOps(part)),
     })
-    const lost = [...back.left, ...back.unknown].map(item => item.name)
+    const lost = back.left.map(item => item.name)
+    const unknown = back.unknown.map(item => item.name)
     for (const { id, name } of tree) {
         if (watch.shouldStop?.()) {
             lost.push(name)
@@ -48,9 +50,10 @@ export async function undoTrash(
         }
         try {
             await server.call('drive.restore', { item: id })
-        } catch {
-            lost.push(name)
+        } catch (error) {
+            if (isAnswerLost(error)) unknown.push(name)
+            else lost.push(name)
         }
     }
-    return lost
+    return { lost, unknown }
 }

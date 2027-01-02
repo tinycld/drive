@@ -540,3 +540,19 @@ describe('the zip of a user', () => {
         expect(answer.status).toBe(401)
     })
 })
+
+// The rule of a name is of a new name only: an item with an old one stays usable
+test('a file with an old name that has "/" keeps its versions', async () => {
+    const alice = await member()
+    const item = await textFile(alice, 'old.txt')
+    database(db => db.prepare("UPDATE drive_items SET name = 'a/b.txt' WHERE id = ?").run(item.id))
+    await call(alice, 'drive.snapshot', { item: item.id, label: 'First' })
+    await call(alice, 'drive.replaceFile', { item: item.id, file: await upload(alice, 'new') })
+    const first = database(db =>
+        db.prepare('SELECT id FROM drive_versions WHERE item = ? ORDER BY number').get(item.id)
+    ) as { id: string }
+    await call(alice, 'drive.restoreVersion', { item: item.id, version: first.id })
+    expect(
+        database(db => db.prepare('SELECT name FROM drive_items WHERE id = ?').get(item.id))
+    ).toEqual({ name: 'a/b.txt' })
+})

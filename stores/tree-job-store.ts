@@ -2,9 +2,12 @@
 
 import { create } from '@tinycld/core/client/lib/store'
 import { resetOnUserChange } from '@tinycld/core/client/lib/store-reset'
+import { takeBack } from '../lib/item-queue'
 
 export interface TreeJob {
     id: number
+    /** The items of the run: "Stop" also takes back the runs that wait for them */
+    items: readonly string[]
     /** "Moving" */
     verb: string
     done: number
@@ -31,9 +34,12 @@ export const useTreeJobStore = create<TreeJobState>()(set => ({
             return { jobs }
         }),
     stop: id =>
-        set(s => ({
-            jobs: s.jobs.map(job => (job.id === id ? { ...job, isStopping: true } : job)),
-        })),
+        set(s => {
+            takeBack(s.jobs.find(job => job.id === id)?.items ?? [])
+            return {
+                jobs: s.jobs.map(job => (job.id === id ? { ...job, isStopping: true } : job)),
+            }
+        }),
     end: id => set(s => ({ jobs: s.jobs.filter(job => job.id !== id) })),
 }))
 
@@ -49,6 +55,7 @@ interface Watch {
 /** Runs `run` with its progress in the bar. It has no bar while it has one call only. */
 export async function tracked<T>(
     verb: string,
+    items: readonly string[],
     isClosed: () => boolean,
     run: (watch: Watch) => Promise<T>
 ) {
@@ -56,7 +63,7 @@ export async function tracked<T>(
     const { put, end } = useTreeJobStore.getState()
     try {
         return await run({
-            onProgress: (done, total) => put({ id, verb, done, total }),
+            onProgress: (done, total) => put({ id, items, verb, done, total }),
             shouldStop: () =>
                 isClosed() ||
                 useTreeJobStore.getState().jobs.some(job => job.id === id && job.isStopping),

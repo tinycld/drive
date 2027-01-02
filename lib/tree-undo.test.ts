@@ -26,7 +26,16 @@ describe('the undo of a move', () => {
             [2, 4],
             [3, 4],
         ])
-        expect(back).toEqual({ lost: [], error: null })
+        expect(back).toEqual({ lost: [], unknown: [], elsewhere: 0, error: null })
+    })
+
+    test('keeps the unknown items apart, and counts those that are somewhere else', async () => {
+        const back = await undoMoves(items, async (group, parent) =>
+            parent === 'one' ? { left: [], unknown: group } : { left: [], elsewhere: 1 }
+        )
+        expect(back.unknown.map(each => each.name)).toEqual(['a', 'c'])
+        expect(back.lost).toEqual([])
+        expect(back.elsewhere).toBe(2)
     })
 
     test('goes on after a folder that fails, and gives what is not back', async () => {
